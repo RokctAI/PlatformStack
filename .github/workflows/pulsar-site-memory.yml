@@ -1,0 +1,63 @@
+name: Pulsar memory per site
+
+# How much memory each tenant site costs in ONE shared tenant docker (scale review 2026-12-11): adds sites in
+# steps up to 50, touches every site after each step (ping + login), then records the app container's and
+# Postgres's memory and the database size. Sets the "Max Tenants per Shared Docker" cap from data.
+# Read-only: pulls pulsar-tenant:latest, pushes nothing. Never run against the VPS.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/pulsar-site-memory.yml'
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      IMG: ghcr.io/rokctai/occultation/pulsar-tenant:latest
+      PGPW: memory-only-pw
+    steps:
+      - name: Login to GHCR
+        run: echo "${{ secrets.MONOREPO_PAT || github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Pull images
+        run: docker pull -q "$IMG" && docker pull -q postgres:16
+      - name: Sites vs memory
+        run: |
+          set -eu
+          docker network create tnet >/dev/null
+          docker run -d --name pg --network tnet -e POSTGRES_PASSWORD="$PGPW" postgres:16 >/dev/null
+          until docker exec pg pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
+          docker run -d --name app --network tnet -e IGNITION_DB_HOST=pg -e IGNITION_DB_ROOT_USER=postgres \
+            -e IGNITION_DB_ROOT_PASSWORD="$PGPW" -e IGNITION_ADMIN_PASSWORD=admin-mem -e PULSAR_SITE=s1.localhost "$IMG" >/dev/null
+          touch_site() { docker exec app python -c "
+          import json,urllib.request
+          h={'Host':'$1','Content-Type':'application/json'}
+          urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/method/ping',headers=h),timeout=10)
+          urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/method/login',data=json.dumps({'usr':'Administrator','pwd':'admin-mem'}).encode(),headers=h,method='POST'),timeout=20)
+          " >/dev/null 2>&1; }
+          for _ in $(seq 1 600); do touch_site s1.localhost && break; sleep 1; done
+          mem() { docker stats --no-stream --format '{{.MemUsage}}' "$1" | awk '{print $1}'; }
+          dbsize() { docker exec pg psql -U postgres -tAc "select pg_size_pretty(sum(pg_database_size(datname))) from pg_database"; }
+          conns() { docker exec pg psql -U postgres -tAc "select count(*) from pg_stat_activity"; }
+          echo "| sites | app memory | postgres memory | all databases | pg connections | new-site seconds (last) | failed touches |" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---|---|---|---|" | tee -a "$GITHUB_STEP_SUMMARY"
+          n=1
+          for target in 1 5 10 20 30 40 50; do
+            secs=0
+            while [ "$n" -lt "$target" ]; do
+              n=$((n+1)); s=$(date +%s)
+              docker exec app python -m pulsar.ignition --root /srv/pulsar new-site "s$n.localhost" --persona tenant --engine pulsar >/dev/null 2>&1 || echo "new-site s$n failed"
+              secs=$(( $(date +%s) - s ))
+            done
+            fail=0
+            for i in $(seq 1 "$n"); do touch_site "s$i.localhost" || fail=$((fail+1)); done
+            sleep 5
+            echo "| $n | $(mem app) | $(mem pg) | $(dbsize) | $(conns) | $secs | $fail |" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo "Processes in app:" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker exec app sh -c 'ps -eo rss,args --sort=-rss | head -8' | tee -a "$GITHUB_STEP_SUMMARY"
