@@ -666,7 +666,7 @@ jobs:
           # EMAIL_ENCRYPTION_KEY. Without them the compose falls back to "admin".
           # PLATFORM_DOMAIN (the shared platform every product uses, e.g. platform.usesticks.com) -> SITE_NAME, and
           # TENANT_DOMAIN: moving the platform to another domain is one change in production.env.
-          HUB_ENV_KEYS='^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_ROOT_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|PLATFORM_DOMAIN|TENANT_DOMAIN)='
+          HUB_ENV_KEYS='^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_ROOT_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|PLATFORM_DOMAIN|TENANT_DOMAIN|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE)='
           # The server agent's registry token, in its own file it can read (not the hub's whole .env).
           if [ -n "${MONOREPO_PAT:-}" ]; then
             printf '%s\n' "$MONOREPO_PAT" | RUN write-ghcr-env

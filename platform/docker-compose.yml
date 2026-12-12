@@ -114,6 +114,17 @@ services:
       PORTABILLING_URL: ${PORTABILLING_URL:-}
       PORTABILLING_USERNAME: ${PORTABILLING_USERNAME:-}
       PORTABILLING_PASSWORD: ${PORTABILLING_PASSWORD:-}
+      # Plugin sign-ins (core #1930/#1931): OAuth apps for Google, Microsoft Graph, QuickBooks and Xero. Empty
+      # until Ray adds them to production.env; a provider with no client id is simply not offered.
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      MS_GRAPH_CLIENT_ID: ${MS_GRAPH_CLIENT_ID:-}
+      MS_GRAPH_CLIENT_SECRET: ${MS_GRAPH_CLIENT_SECRET:-}
+      QBO_CLIENT_ID: ${QBO_CLIENT_ID:-}
+      QBO_CLIENT_SECRET: ${QBO_CLIENT_SECRET:-}
+      XERO_CLIENT_ID: ${XERO_CLIENT_ID:-}
+      XERO_CLIENT_SECRET: ${XERO_CLIENT_SECRET:-}
+      OAUTH_CALLBACK_BASE: ${OAUTH_CALLBACK_BASE:-https://platform.usesticks.com}
     deploy:
       resources:
         limits:
