@@ -123,7 +123,11 @@ ARG VM_KERNEL_URL=https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/v1.10/x8
 # hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl e2fsprogs && rm -rf /var/lib/apt/lists/*
 COPY --from=sticks-vm-rootfs / /rootfs
-RUN mkdir -p /opt/sticks-vm \
+# The guest has no DNS: names are resolved by the per-job proxy (HTTPS_PROXY). Point the resolver at a closed local
+# port with a 1 s, 1 try limit, so a direct lookup (getent, ping, dig) fails at once instead of hanging the job.
+RUN printf 'nameserver 127.0.0.1\noptions timeout:1 attempts:1\n' > /rootfs/etc/resolv.conf \
+    && printf '127.0.0.1 localhost\n' > /rootfs/etc/hosts \
+    && mkdir -p /opt/sticks-vm \
     && curl -fsSL "https://github.com/firecracker-microvm/firecracker/releases/download/${FIRECRACKER_VERSION}/firecracker-${FIRECRACKER_VERSION}-x86_64.tgz" \
        | tar -xz -C /tmp \
     && install -m 0755 "/tmp/release-${FIRECRACKER_VERSION}-x86_64/firecracker-${FIRECRACKER_VERSION}-x86_64" /opt/sticks-vm/firecracker \
