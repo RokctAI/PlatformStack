@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Control-plane deploy on the Master VPS: the hub, the engine, the ingress, mail and the ports they own.
+# Run as root by pulsar-deploy-run from /home/frappe/PlatformStack/platform, after the tree is shipped.
+# Installed root-owned at /usr/local/lib/pulsar-deploy/control-plane.sh by pulsar_deploy_bootstrap.sh.
+# Steps are chained with && as before: the first failing step ends the deploy with its exit status.
+mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
+  printf '%s\n' '# managed by PlatformStack deploy-master; rokct-ingress owns 80/443' \
+    'SERVER_AGENT_NGINX=docker exec rokct-ingress nginx' \
+    'SERVER_AGENT_CERTBOT=docker run --rm -v /etc/letsencrypt:/etc/letsencrypt -v /var/www/acme:/var/www/acme certbot/certbot:v2.11.0' \
+    >/etc/rokct/server-agent.env &&
+  chmod 0644 /etc/rokct/server-agent.env &&
+  install -m 0755 scripts/daily_clean.sh /etc/cron.daily/rokct-docker-clean &&
+  (systemctl try-restart rokct-server-agent 2>/dev/null || true) &&
+  (docker network create rokct_tenants 2>/dev/null || true) &&
+  (docker network create rokct_models 2>/dev/null || true) &&
+  (docker volume create sticks-engine_sticks-engine-data >/dev/null) &&
+  # Keep the hub's current images as :previous for at least a day, for rollback (Ray 2026-12-08);
+  # daily_clean.sh removes them only once the stamp is a day old.
+  for img in $(docker compose config --images | grep ':latest$'); do docker tag "$img" "${img%:latest}:previous" 2>/dev/null || true; done &&
+  touch /etc/rokct/hub-previous.stamp &&
+  docker compose pull &&
+  if systemctl list-unit-files exim4.service postfix.service 2>/dev/null | grep -qE '^(exim4|postfix)'; then
+    echo 'Host mail server found: stopping it, hub-mail owns ports 25 and 587' &&
+      (systemctl disable --now exim4 2>/dev/null || true) && (systemctl disable --now postfix 2>/dev/null || true)
+  fi &&
+  (docker compose rm -sf hub-mail >/dev/null 2>&1 || true) &&
+  if systemctl list-unit-files caddy.service nginx.service apache2.service 2>/dev/null | grep -qE '^(caddy|nginx|apache2)'; then
+    echo 'Host web server found: stopping it, rokct-ingress owns ports 80 and 443' &&
+      (systemctl disable --now caddy 2>/dev/null || true) && (systemctl disable --now nginx 2>/dev/null || true) && (systemctl disable --now apache2 2>/dev/null || true)
+  fi &&
+  webheld=$(ss -Hltnp 'sport = :80 or sport = :443' 2>/dev/null | grep -v docker-proxy || true) &&
+  if [ -n "$webheld" ]; then
+    echo '::error title=Web ports busy::Host ports 80/443 are held by another process; rokct-ingress cannot start:' &&
+      echo "$webheld" && exit 1
+  fi &&
+  # First hub-mail start on a host that ran its own Exim: carry over the DKIM keys already published in
+  # DNS and the SMTP login, so the hub does not mint new keys. Only when the volume has none yet.
+  docker compose build hub-mail &&
+  docker compose run --rm --no-deps -v /etc/exim4:/host-exim4:ro --entrypoint sh hub-mail -c \
+    'if [ ! -e /etc/exim4/dkim ] && [ -d /host-exim4/dkim ]; then cp -a /host-exim4/dkim /etc/exim4/dkim; [ -f /host-exim4/passwd ] && cp -a /host-exim4/passwd /etc/exim4/passwd; echo DKIM keys carried over from the host Exim; fi' &&
+  held=$(ss -Hltnp 'sport = :25 or sport = :587' 2>/dev/null) &&
+  if [ -n "$held" ]; then
+    echo '::error title=Mail ports busy::Host ports 25/587 are held by another process; hub-mail cannot start:' &&
+      echo "$held" && exit 1
+  fi &&
+  docker compose up -d db &&
+  for i in $(seq 60); do
+    docker compose exec -T db pg_isready -U postgres >/dev/null 2>&1 && break
+    sleep 2
+  done &&
+  DBPW=$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["db"]["environment"]["POSTGRES_PASSWORD"])') &&
+  printf '%s\n' "ALTER USER postgres PASSWORD :'pw';" | docker compose exec -T db psql -q -U postgres -v pw="$DBPW" >/dev/null &&
+  echo 'Postgres password matches DB_PASSWORD (an existing volume keeps its old one otherwise)' &&
+  # The shared engine first: a new hub links itself at start only when it can read the engine's
+  # engine_secret, so the engine (which sets that file's permissions) must be up before the hub switch.
+  for n in rokct_tenants rokct_models; do docker network inspect "$n" >/dev/null 2>&1 || docker network create "$n" >/dev/null; done &&
+  (test -s sticks-engine.env || printf 'STICKS_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" >sticks-engine.env) &&
+  chmod 600 sticks-engine.env &&
+  (grep -q '^STICKS_GATEWAY_KEY=' sticks-engine.env || printf 'STICKS_GATEWAY_KEY=%s\n' "$(openssl rand -hex 32)" >>sticks-engine.env) &&
+  # Drain, switch, health-check and roll back the shared engine (scripts/engine_switch.sh).
+  bash scripts/engine_switch.sh &&
+  # No-downtime hub switch (Ray 2026-12-08): start the new hub beside the old one, wait until it is
+  # healthy, then remove the old one. The ingress resolves app by DNS per request (valid=1s), so it sends
+  # traffic to whichever is up. If the new one never gets healthy it is removed and the old one keeps serving.
+  old=$(docker compose ps -q app) &&
+  if [ -n "$old" ]; then
+    docker compose up -d --no-deps --no-recreate --scale app=2 app &&
+      new=$(docker compose ps -q app | grep -v "$old" | head -1) &&
+      ok= && for i in $(seq 90); do
+      h=$(docker inspect -f '{{.State.Health.Status}}' "$new" 2>/dev/null || echo gone)
+      [ "$h" = healthy ] && ok=1 && break
+      [ "$h" = unhealthy ] || [ "$h" = gone ] && break
+      sleep 4
+    done &&
+      if [ -z "$ok" ]; then
+        echo '::error title=Hub not healthy::The new hub did not become healthy; the old one keeps serving' &&
+          docker logs --tail 80 "$new" 2>&1 | tail -80
+        docker rm -f "$new" >/dev/null
+        exit 1
+      fi &&
+      docker stop -t 20 "$old" >/dev/null && docker rm "$old" >/dev/null &&
+      docker compose up -d --no-deps --no-recreate --scale app=1 app
+  fi &&
+  docker compose up -d &&
+  echo 'Restarting rokct-ingress so it reads the shipped ingress script and the new container addresses' &&
+  docker compose restart ingress

@@ -655,7 +655,7 @@ jobs:
           . platform/scripts/vps_ssh.sh
 
           echo "🚀 Deploying latest Control Plane container to Master VPS..."
-          RUN "mkdir -p /home/frappe/PlatformStack/platform/sites/static"
+          RUN prepare-static
           # rokct_tenants is declared external in docker-compose.yml and every
           # tenant compose project, so it must exist before any `up` (idempotent).
           # Hub mail (hub-mail's login and the hub's IGNITION_SMTP_*, PlatformStack#389): copy the SMTP_*
@@ -668,14 +668,7 @@ jobs:
           # TENANT_DOMAIN: moving the platform to another domain is one change in production.env.
           HUB_ENV_KEYS='^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_ROOT_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|PLATFORM_DOMAIN|TENANT_DOMAIN)='
           if [ -f "$ENV_FILE" ] && grep -qE "$HUB_ENV_KEYS" "$ENV_FILE"; then
-            { grep -E "$HUB_ENV_KEYS" "$ENV_FILE"; [ -n "${MONOREPO_PAT:-}" ] && printf 'MONOREPO_PAT=%s\n' "$MONOREPO_PAT"; true; } | sed 's/\r$//; s/^DB_ROOT_PASSWORD=/DB_PASSWORD=/; s/^PLATFORM_DOMAIN=/SITE_NAME=/' | RUN \
-              "python3 -c 'import sys,os
-          p=\"/home/frappe/PlatformStack/platform/.env\"
-          new=dict(l.rstrip(\"\\n\").split(\"=\",1) for l in sys.stdin if \"=\" in l)
-          old=open(p).read().splitlines() if os.path.exists(p) else []
-          keep=[l for l in old if l.split(\"=\",1)[0] not in new]
-          os.umask(0o077); open(p,\"w\").write(\"\\n\".join(keep+[k+\"=\"+v for k,v in new.items()])+\"\\n\")
-          os.chmod(p,0o600)'"
+            { grep -E "$HUB_ENV_KEYS" "$ENV_FILE"; [ -n "${MONOREPO_PAT:-}" ] && printf 'MONOREPO_PAT=%s\n' "$MONOREPO_PAT"; true; } | sed 's/\r$//; s/^DB_ROOT_PASSWORD=/DB_PASSWORD=/; s/^PLATFORM_DOMAIN=/SITE_NAME=/' | RUN merge-hub-env
             echo "✅ Hub SMTP settings and passwords copied (values not shown)"
           else
             echo "::warning title=Hub mail::No SMTP_* in Occultation production.env; the hub will not send mail."
@@ -693,7 +686,7 @@ jobs:
             grep -E "$SITE_CONF_KEYS" "$ENV_FILE" | grep -v '_SANDBOX_' | sed 's/\r$//; s/^PAYFAST_PASSPHRASE=/PAYFAST_PASS_PHRASE=/' \
               | sed -E "s/^([A-Z_]+)=\"(.*)\"$/\\1=\\2/; s/^([A-Z_]+)='(.*)'$/\\1=\\2/" \
               | awk -F= '{ k=$1; v=substr($0, length(k)+2); if (index(v, "\047")) { print "::warning title=Hub site-config::" k " contains a single quote and was skipped" > "/dev/stderr"; next } print "PULSAR_CONF_" k "=\047" v "\047" }' \
-              | RUN "umask 077; cat > /home/frappe/PlatformStack/platform/site-conf.env.tmp && mv /home/frappe/PlatformStack/platform/site-conf.env.tmp /home/frappe/PlatformStack/platform/site-conf.env"
+              | RUN write-env site-conf.env
             echo "✅ Hub site-config keys (gateways, OVH) copied (values not shown)"
           fi
           # Sticks model gateway (docker-compose.sticks-engine.yml model-gateway): the provider keys from production.env
@@ -702,7 +695,7 @@ jobs:
           if [ -f "$ENV_FILE" ]; then
             { printf 'GATEWAY_ANTHROPIC_KEY=%s\n' "$(grep -E '^STICKS_GATEWAY_ANTHROPIC_KEY=' "$ENV_FILE" | tail -1 | cut -d= -f2- | sed 's/\r$//; s/^"\(.*\)"$/\1/')"; \
               printf 'GATEWAY_GROQ_KEY=%s\n' "$(grep -E '^GROQ_API_KEY=' "$ENV_FILE" | tail -1 | cut -d= -f2- | sed 's/\r$//; s/^"\(.*\)"$/\1/')"; } \
-              | RUN "umask 077; cat > /home/frappe/PlatformStack/platform/gateway.env"
+              | RUN write-env gateway.env
             echo "✅ Model gateway keys copied (values not shown)"
           fi
           # The Sticks GitHub App (sticks-server docs/github-app.md): STICKS_GITHUB_APP_* in production.env go to
@@ -711,7 +704,7 @@ jobs:
           if [ -f "$ENV_FILE" ]; then
             for k in ID SLUG CLIENT_ID CLIENT_SECRET PRIVATE_KEY_B64; do
               printf 'GITHUB_APP_%s=%s\n' "$k" "$(grep -E "^STICKS_GITHUB_APP_${k}=" "$ENV_FILE" | tail -1 | cut -d= -f2- | sed 's/\r$//; s/^"\(.*\)"$/\1/')"
-            done | RUN "umask 077; cat > /home/frappe/PlatformStack/platform/github-app.env"
+            done | RUN write-env github-app.env
             echo "✅ GitHub App keys copied (values not shown)"
           fi
           # The hub owner's email for their Sticks profile (sticks-server #210): ADMIN_EMAIL -> engine-hub.env.
@@ -721,7 +714,7 @@ jobs:
               printf 'STICKS_HUB_SITE=%s\n' "$(grep -E '^PLATFORM_DOMAIN=' "$ENV_FILE" | tail -1 | cut -d= -f2- | sed 's/\r$//; s/^"\(.*\)"$/\1/')"
               # The engine's public https address: its Pulsar routes (person gateway, plugin tools) stay off without it.
               printf 'STICKS_ENGINE_URL=https://%s/sticks-engine\n' "$(grep -E '^PLATFORM_DOMAIN=' "$ENV_FILE" | tail -1 | cut -d= -f2- | sed 's/\r$//; s/^"\(.*\)"$/\1/')"; } \
-              | RUN "umask 077; cat > /home/frappe/PlatformStack/platform/engine-hub.env"
+              | RUN write-env engine-hub.env
             echo "✅ Hub admin email copied for the engine"
           fi
           # Static sites (sites.json "static": true): built here on the GitHub runner, never on the VPS
@@ -740,7 +733,7 @@ jobs:
               NEXT_PUBLIC_SITE_URL="$S_URL" bash scripts/static-build.sh >/dev/null
               tar -C out -czf "$GITHUB_WORKSPACE/static-out/$S_NAME.tgz" .
             ); then
-              RUN "set -e; s=/home/frappe/PlatformStack/platform/sites/static; mkdir -p \$s/.new-$S_NAME && tar -xz -C \$s/.new-$S_NAME && rm -rf \$s/.old-$S_NAME && if [ -d \$s/$S_NAME ]; then mv \$s/$S_NAME \$s/.old-$S_NAME; fi && mv \$s/.new-$S_NAME \$s/$S_NAME" < "$GITHUB_WORKSPACE/static-out/$S_NAME.tgz"
+              RUN static-install "$S_NAME" < "$GITHUB_WORKSPACE/static-out/$S_NAME.tgz"
               echo "✅ Static site $S_NAME shipped"
             else
               echo "::warning title=Static site::$S_NAME failed to build; the live copy is unchanged."
@@ -749,102 +742,20 @@ jobs:
           # Next.js sites (platform/sites, PlatformStack sites runner): ship the generated compose, the route list
           # and the ingress scripts that read it, so a site added in sites.json goes live on this deploy.
           tar -C platform -cz docker-compose.yml docker-compose.sites.yml docker-compose.sticks-engine.yml model-gateway sites/sites.json sites/routes \
-            pulsar/ingress juvo-shell mail scripts | RUN \
-            "mkdir -p /home/frappe/PlatformStack/platform && tar -xz -C /home/frappe/PlatformStack/platform"
+            pulsar/ingress juvo-shell mail scripts | RUN extract-platform
           # Per-site env (Ray, 2026-11-27): Occultation keeps one website block with ${APP_*} placeholders;
           # site_env.py fills them from each site's app block (sites.json "app") and writes
           # sites/<name>.env, used at build time on this runner (NEXT_PUBLIC_*) and at run time. Values never printed.
           SITE_ENV_DIR=$(mktemp -d)
           if [ -f "$ENV_FILE" ]; then python3 platform/scripts/site_env.py "$ENV_FILE" "$SITE_ENV_DIR"; else python3 platform/scripts/site_env.py /dev/null "$SITE_ENV_DIR"; fi
-          (cd "$SITE_ENV_DIR" && tar -cz -- *.env) | RUN \
-            "umask 077 && mkdir -p /home/frappe/PlatformStack/platform/sites && tar -xz -C /home/frappe/PlatformStack/platform/sites"
+          (cd "$SITE_ENV_DIR" && tar -cz -- *.env) | RUN extract-sites-env
           # Auth.js AUTH_SECRET per site: made once on the server (sites/.auth_secret_<name>, kept across deploys so
           # sessions survive) and appended to sites/<name>.env, which the step above rewrites each deploy. Never printed.
-          RUN "cd /home/frappe/PlatformStack/platform/sites && umask 077 && for f in *.env; do n=\${f%.env}; \
-            [ -s .auth_secret_\$n ] || openssl rand -base64 32 > .auth_secret_\$n; \
-            grep -q '^AUTH_SECRET=' \$f || echo AUTH_SECRET=\$(cat .auth_secret_\$n) >> \$f; done"
+          RUN auth-secrets
           echo "✅ Sites runner files copied ($(grep -vc '^#' platform/sites/routes/routes.list || true) domain(s))"
           # Private GHCR images (sites): log the VPS in with MONOREPO_PAT over stdin, never printed.
-          printf '%s' "$MONOREPO_PAT" | RUN "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin >/dev/null"
-          RUN "
-            cd /home/frappe/PlatformStack/platform &&
-            mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
-            printf '%s\\n' '# managed by PlatformStack deploy-master; rokct-ingress owns 80/443' \
-              'SERVER_AGENT_NGINX=docker exec rokct-ingress nginx' \
-              'SERVER_AGENT_CERTBOT=docker run --rm -v /etc/letsencrypt:/etc/letsencrypt -v /var/www/acme:/var/www/acme certbot/certbot:v2.11.0' \
-              > /etc/rokct/server-agent.env &&
-            chmod 0644 /etc/rokct/server-agent.env &&
-            install -m 0755 scripts/daily_clean.sh /etc/cron.daily/rokct-docker-clean &&
-            (systemctl try-restart rokct-server-agent 2>/dev/null || true) &&
-            (docker network create rokct_tenants 2>/dev/null || true) &&
-            (docker network create rokct_models 2>/dev/null || true) &&
-            (docker volume create sticks-engine_sticks-engine-data >/dev/null) &&
-            # Keep the hub's current images as :previous for at least a day, for rollback (Ray 2026-12-08);
-            # daily_clean.sh removes them only once the stamp is a day old.
-            for img in \$(docker compose config --images | grep ':latest\$'); do docker tag \$img \${img%:latest}:previous 2>/dev/null || true; done &&
-            touch /etc/rokct/hub-previous.stamp &&
-            docker compose pull &&
-            if systemctl list-unit-files exim4.service postfix.service 2>/dev/null | grep -qE '^(exim4|postfix)'; then
-              echo 'Host mail server found: stopping it, hub-mail owns ports 25 and 587' &&
-              (systemctl disable --now exim4 2>/dev/null || true) && (systemctl disable --now postfix 2>/dev/null || true)
-            fi &&
-            (docker compose rm -sf hub-mail >/dev/null 2>&1 || true) &&
-            if systemctl list-unit-files caddy.service nginx.service apache2.service 2>/dev/null | grep -qE '^(caddy|nginx|apache2)'; then
-              echo 'Host web server found: stopping it, rokct-ingress owns ports 80 and 443' &&
-              (systemctl disable --now caddy 2>/dev/null || true) && (systemctl disable --now nginx 2>/dev/null || true) && (systemctl disable --now apache2 2>/dev/null || true)
-            fi &&
-            webheld=\$(ss -Hltnp 'sport = :80 or sport = :443' 2>/dev/null | grep -v docker-proxy || true) &&
-            if [ -n \"\$webheld\" ]; then
-              echo '::error title=Web ports busy::Host ports 80/443 are held by another process; rokct-ingress cannot start:' &&
-              echo \"\$webheld\" && exit 1
-            fi &&
-            # First hub-mail start on a host that ran its own Exim: carry over the DKIM keys already published in
-            # DNS and the SMTP login, so the hub does not mint new keys. Only when the volume has none yet.
-            docker compose build hub-mail &&
-            docker compose run --rm --no-deps -v /etc/exim4:/host-exim4:ro --entrypoint sh hub-mail -c \
-              'if [ ! -e /etc/exim4/dkim ] && [ -d /host-exim4/dkim ]; then cp -a /host-exim4/dkim /etc/exim4/dkim; [ -f /host-exim4/passwd ] && cp -a /host-exim4/passwd /etc/exim4/passwd; echo DKIM keys carried over from the host Exim; fi' &&
-            held=\$(ss -Hltnp 'sport = :25 or sport = :587' 2>/dev/null) &&
-            if [ -n \"\$held\" ]; then
-              echo '::error title=Mail ports busy::Host ports 25/587 are held by another process; hub-mail cannot start:' &&
-              echo \"\$held\" && exit 1
-            fi &&
-            docker compose up -d db &&
-            for i in \$(seq 60); do docker compose exec -T db pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done &&
-            DBPW=\$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"services\"][\"db\"][\"environment\"][\"POSTGRES_PASSWORD\"])') &&
-            printf '%s\\n' \"ALTER USER postgres PASSWORD :'pw';\" | docker compose exec -T db psql -q -U postgres -v pw=\"\$DBPW\" >/dev/null &&
-            echo 'Postgres password matches DB_PASSWORD (an existing volume keeps its old one otherwise)' &&
-            # The shared engine first: a new hub links itself at start only when it can read the engine's
-            # engine_secret, so the engine (which sets that file's permissions) must be up before the hub switch.
-            for n in rokct_tenants rokct_models; do docker network inspect \$n >/dev/null 2>&1 || docker network create \$n >/dev/null; done &&
-            (test -s sticks-engine.env || printf 'STICKS_DB_PASSWORD=%s\\n' \$(openssl rand -hex 24) > sticks-engine.env) &&
-            chmod 600 sticks-engine.env &&
-            (grep -q '^STICKS_GATEWAY_KEY=' sticks-engine.env || printf 'STICKS_GATEWAY_KEY=%s\\n' \$(openssl rand -hex 32) >> sticks-engine.env) &&
-            # Drain, switch, health-check and roll back the shared engine (scripts/engine_switch.sh).
-            bash scripts/engine_switch.sh &&
-            # No-downtime hub switch (Ray 2026-12-08): start the new hub beside the old one, wait until it is
-            # healthy, then remove the old one. The ingress resolves app by DNS per request (valid=1s), so it sends
-            # traffic to whichever is up. If the new one never gets healthy it is removed and the old one keeps serving.
-            old=\$(docker compose ps -q app) &&
-            if [ -n \"\$old\" ]; then
-              docker compose up -d --no-deps --no-recreate --scale app=2 app &&
-              new=\$(docker compose ps -q app | grep -v \"\$old\" | head -1) &&
-              ok= && for i in \$(seq 90); do
-                h=\$(docker inspect -f '{{.State.Health.Status}}' \"\$new\" 2>/dev/null || echo gone)
-                [ \"\$h\" = healthy ] && ok=1 && break
-                [ \"\$h\" = unhealthy ] || [ \"\$h\" = gone ] && break
-                sleep 4
-              done &&
-              if [ -z \"\$ok\" ]; then
-                echo '::error title=Hub not healthy::The new hub did not become healthy; the old one keeps serving' &&
-                docker logs --tail 80 \"\$new\" 2>&1 | tail -80; docker rm -f \"\$new\" >/dev/null; exit 1
-              fi &&
-              docker stop -t 20 \"\$old\" >/dev/null && docker rm \"\$old\" >/dev/null &&
-              docker compose up -d --no-deps --no-recreate --scale app=1 app
-            fi &&
-            docker compose up -d &&
-            echo 'Restarting rokct-ingress so it reads the shipped ingress script and the new container addresses' &&
-            docker compose restart ingress
-          "
+          printf '%s' "$MONOREPO_PAT" | RUN ghcr-login "$GITHUB_ACTOR"
+          RUN control-plane
           # Next.js sites (Ray 2026-12-08): built in GitHub CI and pushed to GHCR, never on the VPS. A merge in a
           # site's repo builds and ships it (deploy-site.yml); here we only build a site that has no image yet
           # (a new sites.json entry), then the VPS pulls and restarts each site. A failed site is a warning.
@@ -856,14 +767,7 @@ jobs:
               || echo "::warning title=Sites runner::site-$S_NAME failed to build"
           done < <(python3 platform/scripts/sites.py --image-list)
           rm -rf "$SITE_ENV_DIR"
-          RUN "
-            cd /home/frappe/PlatformStack/platform &&
-            for svc in \$(docker compose --profile sites config --services | grep '^site-'); do
-              (docker compose --profile sites pull -q \$svc && docker compose --profile sites up -d \$svc) || echo \"::warning title=Sites runner::\$svc failed to pull or start\"
-            done
-            # The replaced site images are untagged now that the new containers run; clear them.
-            docker image prune -f >/dev/null
-          " || echo "::warning title=Sites runner::A Next.js site failed to start; the hub deploy is unaffected. See the deploy log."
+          RUN sites-up || echo "::warning title=Sites runner::A Next.js site failed to start; the hub deploy is unaffected. See the deploy log."
           echo "✅ Control plane successfully deployed and restarted on Master VPS!"
 
       - name: Save Master VPS host key

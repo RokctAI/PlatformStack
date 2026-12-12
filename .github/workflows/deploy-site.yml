@@ -69,13 +69,13 @@ jobs:
             d=$(mktemp -d)
             git -C "$d" init -q && git -C "$d" fetch -q --depth 1 "https://github.com/$SITE_REPO" "$S_REF" && git -C "$d" checkout -q FETCH_HEAD
             (cd "$d" && npm ci --no-audit --no-fund >/dev/null && NEXT_PUBLIC_SITE_URL="$S_URL" bash scripts/static-build.sh >/dev/null)
-            tar -C "$d/out" -cz . | RUN "set -e; s=/home/frappe/PlatformStack/platform/sites/static; mkdir -p \$s/.new-$S_NAME && tar -xz -C \$s/.new-$S_NAME && rm -rf \$s/.old-$S_NAME && if [ -d \$s/$S_NAME ]; then mv \$s/$S_NAME \$s/.old-$S_NAME; fi && mv \$s/.new-$S_NAME \$s/$S_NAME"
+            tar -C "$d/out" -cz . | RUN static-install "$S_NAME"
           else
             SHA=$(git -c "http.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "$MONOREPO_PAT" | base64 -w0)" ls-remote "https://github.com/$SITE_REPO" "refs/heads/$S_REF" | cut -c1-40)
             echo "$MONOREPO_PAT" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
             # No env or secrets go into the image (Ray 2026-12-08); the VPS adds them at run time via env_file.
             GIT_TOKEN="$MONOREPO_PAT" FALLBACK_TOKEN="${{ github.token }}" bash platform/scripts/site_image.sh "$S_NAME" "https://github.com/$SITE_REPO" "$SHA" "$S_URL"
             # The VPS pulls the image CI just built; new container first, then the replaced image is cleared.
-            RUN "cd /home/frappe/PlatformStack/platform && docker compose --profile sites pull -q site-$S_NAME && docker compose --profile sites up -d site-$S_NAME && docker image prune -f >/dev/null"
+            RUN site-up "$S_NAME"
           fi
           echo "✅ $S_NAME deployed from $SITE_REPO"

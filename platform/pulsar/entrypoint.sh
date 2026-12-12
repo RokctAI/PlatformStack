@@ -27,6 +27,16 @@
 # serve: waits for Postgres, makes PULSAR_SITE if missing, then serves the site (IGNITION_SITE, else the only one;
 # a tenant docker with no site yet waits until create_site makes one). worker | scheduler run the job processes.
 # Anything else runs `python -m pulsar.ignition <args>`.
+# The image starts as root only for the step below; everything else runs as the pulsar user (uid/gid 999).
+# Root hands ROOT to pulsar once: a volume made by an older image is root-owned, and files already pulsar's are left
+# alone (-h: a symlink is never followed out of ROOT).
+if [ "$(id -u)" = 0 ]; then
+  ROOT_DIR="${IGNITION_ROOT:-/srv/pulsar}"
+  mkdir -p "$ROOT_DIR"
+  find "$ROOT_DIR" \( ! -uid 999 -o ! -gid 999 \) -exec chown -h 999:999 {} + ||
+    echo "pulsar: could not hand every file under $ROOT_DIR to pulsar" >&2
+  HOME=/srv/pulsar exec setpriv --reuid=pulsar --regid=pulsar --init-groups "$0" "$@"
+fi
 set -eu
 umask 027
 ROOT="${IGNITION_ROOT:-/srv/pulsar}"

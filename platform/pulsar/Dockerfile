@@ -43,7 +43,8 @@ ENV PULSAR_VERSION=${PULSAR_VERSION} PULSAR_COMMIT=${PULSAR_COMMIT}
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     PULSAR_HOME=/opt/pulsar IGNITION_ROOT=/srv/pulsar PULSAR_SDK_ROOT=/opt/pulsar/sdk PULSAR_PLUGINS_ROOT=/opt/pulsar/plugins \
     PYTHONPATH=/opt/pulsar/framework
-RUN groupadd --system pulsar && useradd --system --gid pulsar --home-dir /srv/pulsar --shell /usr/sbin/nologin pulsar
+# Fixed ids: the shared Sticks engine hands its secrets folder to group 999 (sticks-engine-entrypoint.sh HUB_GID).
+RUN groupadd --system --gid 999 pulsar && useradd --system --uid 999 --gid 999 --home-dir /srv/pulsar --shell /usr/sbin/nologin pulsar
 COPY framework/pulsar/requirements.txt framework/pulsar/requirements-extras.txt /tmp/req/
 # wheels/ is empty unless the build script was given PULSAR_WHEELS (an offline or air-gapped build)
 COPY wheels/ /tmp/wheels/
@@ -57,8 +58,10 @@ RUN mkdir -p /srv/pulsar && chown pulsar:pulsar /srv/pulsar \
     && python -c "import pulsar.ignition.cli, pulsar.http_api" \
     && if [ -d /home/frappe/frappe-bench ] || command -v bench >/dev/null 2>&1 || python -c "import frappe" 2>/dev/null; then \
          echo "image carries Frappe/bench: refusing" >&2; exit 1; fi
-# hadolint ignore=DL3066
-USER pulsar
+# The container starts as root only so the entrypoint can hand /srv/pulsar to pulsar (a volume made by an older
+# image is root-owned), then runs every Pulsar process as pulsar (setpriv in pulsar-entrypoint). Nothing runs as root after that.
+# hadolint ignore=DL3002
+USER root
 WORKDIR /srv/pulsar
 VOLUME ["/srv/pulsar"]
 EXPOSE 8000
@@ -71,21 +74,17 @@ FROM pulsar-base AS pulsar-hub
 ENV PULSAR_ROLE=hub
 # No Sticks engine here: the server's shared engine docker (target sticks-engine-docker) serves the hub too.
 # Headless Chromium prints the PDFs of the print path (pulsar/print_pdf.py, Ray 29 Nov). Hub only.
-USER root
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends chromium fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 ENV PULSAR_CHROMIUM=/usr/bin/chromium
-USER pulsar
 
 # Tenant dockers carry Pulsar only; the server's shared Sticks engine docker serves their Sticks. Postgres stays outside.
 FROM pulsar-base AS pulsar-tenant-base
-USER root
 # no Frappe in any tenant image either (the hub image is checked in pulsar-base; the upgrade test checks again)
 RUN if [ -d /home/frappe/frappe-bench ] || command -v bench >/dev/null 2>&1 || python -c "import frappe" 2>/dev/null; then \
       echo "tenant image carries Frappe/bench: refusing" >&2; exit 1; fi
-USER pulsar
 # The shared engine calls this docker's Pulsar on the docker network (core engine_socket STICKS_PULSAR_LISTEN).
 EXPOSE 8001
 
