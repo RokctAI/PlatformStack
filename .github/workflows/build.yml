@@ -313,16 +313,25 @@ jobs:
       # The engine is pinned to one sticks-server commit, so its build is cached by that commit and skipped
       # when the pin has not changed. Bump the ref in both places.
       # The upstream release the engine builds on is the Sticks app's pin (its version.json "upstream"), read
-      # from the app repo named by the STICKS_APP_REPO variable, same owner as this repo. It is part of the cache
+      # from the app repo named by STICKS_APP_REPO in Occultation production.env, same owner as this repo. It is part of the cache
       # key, so a moved app pin rebuilds the engine even when the sticks-server ref did not change.
+      - name: Checkout Occultation for STICKS_APP_REPO
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT || github.token }}
+
       - name: Read the app's upstream pin
         id: app_pin
         env:
           GH_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
-          STICKS_APP_REPO: ${{ vars.STICKS_APP_REPO }}
         run: |
           set -eu
-          test -n "$STICKS_APP_REPO" || { echo "::error::repo variable STICKS_APP_REPO is not set"; exit 1; }
+          # Only this one key is read from production.env; nothing else from that file is used here.
+          STICKS_APP_REPO=$(sed -n 's/\r$//; s/^STICKS_APP_REPO=//p' overrides/occultation/.env/production.env | head -1)
+          test -n "$STICKS_APP_REPO" || { echo "::error::STICKS_APP_REPO is not set in Occultation production.env"; exit 1; }
+          echo "STICKS_APP_REPO=$STICKS_APP_REPO" >> "$GITHUB_ENV"
           tag=$(gh api "repos/${GITHUB_REPOSITORY%%/*}/$STICKS_APP_REPO/contents/version.json" -H "Accept: application/vnd.github.raw" | jq -r '.upstream // ""')
           echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::the app's version.json has no release tag in upstream"; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -340,7 +349,6 @@ jobs:
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
           STICKS_SERVER_REF: 65fe8b57d7b85c51b401ae6d800ff4f218c173b0
-          STICKS_APP_REPO: ${{ vars.STICKS_APP_REPO }}
         run: |
           set -eu
           git init -q sticks-server
