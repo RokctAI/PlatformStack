@@ -41,14 +41,29 @@ hpsql()  { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
-echo "== pass 6: engine queries with no tenant/system context (7 days) =="
-L=$(timeout 240 sudo journalctl CONTAINER_NAME=$ENGINE --since "-7d" -o cat 2>/dev/null; timeout 120 $D logs --since 168h $ENGINE 2>&1)
-echo "$L" | grep -c -i "without a tenant or system context"
-echo "-- grouped (message tail, by start time)"
-echo "$L" | grep -i "without a tenant or system context" | sed -E 's/^[0-9:. ]+//' | redact | sed -E 's/[0-9a-f]{16,}/<h>/g; s/span\.id=[^ ]+//; s/trace\.[^ ]+//; s/request\.[^ ]+//' | cut -c1-300 | sort | uniq -c | sort -rn | head -25
-echo "-- 3 lines of context after each, first 6 hits"
-echo "$L" | grep -i -A4 "without a tenant or system context" | redact | cut -c1-300 | head -40
-echo "-- engine login roles"
-epsql "select rolname, rolsuper, rolbypassrls, rolcreaterole from pg_roles where rolname not like 'pg_%'"
-epsql "select current_user"
-$D exec $ENGINE sh -c 'echo "$STICKS_DATABASE_URL"' | sed -E 's#//([^@]*)@[^/]*#//\1@<host>#'
+echo "== pass 7: ready-to-charge gate =="
+date -u
+echo "-- G1 hub Error Log per day (7d)"
+hpsql 'select date(creation), count(*) from "tabError Log" where creation > now() - interval '"'"'7 days'"'"' group by 1 order by 1'
+echo "-- G1 hub Error Log top methods (2d)"
+hpsql 'select left(method,90), count(*) from "tabError Log" where creation > now() - interval '"'"'2 days'"'"' group by 1 order by 2 desc limit 12'
+echo "-- G1 engine ERROR lines per day (7d, excluding boot context lines)"
+L=$(timeout 200 sudo journalctl CONTAINER_NAME=$ENGINE --since "-7d" -o short-iso 2>/dev/null)
+echo "$L" | grep " ERROR " | grep -v "without a tenant" | awk '{print substr($1,1,10)}' | sort | uniq -c
+echo "$L" | grep " ERROR " | grep -v "without a tenant" | sed -E 's/^.* ERROR +//; s/service\.name=[^ ]+//; s/[0-9a-f-]{20,}/<id>/g' | cut -c1-110 | sort | uniq -c | sort -rn | head -12 | redact
+echo "-- G1 ingress 5xx per day (7d)"
+timeout 200 $D logs --since 168h $INGRESS 2>&1 | awk '$9 ~ /^5[0-9][0-9]$/ {print substr($4,2,11), $9}' | sort | uniq -c | tail -20
+echo "-- G4 backups: cron, timers, dirs"
+sudo crontab -l 2>/dev/null | grep -v '^#' | redact; crontab -l 2>/dev/null | grep -v '^#' | redact
+systemctl list-timers --all --no-pager 2>/dev/null | grep -iE "backup|dump" 
+$D ps --format '{{.Names}}' | grep -iE "backup|dump"
+sudo find / -xdev \( -iname "*backup*" -o -iname "*.sql.gz" -o -iname "*.dump" \) -mtime -3 -type f 2>/dev/null | grep -v -E "/proc|/usr/|/snap/|overlay2" | head -20
+sudo find / -xdev -type d -iname "*backup*" 2>/dev/null | grep -v -E "/usr/|/snap/|overlay2|/proc" | head -10
+echo "-- G5 alerting: uptime/monitor containers"
+$D ps --format '{{.Names}} {{.Image}}' | grep -iE "uptime|monitor|kuma|alert|prom|grafana|healthcheck"
+echo "-- G6 memory now"
+free -m; $D stats --no-stream --format '{{.Name}} {{.MemUsage}}' | sort -k2 -h | tail -25
+echo "-- G6 tenant dockers"
+$D ps --format '{{.Names}}' | grep -cE -- "-app-1$"
+echo "-- G8 engine login"
+$D exec $ENGINE sh -c 'echo "$STICKS_DATABASE_URL"' | sed -E 's#//([^:@]*)[^@]*@[^/]*#//\1@<host>#'
