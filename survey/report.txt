@@ -1,55 +1,48 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-# Stability survey, fourth pass 2026-12-13T04:05:30Z
-== /funding requests, last 3 h
-requests: 13603
-distinct addresses asked: 13575
-distinct clients: 170
--- by user agent (top 10)
-   9454 Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; <addr>)
-   2346 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36 (compati
-   1117 Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36 (c
-    287 Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36 (compatible; meta-
-    165 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36 Edg/145.
-     82 Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36
-     80 Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.107 M
-     23 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36 Edg/144.
-     11 Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:147.0) Gecko/20100101 Firefox/147.0 (compatible; meta-externalagent/1.1
-      5 Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0 (compatible; meta-externalagent/1.1 (+https://dev
--- by client, top 5 (count only)
-9399
-95
-81
-80
-79
--- status of /funding answers
-  13596 200
-      4 307
-      3 404
--- sample addresses asked
-/funding?equity=594&grants=762&tenders=210
-/funding?equity=390&grants=66&tenders=534
-/funding?equity=186&grants=150&tenders=666
-/funding?equity=246&grants=558&tenders=1470
-/funding?equity=282&grants=666&tenders=702
-/funding?equity=462&grants=90&tenders=1482
-/funding/equity/greycroft
-/funding?equity=126&grants=894&tenders=702
-
-== robots.txt as served
-<html>
-<head><title>301 Moved Permanently</title></head>
-<body>
-<center><h1>301 Moved Permanently</h1></center>
-<hr><center>nginx</center>
-</body>
-</html>
-User-Agent: *
-Allow: /
-
-Host: https://usesticks.com
-Sitemap: https://usesticks.com/sitemap.xml
--- one funding page render time
-200 0.075578s
-
-# end
+== pass 5: after sticks-web #83 and engine pin 55f2646 ==
+Sun Dec 13 09:20:05 UTC 2026
+-- docker stats (3 samples)
+rokct-sticks-engine 0.00% 352.5MiB / 2GiB
+sticks-engine-postgres-1 0.01% 52.39MiB / 512MiB
+platform-site-sticks-1 0.02% 254.6MiB / 512MiB
+rokct-ingress 0.08% 20.04MiB / 256MiB
+sticks-engine-model-gateway-1 0.00% 3.691MiB / 128MiB
+rokct-sticks-engine 0.00% 352.5MiB / 2GiB
+sticks-engine-postgres-1 0.00% 52.39MiB / 512MiB
+platform-site-sticks-1 3.15% 254.6MiB / 512MiB
+rokct-ingress 0.30% 20.05MiB / 256MiB
+sticks-engine-model-gateway-1 0.00% 3.691MiB / 128MiB
+rokct-sticks-engine 0.00% 352.5MiB / 2GiB
+sticks-engine-postgres-1 0.01% 52.39MiB / 512MiB
+platform-site-sticks-1 46.67% 254.6MiB / 512MiB
+rokct-ingress 3.37% 20.07MiB / 256MiB
+sticks-engine-model-gateway-1 0.00% 3.691MiB / 128MiB
+-- /funding?query requests per hour (ingress, last 6h)
+   2911 13/Dec/2026:03
+   4124 13/Dec/2026:04
+   3997 13/Dec/2026:05
+   3808 13/Dec/2026:06
+   3108 13/Dec/2026:07
+   1326 13/Dec/2026:08
+    466 13/Dec/2026:09
+      3 4#24:
+-- all usesticks.com requests per hour (last 6h)
+24569
+-- engine image and boot errors last 2h
+ghcr.io/rokctai/occultation/sticks-engine:latest 2026-12-13T08:45:21.10013794Z
+09:18:05.878 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=581f20c8f89b5950 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=2
+09:18:21.094 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=acc0d3e1335df181 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=1
+09:18:36.313 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=fac8e8ab27a85573 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=1
+09:18:51.511 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=17edd961996564ff error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=1
+09:19:06.721 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=0337f70d78c207bc error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=1
+09:19:21.924 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=a0a015835ee98a70 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=1
+09:19:37.124 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=a49b9c0e1a894919 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=0
+09:19:52.320 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=82ad8cf9f8e6f140 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=1
+09:20:07.581 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=66cbdefdd129a567 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=1
+09:20:22.798 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=b7f09b97becf466a error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=1
+-- hub Sticks names
+Mandy | Leads the hub's Sticks
+Ethan | Market watch
+Keeps an eye on the market
+Reliability engineer | Finds the cause of new errors
