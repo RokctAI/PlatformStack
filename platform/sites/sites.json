@@ -8,7 +8,7 @@
       "domains": [
         "supacharge.school"
       ],
-      "memory": "512m",
+      "memory": "256m",
       "app": "SUPACHARGE"
     },
     {
@@ -18,7 +18,7 @@
       "domains": [
         "platform.juvo.app"
       ],
-      "memory": "512m",
+      "memory": "256m",
       "app": "CUSTOMER"
     },
     {
@@ -29,7 +29,7 @@
         "cortexagency.co",
         "www.cortexagency.co"
       ],
-      "memory": "512m"
+      "memory": "256m"
     },
     {
       "name": "telephony",
@@ -38,7 +38,7 @@
       "domains": [
         "telephony.cortexagency.co"
       ],
-      "memory": "512m"
+      "memory": "256m"
     },
     {
       "name": "sticks",
@@ -59,7 +59,7 @@
       "domains": [
         "polaris.cortexagency.co"
       ],
-      "memory": "512m",
+      "memory": "256m",
       "app": "POLARIS"
     },
     {
@@ -69,7 +69,7 @@
       "domains": [
         "southriver.cortexagency.co"
       ],
-      "memory": "512m",
+      "memory": "256m",
       "static": true
     },
     {
@@ -79,7 +79,7 @@
       "domains": [
         "rokct.ai"
       ],
-      "memory": "512m"
+      "memory": "256m"
     }
   ],
   "_doc_app": "app: the app block in Occultation production.env this site takes its ${APP_*} values from (e.g. STICKS -> STICKS_IOS_PACKAGE_NAME). Sites without one get only the shared values."
