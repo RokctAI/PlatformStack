@@ -45,67 +45,53 @@ ERRPAT='"level":(50|60)|"level":"(error|fatal)"|[A-Za-z_.]+(Error|Exception)(: |
 SINCE7="to_char(now() - interval '7 days','YYYY-MM-DD')"
 
 main() {
-echo "# Stability survey, second pass $(date -u +%FT%TZ)"
-echo; echo "== journal coverage"
-echo "oldest journal entry: $(sudo journalctl -o short-iso --no-pager 2>/dev/null | head -1 | cut -c1-25)"
+echo "# Stability survey, third pass $(date -u +%FT%TZ)"
 NAMES=$(sudo journalctl --since "7 days ago" -F CONTAINER_NAME 2>/dev/null | sort)
-echo "container names in the journal (7 days): $(echo $NAMES | wc -w)"
-
 jl() { local a=(); for n in $(echo "$NAMES" | grep -E "$1"); do a+=("CONTAINER_NAME=$n"); done; [ ${#a[@]} -gt 0 ] && timeout 240 nice -n 19 sudo journalctl "${a[@]}" --since "7 days ago" -o short-iso --no-pager 2>&1; }
-for spec in 'engine|^rokct-sticks-engine$' 'hub|^platform-app-[0-9]+$' 'worker|^platform-app-worker-[0-9]+$' 'scheduler|^platform-app-scheduler-[0-9]+$' 'ingress|^rokct-ingress$' 'model-gateway|^sticks-engine-model-gateway-[0-9]+$'; do
-  label=${spec%%|*}; re=${spec#*|}
-  echo; echo "== $label journal, 7 days ($(echo "$NAMES" | grep -cE "$re") container names)"
-  echo "lines: $(jl "$re" | wc -l)  first: $(jl "$re" | head -1 | cut -c1-25)"
-  echo "-- container instances (first line of each new container id) per day"
-  a=(); for n in $(echo "$NAMES" | grep -E "$re"); do a+=("CONTAINER_NAME=$n"); done
-  [ ${#a[@]} -gt 0 ] && timeout 120 sudo journalctl "${a[@]}" --since "7 days ago" -o json --output-fields=CONTAINER_ID --no-pager 2>/dev/null \
-    | awk '{if (match($0,/"CONTAINER_ID":"[^"]*"/)) id=substr($0,RSTART,RLENGTH); if (match($0,/"__REALTIME_TIMESTAMP":"[0-9]+"/)) t=substr($0,RSTART+23,10); if (!(id in s)) {s[id]=1; print strftime("%F", t, 1)}}' | sort | uniq -c
-  echo "-- errors grouped by cause"
-  jl "$re" | sed -E 's/^([^ ]+) [^ ]+ [^:]+: /\1\t/' | awk -F'\t' 'NF>1' | grep -E "$ERRPAT" | grep -v 'Traceback (most recent call last)' \
-    | awk -F'\t' '{ts=$1; m=$2
-        if (match(m,/"msg":"[^"]*"/)) { x=substr(m,RSTART+7,RLENGTH-8); if (match(m,/"message":"[^"]*"/)) x=x" :: "substr(m,RSTART+11,RLENGTH-12); m=x }
-        print ts"\t"m}' | normkey | group 20
-  echo "-- slow over 5 s where the line carries a time"
-  jl "$re" | grep -oE '"(responseTime|durationMs|duration)":[0-9.]+|request_time=[0-9.]+|in [0-9.]+ ?ms' | tr -dc '0-9.\n' | awk '$1>5000{n++} END{print "count:", n+0}'
-done
 
-echo; echo "== engine boot: queries that ran without a tenant or system context"
-jl '^rokct-sticks-engine$' | grep -c 'without a tenant or system context' | sed 's/^/log lines: /'
-jl '^rokct-sticks-engine$' | grep 'without a tenant or system context' | grep -oE 'model=[A-Za-z]+ operation=[A-Za-z]+' | sort | uniq -c
-jl '^rokct-sticks-engine$' | grep -A4 'Run.findMany ran outside' | grep -E '^\s*at |    at ' | head -6 | cut -c1-200
+echo; echo "== hub job queue (pulsar_queue) by status"
+hpsql "select status, count(*), min(created), max(created) from pulsar_queue group by 1 order by 2 desc"
+echo "-- by method, top 12 (count | done | failed | oldest)"
+hpsql "select left(method,70), count(*), count(*) filter (where status in ('done','finished','completed','success')), count(*) filter (where status in ('failed','error')), min(created) from pulsar_queue group by 1 order by 2 desc limit 12"
+echo "-- rows added per day"
+hpsql "select left(created,10), count(*) from pulsar_queue group by 1 order by 1 desc limit 10"
+echo "-- queued and overdue now"
+hpsql "select queue, count(*), min(run_at) from pulsar_queue where status in ('queued','pending','waiting') and run_at < to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS') group by 1"
+echo "-- last errors, grouped"
+hpsql "select count(*), left(regexp_replace(coalesce(last_error,''),'[0-9]+','N','g'),160) from pulsar_queue where coalesce(last_error,'')<>'' group by 2 order by 1 desc limit 8"
+echo "-- cron rows"
+hpsql "select count(*) from pulsar_cron"
 
-echo; echo "== engine database row security"
-epsql "select relname, relrowsecurity, relforcerowsecurity from pg_class where relname in ('runs','routines','threads','messages') order by 1"
-epsql "select rolname, rolsuper, rolbypassrls from pg_roles where rolcanlogin order by 1"
-echo "-- routines (active | next run in the past | oldest overdue | count)"
-epsql "select active, \"nextRunAt\" < now(), min(\"nextRunAt\"), count(*) from routines group by 1,2 order by 1,2"
-echo "-- runs by status and age"
-epsql "select status, count(*), min(\"createdAt\"), max(\"updatedAt\") from runs group by 1 order by 2 desc"
-epsql "select count(*) from runs where status='queued' and (\"wakeAt\" is null or \"wakeAt\" < now())" | sed 's/^/queued and due now: /'
-epsql "select count(*) from runs where status in ('leased','running') and \"leaseExpiresAt\" < now()" | sed 's/^/leased or running with an expired lease: /'
-echo "-- why runs failed (7 days)"
-epsql "select count(*), min(\"createdAt\"), max(\"createdAt\"), left(regexp_replace(coalesce(error::text,''),'[0-9]+','N','g'),200) from runs where status='failed' group by 4 order by 1 desc limit 12"
+echo; echo "== web front (platform-site-sticks-1)"
+$D inspect -f '{{.Config.Image}} | started {{.State.StartedAt}} | mem limit {{.HostConfig.Memory}} | cpus {{.HostConfig.NanoCpus}}' platform-site-sticks-1
+$D inspect -f '{{range .Config.Env}}{{println .}}{{end}}' platform-site-sticks-1 2>/dev/null | grep -E '^(NODE_OPTIONS|NODE_ENV|NEXT_[A-Z_]*(REVALIDATE|CACHE)[A-Z_]*|PORT)=' | cut -c1-120
+$D exec platform-site-sticks-1 node -e 'const v=require("v8").getHeapStatistics();console.log("heap used MB",(v.used_heap_size/1048576).toFixed(0),"limit MB",(v.heap_size_limit/1048576).toFixed(0))' 2>&1 | head -2
+echo "-- requests to the web front per hour (last 12 h), by upstream"
+jl '^rokct-ingress$' | grep -E '"(GET|POST|HEAD) ' | awk '{print substr($1,1,13)}' | sort | uniq -c | tail -12
+echo "-- busiest paths, last 3 h"
+since=$(date -u -d '3 hours ago' +%FT%T)
+jl '^rokct-ingress$' | awk -v s="$since" 'substr($1,1,19) >= s' | grep -oE '"(GET|POST|HEAD) [^ ?"]*' | sort | uniq -c | sort -rn | head -12
+echo "-- process threads and cpu time"
+$D top platform-site-sticks-1 -o pid,nlwp,pcpu,rss,etime,time,args 2>&1 | cut -c1-160 | head -5
+echo "-- its last log lines (json-file)"
+timeout 30 $D logs --tail 15 platform-site-sticks-1 2>&1 | cut -c1-200
+echo "-- cpu over 60 s by sysstat if kept"
+sar -u 2>/dev/null | tail -8
 
-echo; echo "== hub job queue table (pulsar_queue)"
-hpsql "select column_name, data_type from information_schema.columns where table_name='pulsar_queue' order by ordinal_position"
-hpsql "select count(*) from pulsar_queue" | sed 's/^/rows: /'
+echo; echo "== docker cleanup job"
+sed -n '1,30p' /etc/cron.daily/rokct-docker-clean 2>&1 | grep -vE '^\s*$' | cut -c1-160
 
-echo; echo "== web front (platform-site-sticks-1): cpu over 30 s and errors"
-for i in 1 2 3; do timeout 30 $D stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' platform-site-sticks-1 2>&1; sleep 10; done
-cut -d' ' -f1-3 /proc/loadavg | sed 's/^/load: /'
-$D top platform-site-sticks-1 -o pid,pcpu,pmem,etime,comm 2>&1 | head -8
-timeout 60 $D logs --timestamps --since $SINCE platform-site-sticks-1 2>&1 | grep -E "$ERRPAT" | awk '{ts=$1; $1=""; print ts"\t"$0}' | normkey | group 12
-echo "-- top processes on the host"
-ps -eo pcpu,pmem,etime,comm --sort=-pcpu | head -10
+echo; echo "== engine starts per day"
+a=(CONTAINER_NAME=rokct-sticks-engine)
+timeout 120 sudo journalctl "${a[@]}" --since "7 days ago" -o json --output-fields=CONTAINER_ID --no-pager 2>/dev/null \
+  | awk '{if (match($0,/"CONTAINER_ID":"[^"]*"/)) id=substr($0,RSTART,RLENGTH); if (match($0,/"__REALTIME_TIMESTAMP":"[0-9]+"/)) t=substr($0,RSTART+24,10); if (!(id in s)) {s[id]=1; print strftime("%F %H:%M", t, 1)}}'
+echo "-- row security warning at start"
+jl '^rokct-sticks-engine$' | grep -ciE 'row-level security is not enforced' | sed 's/^/lines: /'
+echo "-- hub app starts per day (container names)"
+echo "$NAMES" | grep -cE '^platform-app-[0-9]+$'
 
-echo; echo "== image and build cache upkeep"
-$D images -f dangling=true -q 2>/dev/null | wc -l | sed 's/^/dangling images: /'
-$D images --format '{{.Repository}}' 2>/dev/null | sort | uniq -c | sort -rn | head -8
-sudo crontab -l 2>/dev/null | grep -iE 'prune|docker|vacuum|backup' | cut -c1-160
-ls /etc/cron.d /etc/cron.daily 2>/dev/null | tr '\n' ' '; echo
-systemctl list-timers --all --no-pager 2>/dev/null | grep -iE 'prune|docker|backup|clean' | cut -c1-160
-echo "-- free memory history (kernel)"
-grep -E 'MemAvailable|SwapFree|Committed_AS|CommitLimit' /proc/meminfo
+echo; echo "== app layout error detail (hub Error Log, RenderFlex)"
+hpsql "select left(data::json->>'creation',19), left(regexp_replace(coalesce(data::json->>'error',''),'\s+',' ','g'),400) from \"tabPulsar Document\" where doctype='Error Log' and data::json->>'error' ilike '%RenderFlex%' order by 1 desc limit 3"
 echo; echo "# end"
 }
 
