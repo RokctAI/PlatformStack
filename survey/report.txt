@@ -1,3 +1,312 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-ok-main-branch
+# Stability survey 2026-12-13T03:57:34Z
+
+== host
+booted: 2026-12-12 06:18:26  load: 2.45 2.35 2.31  cpus: 4
+
+== containers (name | status | restarts | oomkilled | started | log driver)
+platform-app-48 | running | 0 | false | 2026-12-13T00:34:13.142950157Z | journald map[tag:{{.Name}}]
+rokct-sticks-engine | running | 0 | false | 2026-12-13T00:33:53.804998327Z | journald map[tag:{{.Name}}]
+platform-app-scheduler-1 | running | 0 | false | 2026-12-13T00:02:16.967027751Z | journald map[tag:{{.Name}}]
+platform-app-worker-1 | running | 0 | false | 2026-12-13T00:02:16.965753926Z | journald map[tag:{{.Name}}]
+platform-site-polaris-1 | running | 0 | false | 2026-12-12T14:17:35.751618675Z | json-file map[max-file:3 max-size:10m]
+platform-site-rokctai-1 | running | 0 | false | 2026-12-12T14:14:08.586121097Z | json-file map[max-file:3 max-size:10m]
+platform-site-sticks-1 | running | 0 | false | 2026-12-12T13:38:27.022347482Z | json-file map[max-file:3 max-size:10m]
+platform-hub-mail-1 | running | 0 | false | 2026-12-12T12:25:15.158111906Z | json-file map[max-file:3 max-size:10m]
+platform-site-supacharge-1 | running | 0 | false | 2026-12-12T11:28:31.887084752Z | json-file map[max-file:3 max-size:10m]
+platform-site-telephony-1 | running | 0 | false | 2026-12-12T11:28:27.235444998Z | json-file map[max-file:3 max-size:10m]
+platform-site-juvo-platforms-1 | running | 0 | false | 2026-12-12T11:28:19.213565574Z | json-file map[max-file:3 max-size:10m]
+platform-site-hosting-1 | running | 0 | false | 2026-12-12T11:28:14.607578869Z | json-file map[max-file:3 max-size:10m]
+platform-hub-cert-1 | running | 0 | false | 2026-12-12T11:27:47.886431766Z | journald map[tag:{{.Name}}]
+rokct-ingress | running | 0 | false | 2026-12-13T00:34:58.120590706Z | journald map[tag:{{.Name}}]
+platform-juvo-shell-1 | running | 0 | false | 2026-12-12T11:27:47.393303767Z | journald map[tag:{{.Name}}]
+platform-ocr-1 | running | 0 | false | 2026-12-12T11:27:46.886020693Z | journald map[tag:{{.Name}}]
+sticks-engine-model-gateway-1 | running | 0 | false | 2026-12-12T11:26:32.913974794Z | journald map[tag:{{.Name}}]
+platform-redis-1 | running | 0 | false | 2026-12-12T06:26:58.327450525Z | json-file map[max-file:3 max-size:10m]
+sticks-engine-postgres-1 | running | 0 | false | 2026-12-12T06:25:13.383711985Z | json-file map[max-file:3 max-size:10m]
+platform-db-1 | running | 0 | false | 2026-12-12T06:25:10.200657276Z | json-file map[max-file:3 max-size:10m]
+rakazo-worker-1 | running | 0 | false | 2026-12-12T06:18:35.93360927Z | json-file map[]
+rakazo-api-1 | running | 0 | false | 2026-12-12T06:18:35.92887134Z | json-file map[]
+<long> | exited | 0 | false | 2026-11-05T15:25:58.846827544Z | json-file map[]
+<long> | exited | 0 | false | 2026-11-27T07:00:11.982914288Z | json-file map[]
+rakazo-web-1 | running | 0 | false | 2026-12-12T06:18:35.895257742Z | json-file map[]
+rakazo-migrate-1 | exited | 0 | false | 2026-11-09T10:43:35.281363646Z | json-file map[]
+rakazo-supervisor-1 | running | 0 | false | 2026-12-12T06:18:35.926315722Z | json-file map[]
+rakazo-computer-1 | exited | 0 | false | 2026-11-09T10:43:34.779468532Z | json-file map[]
+rakazo-postgres-1 | running | 0 | false | 2026-12-12T06:18:35.830887643Z | json-file map[]
+rakazo-data-init-1 | exited | 0 | false | 2026-11-09T10:43:34.779047642Z | json-file map[]
+db-service | exited | 0 | false | 2026-04-16T20:30:21.430689929Z | json-file map[]
+
+== container die/oom events docker still holds (count first last action name exit)
+
+== kernel OOM kills (7 days)
+count: 0
+
+== docker daemon errors and warnings (7 days, grouped)
+   287  first 2026-12-07T23:20:15  last 2026-12-13T00:34:57  level=warning msg="ShouldRestart failed, container will not be restarted" container=<hex> daemonShuttingDown=false error="restart canceled" execDuration=NmN.Ns 
+   239  first 2026-12-07T22:25:52  last 2026-12-13T00:02:18  level=warning msg="ShouldRestart failed, container will not be restarted" container=<hex> daemonShuttingDown=false error="restart canceled" execDuration=NhNmN.N
+    64  first 2026-12-08T01:15:42  last 2026-12-08T11:18:00  level=warning msg="Health check for container <hex> error: timed out starting health check for container <hex>"
+    50  first 2026-12-07T21:27:16  last 2026-12-11T23:49:27  level=error msg="copy stream failed" error="reading from a closed fifo" stream=stdout
+    50  first 2026-12-07T21:27:16  last 2026-12-11T23:49:27  level=error msg="copy stream failed" error="reading from a closed fifo" stream=stderr
+    25  first 2026-12-11T23:49:27  last 2026-12-11T23:49:36  level=warning msg="ShouldRestart failed, container will not be restarted" container=<hex> daemonShuttingDown=true error="restart canceled" execDuration=NhNmN.Ns
+    17  first 2026-12-08T01:18:51  last 2026-12-12T20:35:53  level=error msg="[resolver] failed to query external DNS server" client-addr="udp:N.N.N.N:N" dns-server="udp:N.N.N.N:N" error="read udp N.N.N.N:N->N.N.N.N:N: i/
+    16  first 2026-12-08T01:19:01  last 2026-12-08T11:17:48  level=warning msg="Failed to delete exec process after failing to start" container=<hex> error="DeadlineExceeded: context deadline exceeded" execID=<hex>
+     8  first 2026-12-08T01:35:56  last 2026-12-08T11:18:16  level=error msg=/moby.buildkit.vN.Control/Solve error="rpc error: code = Canceled desc = context canceled" spanID=<hex> traceID=<hex>
+     7  first 2026-12-08T01:18:56  last 2026-12-08T01:29:58  level=warning msg="[resolver] connect failed" error="dial udp N.N.N.N:N: i/o timeout"
+     6  first 2026-12-08T11:18:01  last 2026-12-12T06:18:35  level=warning msg="Security options with `:` as a separator are deprecated and will be completely unsupported in N.N, use `=` instead."
+     6  first 2026-12-08T01:26:40  last 2026-12-08T01:31:06  level=error msg="[resolver] failed to query external DNS server" client-addr="udp:N.N.N.N:N" dns-server="udp:N.N.N.N:N" error="write udp N.N.N.N:N->N.N.N.N:N: i
+
+== rokct-sticks-engine logs, 7 days
+lines: 890  oldest kept: 2026-12-13T00:33:54
+-- errors grouped by cause
+     1  first 2026-12-13T00:34:07  last 2026-12-13T00:34:07   N:N:N.N ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findMany error=Error: Run.findMany ran outside run
+     1  first 2026-12-13T00:34:07  last 2026-12-13T00:34:07   N:N:N.N ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findFirst error=Error: Run.findFirst ran outside r
+     1  first 2026-12-13T00:34:07  last 2026-12-13T00:34:07   N:N:N.N ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=count error=Error: Run.count ran outside runAsTena
+     1  first 2026-12-13T00:34:07  last 2026-12-13T00:34:07   N:N:N.N ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findMany error=Error: Routine.findMany ran out
+     1  first 2026-12-13T00:34:07  last 2026-12-13T00:34:07   N:N:N.N ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findFirst error=Error: Routine.findFirst ran o
+-- slow requests over 5 s, where the log line carries a time
+-- restarts and boots seen in the log
+
+== platform-app-1 logs, 7 days
+lines: 1  oldest kept: Error response from
+-- errors grouped by cause
+-- slow requests over 5 s, where the log line carries a time
+-- restarts and boots seen in the log
+
+== platform-app-worker-1 logs, 7 days
+lines: 0  oldest kept: 
+-- errors grouped by cause
+-- slow requests over 5 s, where the log line carries a time
+-- restarts and boots seen in the log
+
+== platform-app-scheduler-1 logs, 7 days
+lines: 0  oldest kept: 
+-- errors grouped by cause
+-- slow requests over 5 s, where the log line carries a time
+-- restarts and boots seen in the log
+
+== ingress (nginx) 7 days
+lines: 75850  oldest kept: 2026-12-12T11:27:48
+-- status counts
+  72026 200
+   1143 404
+    691 307
+    449 444
+    177 401
+     96 301
+     71 400
+     67 150
+     57 403
+     37 308
+     34 500
+     24 405
+-- 5xx and 499 by path
+    34  first 2026-12-12T13:32:11  last 2026-12-12T14:05:09  N "POST /sticks-engine/rpc/threads/get
+    15  first 2026-12-12T11:28:21  last 2026-12-12T13:38:27  N "GET /funding
+     5  first 2026-12-12T15:59:49  last 2026-12-12T20:02:59  N "GET /api/method/status
+     4  first 2026-12-12T13:46:20  last 2026-12-13T03:52:38  N "POST <long>
+     3  first 2026-12-12T14:04:32  last 2026-12-12T22:21:13  N "POST /sticks-engine/rpc/bots/get
+     3  first 2026-12-12T14:04:30  last 2026-12-12T22:21:11  N "POST /sticks-engine/rpc/bots/list
+     2  first 2026-12-12T13:29:46  last 2026-12-12T18:04:21  N "POST <long>.platform.api
+     1  first 2026-12-12T18:04:20  last 2026-12-12T18:04:20  N "POST /sticks-engine/rpc/tickets/list
+     1  first 2026-12-12T11:28:34  last 2026-12-12T11:28:34  N "GET /
+-- 5xx per day
+     56 2026-12-12
+-- nginx errors (upstream timeouts, connect failures)
+    10  first 2026-12-12T11:28:21  last 2026-12-12T13:38:27  connect() failed (N: Connection refused) while connecting to upstream GET /funding upstream /funding?equity=N&grants=N&tenders=N
+     4  first 2026-12-12T11:28:21  last 2026-12-12T11:28:21  recv() failed (N: Connection reset by peer) while reading response header from upstream GET /funding upstream /funding?equity=N&grants=N&tenders=N
+     2  first 2026-12-12T21:52:10  last 2026-12-12T21:52:11  SSL_do_handshake() failed (SSL: error:NANEN:SSL routines::sslN ext invalid max fragment length) while SSL handshaking
+     1  first 2026-12-12T22:21:13  last 2026-12-12T22:21:13  connect() failed (N: Connection refused) while connecting to upstream POST /sticks-engine/rpc/bots/get upstream /rpc/bots/get
+     1  first 2026-12-12T22:21:11  last 2026-12-12T22:21:11  connect() failed (N: Connection refused) while connecting to upstream POST /sticks-engine/rpc/bots/list upstream /rpc/bots/list
+     1  first 2026-12-12T14:31:29  last 2026-12-12T14:31:29  connect() failed (N: Connection refused) while connecting to upstream GET /api/method/status upstream /api/method/status
+     1  first 2026-12-12T13:38:27  last 2026-12-12T13:38:27  site-sticks could not be resolved (N: Server failure) GET /funding
+     1  first 2026-12-12T13:29:46  last 2026-12-12T13:29:46  connect() failed (N: Connection refused) while connecting to upstream POST <long>.platform.api upstream /api/vN/method/rokct.platfor
+
+== hub Error Log table
+rows kept: 609
+oldest kept: 2026-12-07 21:25:05
+-- per day, last 7 days
+2026-12-07 | 75
+2026-12-08 | 500
+2026-12-11 | 4
+2026-12-12 | 27
+2026-12-13 | 3
+-- grouped by method and error start (count | first | last | method | error)
+575 | 2026-12-07 21:25:05 | 2026-12-08 17:38:46 | framework/pulsar/email_receive.py:receive_accounts:225 | AttributeError: '<value>' object has no attribute '<value>' at framework/pulsar/queue.py:run_one:N at framework/pulsar/frappe_jobs_vN.py:pull_from_ema
+6 | 2026-12-12 21:04:54 | 2026-12-13 01:31:35 | sticks/android:flutter | FlutterError: A RenderFlex overflowed by N pixels on the bottom.
+5 | 2026-12-12 13:32:12 | 2026-12-12 13:56:38 | sticks/android:rpc threads/get | HTTP error (N): Output validation failed
+4 | 2026-12-11 06:25:56 | 2026-12-11 07:04:12 | sticks/android:brains empty | StateError: Bad state: no usable models: catalog N, managed N, keys N
+1 | 2026-12-12 06:48:29 | 2026-12-12 06:48:29 | sticks/android:rpc models/list | HttpError
+1 | 2026-12-12 14:04:33 | 2026-12-12 14:04:33 | sticks/android:rpc bots/get | HTTP error (N): moving
+1 | 2026-12-12 06:48:23 | 2026-12-12 06:48:23 | sticks/android:rpc organizations/list | HttpError
+1 | 2026-12-12 06:47:36 | 2026-12-12 06:47:36 | sticks/android:rpc me | HttpError
+1 | 2026-12-12 06:47:36 | 2026-12-12 06:47:36 | sticks/android:rpc bots/list | HttpError
+1 | 2026-12-12 14:04:31 | 2026-12-12 14:04:31 | sticks/android:rpc bots/list | HTTP error (N): moving
+1 | 2026-12-12 08:09:34 | 2026-12-12 08:09:34 | sticks/android:rpc bots/update | HttpError
+1 | 2026-12-12 10:48:01 | 2026-12-12 10:48:01 | signin-smoke/ci:engine_sign_in | SignInBroken (N): <html>
+1 | 2026-12-12 06:48:29 | 2026-12-12 06:48:29 | sticks/android:rpc threads/markRead | HttpError
+1 | 2026-12-12 13:42:33 | 2026-12-12 13:42:33 | sticks/android:rpc bots/list | TimeoutException: TimeoutException after N:N:N.N: Future not completed at dart:async/future_impl.dart:Future.timeout.<anonymous closure>:N at package:
+1 | 2026-12-12 06:47:36 | 2026-12-12 06:47:36 | sticks/android:rpc preferences/adoptTimezone | HttpError
+1 | 2026-12-12 11:11:28 | 2026-12-12 11:11:28 | sticks/android:sign-in engine | SignInFailure (N): Sign-in failed at package:<long>.dart:RemoteClient.renewSession:N at package:agent_s
+1 | 2026-12-12 13:32:46 | 2026-12-12 13:32:46 | sticks/android:package:intl_phone_field/phone_number.dart:PhoneNumber. | NumberTooShortException: Instance of '<value>' at package:intl_phone_field/phone_number.dart:PhoneNumber.isValidNumber:N at package:auth_sd
+1 | 2026-12-12 06:48:31 | 2026-12-12 06:48:31 | sticks/android:rpc threads/get | HttpError
+1 | 2026-12-12 06:40:50 | 2026-12-12 06:40:50 | sticks/android:/api/method/login | HttpError
+1 | 2026-12-12 11:11:28 | 2026-12-12 11:11:28 | sticks/android:/internal/pulsar/sign-in | HTTP error
+1 | 2026-12-12 06:48:30 | 2026-12-12 06:48:30 | sticks/android:rpc threads/messages | HttpError
+1 | 2026-12-12 06:47:36 | 2026-12-12 06:47:36 | sticks/android:rpc tickets/list | HttpError
+1 | 2026-12-12 06:47:37 | 2026-12-12 06:47:37 | sticks/android:rpc bots/get | HttpError
+-- grouped by the last line of the traceback
+575 | 2026-12-07 21:25:05 | 2026-12-08 17:38:46 |   at framework/pulsar/email_receive.py:receive_accounts:N
+12 | 2026-12-12 06:40:50 | 2026-12-12 08:09:34 | HttpError
+6 | 2026-12-12 21:04:54 | 2026-12-13 01:31:35 | FlutterError: A RenderFlex overflowed by N pixels on the bottom.
+5 | 2026-12-12 13:32:12 | 2026-12-12 13:56:38 | HTTP error (N): Output validation failed
+4 | 2026-12-11 06:25:56 | 2026-12-11 07:04:12 | StateError: Bad state: no usable models: catalog N, managed N, keys N
+2 | 2026-12-12 14:04:31 | 2026-12-12 14:04:33 | HTTP error (N): moving
+1 | 2026-12-12 13:42:33 | 2026-12-12 13:42:33 |   at package:flutter/src/widgets/async.dart:_FutureBuilderState._subscribe.<anonymous closure>:N
+1 | 2026-12-12 11:11:28 | 2026-12-12 11:11:28 |   at package:<long>.dart:LoginNotifier.login:N
+1 | 2026-12-12 11:11:28 | 2026-12-12 11:11:28 | HTTP error
+1 | 2026-12-12 13:32:46 | 2026-12-12 13:32:46 |   at dart:ui/hooks.dart:_dispatchPlatformMessage:N
+1 | 2026-12-12 10:48:01 | 2026-12-12 10:48:01 | SignInBroken (N): <html>
+
+== hub background jobs
+-- email queue by status
+-- scheduled job log, 7 days
+-- redis queues and memory
+[platform-redis-1]
+used_memory_human:987.98K
+maxmemory_human:0B
+maxmemory_policy:noeviction
+rejected_connections:0
+evicted_keys:0
+rdb_last_bgsave_status:ok
+aof_last_write_status:ok
+-- scheduler last lines
+
+== engine background work
+failed | 12 | 2026-12-09 12:11:23.079
+completed | 8 | 2026-12-11 06:37:42.999
+waiting_input | 1 | 2026-12-13 00:02:18.109
+runs queued or running over 1 h: 0
+runs in 7 days: 21
+
+== memory
+               total        used        free      shared  buff/cache   available
+Mem:            7750        3158         178          92        4810        4591
+Swap:           4095         933        3162
+-- memory pressure
+some avg10=0.00 avg60=0.00 avg300=0.00 total=37566711
+full avg10=0.00 avg60=0.00 avg300=0.00 total=25056508
+
+== containers now (name | cpu | mem | mem%)
+platform-site-sticks-1 | 157.74% | 368.2MiB / 512MiB | 71.92%
+platform-site-rokctai-1 | 0.00% | 166.3MiB / 512MiB | 32.47%
+platform-site-hosting-1 | 0.00% | 120.5MiB / 512MiB | 23.54%
+rakazo-supervisor-1 | 0.16% | 109.3MiB / 512MiB | 21.34%
+platform-site-supacharge-1 | 0.00% | 102.5MiB / 512MiB | 20.01%
+platform-site-polaris-1 | 0.00% | 101.4MiB / 512MiB | 19.81%
+platform-hub-cert-1 | 0.00% | 20.75MiB / 128MiB | 16.21%
+platform-site-telephony-1 | 0.00% | 78.93MiB / 512MiB | 15.42%
+platform-site-juvo-platforms-1 | 0.00% | 74.02MiB / 512MiB | 14.46%
+rakazo-api-1 | 0.03% | 221.1MiB / 1.5GiB | 14.39%
+rakazo-worker-1 | 1.39% | 207.4MiB / 2GiB | 10.13%
+rokct-sticks-engine | 0.02% | 388.5MiB / 4GiB | 9.49%
+rokct-ingress | 0.14% | 23.92MiB / 256MiB | 9.34%
+platform-app-worker-1 | 0.00% | 73.25MiB / 1GiB | 7.15%
+rakazo-web-1 | 0.00% | 35.8MiB / 512MiB | 6.99%
+platform-db-1 | 0.02% | 68.43MiB / 1GiB | 6.68%
+platform-app-scheduler-1 | 0.00% | 64.56MiB / 1GiB | 6.30%
+sticks-engine-postgres-1 | 0.01% | 62.47MiB / 1GiB | 6.10%
+platform-app-48 | 0.03% | 80.08MiB / 2GiB | 3.91%
+platform-hub-mail-1 | 0.00% | 9.473MiB / 256MiB | 3.70%
+sticks-engine-model-gateway-1 | 0.00% | 3.66MiB / 128MiB | 2.86%
+platform-redis-1 | 0.57% | 6.242MiB / 256MiB | 2.44%
+rakazo-postgres-1 | 11.03% | 43.82MiB / 2GiB | 2.14%
+platform-ocr-1 | 0.07% | 29.28MiB / 1.5GiB | 1.91%
+platform-juvo-shell-1 | 0.00% | 9.004MiB / 1GiB | 0.88%
+
+== disk
+Filesystem     Type  Size  Used Avail Use% Mounted on
+/dev/sda1      ext4   72G   35G   38G  48% /
+/dev/sda13     ext4  989M  129M  794M  14% /boot
+/dev/sda15     vfat  105M  6.1M   99M   6% /boot/efi
+inodes used on /: 14%
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          23        22        20.02GB   19.97GB (99%)
+Containers      31        25        1.083GB   712.4kB (0%)
+Local Volumes   14        14        715.9MB   0B (0%)
+Build Cache     62        0         4.635GB   3.811GB
+-- journald
+Archived and active journals take up 228.1M in the file system.
+journald limits: none set (defaults)
+rate-limit suppression notices in 7 days: 0
+-- biggest docker volumes
+-- biggest container json log files
+14M	cc91a8b97fdf
+14M	ad01b7a700c9
+804K	ab870a8e1d13
+636K	dcfd77a39da7
+444K	085ecb2bc2b9
+132K	dfc1a2d34f23
+88K	1175971ddb0e
+56K	ab233de8d6b2
+
+== postgres (hub)
+max_connections: 100
+<long> | idle | 4
+postgres | active | 1
+idle in transaction over 5 min: 0
+queries running over 30 s: 0
+-- database sizes
+<long> | 42 MB
+postgres | 7758 kB
+
+== postgres (engine)
+max_connections: 100
+sticks_shared | idle | 9
+sticks_shared | active | 1
+idle in transaction over 5 min: 0
+queries running over 30 s: 0
+-- database sizes
+sticks_shared | 23 MB
+postgres | 7750 kB
+-- hub biggest tables (name | size | live rows | dead rows | last autovacuum)
+pulsar_queue | 18 MB | 50212 | 7451 | 2026-12-12
+tabPulsar Document | 5728 kB | 8762 | 31 | 2026-12-09
+pulsar_cache | 1896 kB | 5 | 40 | never
+pulsar_cron | 88 kB | 154 | 29 | never
+tabSeries | 56 kB | 3 | 2 | 2026-12-09
+pulsar_migrations | 24 kB | 54 | 0 | never
+-- hub biggest document types
+DocPerm | 2315
+Tender Renewal Event | 2129
+Tender Renewal Watch | 915
+Organ of State | 877
+Error Log | 609
+Country | 250
+UOM | 239
+UOM Conversion Factor | 235
+Currency | 149
+Replay Session | 96
+Stimulus Category | 90
+Role | 84
+Language | 82
+Tender Compliance Rule | 70
+User Session | 57
+-- hub document types added in the last 7 days
+Error Log | 609
+-- engine biggest tables (name | size | live rows | dead rows | last autovacuum)
+messages | 984 kB | 16 | 1 | 2026-12-12
+events | 584 kB | 108 | 4 | 2026-12-12
+runs | 352 kB | 21 | 2 | 2026-12-12
+bots | 304 kB | 3 | 30 | 2026-12-11
+billing_audit_events | 240 kB | 50 | 0 | never
+threads | 200 kB | 3 | 6 | 2026-12-11
+tasks | 176 kB | 21 | 21 | never
+_prisma_migrations | 176 kB | 424 | 0 | never
+external_effects | 152 kB | 10 | 56 | never
+computers | 152 kB | 1 | 6 | never
+usage_records | 136 kB | 50 | 0 | never
+audit_events | 136 kB | 34 | 0 | never
+
+# end
