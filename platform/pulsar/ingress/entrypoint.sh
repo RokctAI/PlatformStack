@@ -222,6 +222,15 @@ ssl_protocols TLSv1.2 TLSv1.3;
 ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
 ssl_prefer_server_ciphers on;
 SEC
+# Request times in the access log (stability check 2026-12-13: slow requests could not be counted). Adds rt= (whole
+# request) and urt= (upstream answer) to the image's "main" format, which every server block logs with.
+if grep -q 'rt=\$request_time' /etc/nginx/nginx.conf; then
+  :
+elif grep -q '"\$http_x_forwarded_for"'"'"';' /etc/nginx/nginx.conf; then
+  sed -i 's/"\$http_x_forwarded_for"'"'"';/"$http_x_forwarded_for" rt=$request_time urt=$upstream_response_time'"'"';/' /etc/nginx/nginx.conf
+else
+  echo "ingress: nginx.conf main log format not found; request times not logged" >&2
+fi
 rm -f /etc/nginx/conf.d/default.conf
 write || true
 (

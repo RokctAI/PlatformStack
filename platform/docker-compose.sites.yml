@@ -30,7 +30,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 256m
   site-juvo-platforms:
     image: "ghcr.io/rokctai/site-juvo-platforms:latest"
     logging: *default-logging
@@ -53,7 +53,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 256m
   site-hosting:
     image: "ghcr.io/rokctai/site-hosting:latest"
     logging: *default-logging
@@ -76,7 +76,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 256m
   site-telephony:
     image: "ghcr.io/rokctai/site-telephony:latest"
     logging: *default-logging
@@ -99,7 +99,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 256m
   site-sticks:
     image: "ghcr.io/rokctai/site-sticks:latest"
     logging: *default-logging
@@ -145,7 +145,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 256m
   site-rokctai:
     image: "ghcr.io/rokctai/site-rokctai:latest"
     logging: *default-logging
@@ -168,4 +168,4 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 256m
