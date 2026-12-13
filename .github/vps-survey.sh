@@ -41,9 +41,9 @@ hpsql()  { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
-echo "== pass 10: runtime login live =="
-$D inspect -f '{{.State.StartedAt}}' $ENGINE
-epsql "select usename, application_name, count(*) from pg_stat_activity where datname = current_database() group by 1,2"
-epsql "select rolname, rolsuper, rolbypassrls, pg_has_role(rolname,'rakazo_app','USAGE') from pg_roles where rolname in ('sticks_engine','postgres')"
-timeout 60 $D logs --since 30m $ENGINE 2>&1 | grep -E "ERROR|WARN|row-level|runtime login" | sed -E 's/^[0-9:. ]+//' | cut -c1-200 | sort | uniq -c | sort -rn | head -15 | redact
-epsql 'select name, description from bots order by "createdAt"'
+echo "== pass 11: public files served =="
+APP=$($D ps --format '{{.Names}}' | grep -E '^platform-app-[0-9]+$|^platform-app-1$' | head -1); echo "app=$APP"
+F=$($D exec $APP sh -c 'ls -t $(find /srv/pulsar -type d -path "*files/public" 2>/dev/null | head -1) 2>/dev/null | head -1')
+echo "file=$F"
+[ -n "$F" ] && curl -s -o /dev/null -w "%{http_code} %{content_type} %{size_download}\n" "https://platform.usesticks.com/files/$F"
+curl -s -o /dev/null -w "missing: %{http_code}\n" "https://platform.usesticks.com/files/does-not-exist.png"
