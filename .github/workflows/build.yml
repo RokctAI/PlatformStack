@@ -317,14 +317,14 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sticks-engine-out
-          key: sticks-engine-2acd7f7a2583569e8aa43ac8726aeb131bd1e61c
+          key: sticks-engine-d4db6f82a7f527e530a0c16342f1dafaca35b28d
 
       - name: Build Sticks engine (pinned)
         if: steps.sticks_cache.outputs.cache-hit != 'true'
         timeout-minutes: 20
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
-          STICKS_SERVER_REF: 2acd7f7a2583569e8aa43ac8726aeb131bd1e61c
+          STICKS_SERVER_REF: d4db6f82a7f527e530a0c16342f1dafaca35b28d
         run: |
           set -eu
           git init -q sticks-server
@@ -347,7 +347,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sticks-engine-out
-          key: sticks-engine-2acd7f7a2583569e8aa43ac8726aeb131bd1e61c
+          key: sticks-engine-d4db6f82a7f527e530a0c16342f1dafaca35b28d
 
       # Layer cache in GitHub's cache: an image whose inputs did not change rebuilds from cache in seconds, so a
       # merge rebuilds only what changed. Needs the docker-container builder (the default driver can't export it).
