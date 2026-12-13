@@ -28,7 +28,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1G  # scale review 2026-12-11: no cap let one service push the host into OOM
+          memory: 512M  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${STICKS_DB_PASSWORD:?set STICKS_DB_PASSWORD}
@@ -46,7 +46,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 4G  # 3G engine + room for Stick job microVMs (512 MiB each, lazily used; STICKS_VM_MAX caps them)
+          memory: 2G  # 0.4 GB engine (measured 2026-12-13) + 2 Stick job microVMs at 512 MiB (STICKS_VM_MAX); was 4G, see stability check
     restart: unless-stopped
     # The entrypoint (as root) adds the firewall rules that keep Stick commands off the private networks. The engine
     # itself runs as node, which drops every capability.
@@ -57,7 +57,7 @@ services:
       STICKS_DB_HOST: postgres
       STICKS_DB_PASSWORD: ${STICKS_DB_PASSWORD:?set STICKS_DB_PASSWORD}
       # Stick job microVMs at once on this server (also held to one per 0.5 GB spare RAM).
-      STICKS_VM_MAX: ${STICKS_VM_MAX:-4}
+      STICKS_VM_MAX: ${STICKS_VM_MAX:-2}
       # The engine's public https address (each site's vhost forwards https://<site>/sticks-engine/ here) comes from
       # engine-hub.env (STICKS_ENGINE_URL, written by the deploy from PLATFORM_DOMAIN). Without an https address the
       # engine turns off its Pulsar routes (the app's person gateway, plugin tools, Stick accounts), so the hub admin
