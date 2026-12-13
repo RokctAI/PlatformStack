@@ -48,6 +48,15 @@ ghcr_compose() {
 }
 export -f ghcr_compose
 
+# The ingress page cache (rokct-ingress, X-Site-Cache) keeps pages up to 7 days and serves an expired one while it
+# refreshes, so after a site deploy it would keep serving the old build's HTML (pointing at JS chunks the new
+# container no longer has). Empty it once the new container has had a moment to start (2026-12-13: usesticks.com kept
+# old pricing after sticks-web #97 deployed).
+purge_site_cache() {
+  sleep 8
+  docker exec rokct-ingress sh -c 'rm -rf /var/cache/nginx/sites/*' 2>/dev/null || true
+}
+
 case "$action" in
 # Hash of this wrapper and the control-plane script; the deploy compares it with the repo copy.
 version)
@@ -129,7 +138,8 @@ site-up)
   [ $# -eq 2 ] || die "site-up needs a site name and the GitHub actor"
   [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "bad site name"
   site=$1 && read_ghcr "$2" &&
-    cd "$ROOT_DIR" && ghcr_compose --profile sites pull -q "site-$site" && docker compose --profile sites up -d "site-$site" && docker image prune -f >/dev/null
+    cd "$ROOT_DIR" && ghcr_compose --profile sites pull -q "site-$site" && docker compose --profile sites up -d "site-$site" && docker image prune -f >/dev/null &&
+    purge_site_cache
   ;;
 # Every Next.js site service: pull and start, a failed one is reported and the rest continue.
 sites-up)
@@ -137,6 +147,7 @@ sites-up)
     (ghcr_compose --profile sites pull -q "$svc" && docker compose --profile sites up -d "$svc") || echo "::warning title=Sites runner::$svc failed to pull or start"
   done
   docker image prune -f >/dev/null
+  purge_site_cache
   ;;
 # The hub and engine deploy: the root-owned copy installed from the repo, run from the shipped tree.
 control-plane)
