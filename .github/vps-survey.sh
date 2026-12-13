@@ -41,8 +41,5 @@ hpsql()  { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
-echo "== pass 8: engine error details =="
-L=$(timeout 200 sudo journalctl CONTAINER_NAME=$ENGINE --since "-7d" -o cat 2>/dev/null)
-for k in "boards pass failed" "credits boot settle failed" "rpc threads/get failed" "run.failed"; do
-  echo "-- $k"; echo "$L" | grep -m2 -A12 "$k" | redact | cut -c1-400
-done
+echo "== pass 9: run triggers =="
+epsql 'select trigger, count(*), max("createdAt") from runs group by 1 order by 2 desc'
