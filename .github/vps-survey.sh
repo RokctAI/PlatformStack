@@ -41,5 +41,9 @@ hpsql()  { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
-echo "== pass 9: run triggers =="
-epsql 'select trigger, count(*), max("createdAt") from runs group by 1 order by 2 desc'
+echo "== pass 10: runtime login live =="
+$D inspect -f '{{.State.StartedAt}}' $ENGINE
+epsql "select usename, application_name, count(*) from pg_stat_activity where datname = current_database() group by 1,2"
+epsql "select rolname, rolsuper, rolbypassrls, pg_has_role(rolname,'rakazo_app','USAGE') from pg_roles where rolname in ('sticks_engine','postgres')"
+timeout 60 $D logs --since 30m $ENGINE 2>&1 | grep -E "ERROR|WARN|row-level|runtime login" | sed -E 's/^[0-9:. ]+//' | cut -c1-200 | sort | uniq -c | sort -rn | head -15 | redact
+epsql 'select name, description from bots order by "createdAt"'
