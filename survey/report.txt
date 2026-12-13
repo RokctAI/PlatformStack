@@ -1,12 +1,14 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
 == pass 10: runtime login live ==
-2026-12-13T08:45:21.10013794Z
+2026-12-13T11:19:02.766251518Z
 postgres | psql | 1
-postgres | rakazo-api | 7
-postgres | rakazo-api-keys | 1
+sticks_engine | rakazo-api | 7
+sticks_engine | rakazo-api-keys | 1
 postgres | t | t | t
+sticks_engine | f | f | t
 Mandy | Leads the hub's Sticks
 Ethan | Market watch
 Keeps an eye on the market
-Reliability engineer | Finds the cause of new errors
+Tshilidzi | Reliability engineer
+Finds the cause of new errors
