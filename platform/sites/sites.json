@@ -18,7 +18,7 @@
       "domains": [
         "platform.juvo.app"
       ],
-      "memory": "256m",
+      "memory": "512m",
       "app": "CUSTOMER"
     },
     {
