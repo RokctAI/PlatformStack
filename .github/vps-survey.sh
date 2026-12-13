@@ -45,53 +45,26 @@ ERRPAT='"level":(50|60)|"level":"(error|fatal)"|[A-Za-z_.]+(Error|Exception)(: |
 SINCE7="to_char(now() - interval '7 days','YYYY-MM-DD')"
 
 main() {
-echo "# Stability survey, third pass $(date -u +%FT%TZ)"
-NAMES=$(sudo journalctl --since "7 days ago" -F CONTAINER_NAME 2>/dev/null | sort)
-jl() { local a=(); for n in $(echo "$NAMES" | grep -E "$1"); do a+=("CONTAINER_NAME=$n"); done; [ ${#a[@]} -gt 0 ] && timeout 240 nice -n 19 sudo journalctl "${a[@]}" --since "7 days ago" -o short-iso --no-pager 2>&1; }
-
-echo; echo "== hub job queue (pulsar_queue) by status"
-hpsql "select status, count(*), min(created), max(created) from pulsar_queue group by 1 order by 2 desc"
-echo "-- by method, top 12 (count | done | failed | oldest)"
-hpsql "select left(method,70), count(*), count(*) filter (where status in ('done','finished','completed','success')), count(*) filter (where status in ('failed','error')), min(created) from pulsar_queue group by 1 order by 2 desc limit 12"
-echo "-- rows added per day"
-hpsql "select left(created,10), count(*) from pulsar_queue group by 1 order by 1 desc limit 10"
-echo "-- queued and overdue now"
-hpsql "select queue, count(*), min(run_at) from pulsar_queue where status in ('queued','pending','waiting') and run_at < to_char(now() at time zone 'utc','YYYY-MM-DD HH24:MI:SS') group by 1"
-echo "-- last errors, grouped"
-hpsql "select count(*), left(regexp_replace(coalesce(last_error,''),'[0-9]+','N','g'),160) from pulsar_queue where coalesce(last_error,'')<>'' group by 2 order by 1 desc limit 8"
-echo "-- cron rows"
-hpsql "select count(*) from pulsar_cron"
-
-echo; echo "== web front (platform-site-sticks-1)"
-$D inspect -f '{{.Config.Image}} | started {{.State.StartedAt}} | mem limit {{.HostConfig.Memory}} | cpus {{.HostConfig.NanoCpus}}' platform-site-sticks-1
-$D inspect -f '{{range .Config.Env}}{{println .}}{{end}}' platform-site-sticks-1 2>/dev/null | grep -E '^(NODE_OPTIONS|NODE_ENV|NEXT_[A-Z_]*(REVALIDATE|CACHE)[A-Z_]*|PORT)=' | cut -c1-120
-$D exec platform-site-sticks-1 node -e 'const v=require("v8").getHeapStatistics();console.log("heap used MB",(v.used_heap_size/1048576).toFixed(0),"limit MB",(v.heap_size_limit/1048576).toFixed(0))' 2>&1 | head -2
-echo "-- requests to the web front per hour (last 12 h), by upstream"
-jl '^rokct-ingress$' | grep -E '"(GET|POST|HEAD) ' | awk '{print substr($1,1,13)}' | sort | uniq -c | tail -12
-echo "-- busiest paths, last 3 h"
-since=$(date -u -d '3 hours ago' +%FT%T)
-jl '^rokct-ingress$' | awk -v s="$since" 'substr($1,1,19) >= s' | grep -oE '"(GET|POST|HEAD) [^ ?"]*' | sort | uniq -c | sort -rn | head -12
-echo "-- process threads and cpu time"
-$D top platform-site-sticks-1 -o pid,nlwp,pcpu,rss,etime,time,args 2>&1 | cut -c1-160 | head -5
-echo "-- its last log lines (json-file)"
-timeout 30 $D logs --tail 15 platform-site-sticks-1 2>&1 | cut -c1-200
-echo "-- cpu over 60 s by sysstat if kept"
-sar -u 2>/dev/null | tail -8
-
-echo; echo "== docker cleanup job"
-sed -n '1,30p' /etc/cron.daily/rokct-docker-clean 2>&1 | grep -vE '^\s*$' | cut -c1-160
-
-echo; echo "== engine starts per day"
-a=(CONTAINER_NAME=rokct-sticks-engine)
-timeout 120 sudo journalctl "${a[@]}" --since "7 days ago" -o json --output-fields=CONTAINER_ID --no-pager 2>/dev/null \
-  | awk '{if (match($0,/"CONTAINER_ID":"[^"]*"/)) id=substr($0,RSTART,RLENGTH); if (match($0,/"__REALTIME_TIMESTAMP":"[0-9]+"/)) t=substr($0,RSTART+24,10); if (!(id in s)) {s[id]=1; print strftime("%F %H:%M", t, 1)}}'
-echo "-- row security warning at start"
-jl '^rokct-sticks-engine$' | grep -ciE 'row-level security is not enforced' | sed 's/^/lines: /'
-echo "-- hub app starts per day (container names)"
-echo "$NAMES" | grep -cE '^platform-app-[0-9]+$'
-
-echo; echo "== app layout error detail (hub Error Log, RenderFlex)"
-hpsql "select left(data::json->>'creation',19), left(regexp_replace(coalesce(data::json->>'error',''),'\s+',' ','g'),400) from \"tabPulsar Document\" where doctype='Error Log' and data::json->>'error' ilike '%RenderFlex%' order by 1 desc limit 3"
+echo "# Stability survey, fourth pass $(date -u +%FT%TZ)"
+L() { timeout 120 nice -n 19 sudo journalctl CONTAINER_NAME=rokct-ingress --since "3 hours ago" -o cat --no-pager 2>/dev/null; }
+echo "== /funding requests, last 3 h"
+L | grep -c '"GET /funding' | sed 's/^/requests: /'
+L | grep '"GET /funding' | awk '{print $7}' | sort -u | wc -l | sed 's/^/distinct addresses asked: /'
+L | grep '"GET /funding' | awk '{print $1}' | sort -u | wc -l | sed 's/^/distinct clients: /'
+echo "-- by user agent (top 10)"
+L | grep '"GET /funding' | awk -F'"' '{print $6}' | cut -c1-120 | sort | uniq -c | sort -rn | head -10
+echo "-- by client, top 5 (count only)"
+L | grep '"GET /funding' | awk '{print $1}' | sort | uniq -c | sort -rn | head -5 | awk '{print $1}'
+echo "-- status of /funding answers"
+L | grep '"GET /funding' | awk '{print $9}' | sort | uniq -c
+echo "-- sample addresses asked"
+L | grep '"GET /funding' | awk '{print $7}' | shuf -n 8 2>/dev/null | cut -c1-140
+echo; echo "== robots.txt as served"
+curl -s --max-time 15 -H 'Host: usesticks.com' http://127.0.0.1/robots.txt 2>&1 | head -20
+curl -sk --max-time 15 --resolve usesticks.com:443:127.0.0.1 https://usesticks.com/robots.txt 2>&1 | head -20
+echo "-- one funding page render time"
+curl -sk -o /dev/null -w '%{http_code} %{time_total}s\n' --max-time 30 --resolve usesticks.com:443:127.0.0.1 'https://usesticks.com/funding?tenders=18'
+curl -sk --max-time 30 --resolve usesticks.com:443:127.0.0.1 'https://usesticks.com/funding?tenders=18' | grep -oE '<meta name="robots"[^>]*>|rel="nofollow"|<link rel="canonical"[^>]*>' | sort | uniq -c
 echo; echo "# end"
 }
 
