@@ -312,12 +312,27 @@ jobs:
 
       # The engine is pinned to one sticks-server commit, so its build is cached by that commit and skipped
       # when the pin has not changed. Bump the ref in both places.
+      # The upstream release the engine builds on is the Sticks app's pin (its version.json "upstream"), read
+      # from the app repo named by the STICKS_APP_REPO variable, same owner as this repo. It is part of the cache
+      # key, so a moved app pin rebuilds the engine even when the sticks-server ref did not change.
+      - name: Read the app's upstream pin
+        id: app_pin
+        env:
+          GH_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
+          STICKS_APP_REPO: ${{ vars.STICKS_APP_REPO }}
+        run: |
+          set -eu
+          test -n "$STICKS_APP_REPO" || { echo "::error::repo variable STICKS_APP_REPO is not set"; exit 1; }
+          tag=$(gh api "repos/${GITHUB_REPOSITORY%%/*}/$STICKS_APP_REPO/contents/version.json" -H "Accept: application/vnd.github.raw" | jq -r '.upstream // ""')
+          echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::the app's version.json has no release tag in upstream"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - name: Restore Sticks engine cache
         id: sticks_cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sticks-engine-out
-          key: sticks-engine-65fe8b57d7b85c51b401ae6d800ff4f218c173b0
+          key: sticks-engine-65fe8b57d7b85c51b401ae6d800ff4f218c173b0-${{ steps.app_pin.outputs.tag }}
 
       - name: Build Sticks engine (pinned)
         if: steps.sticks_cache.outputs.cache-hit != 'true'
@@ -325,6 +340,7 @@ jobs:
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
           STICKS_SERVER_REF: 65fe8b57d7b85c51b401ae6d800ff4f218c173b0
+          STICKS_APP_REPO: ${{ vars.STICKS_APP_REPO }}
         run: |
           set -eu
           git init -q sticks-server
@@ -335,6 +351,7 @@ jobs:
           # runner for hours on 2026-11-22. Build to an image and copy that one folder out.
           # The engine stage fetches the private hub-token SDK with this BuildKit secret (sticks-server#201).
           DOCKER_BUILDKIT=1 docker build --secret id=gh_token,env=GIT_TOKEN \
+            --build-arg GITHUB_REPOSITORY --build-arg STICKS_APP_REPO \
             -f sticks-server/docker/Dockerfile --target engine -t sticks-engine:ci sticks-server
           cid=$(docker create sticks-engine:ci)
           mkdir -p sticks-engine-out/opt
@@ -347,7 +364,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sticks-engine-out
-          key: sticks-engine-65fe8b57d7b85c51b401ae6d800ff4f218c173b0
+          key: sticks-engine-65fe8b57d7b85c51b401ae6d800ff4f218c173b0-${{ steps.app_pin.outputs.tag }}
 
       # Layer cache in GitHub's cache: an image whose inputs did not change rebuilds from cache in seconds, so a
       # merge rebuilds only what changed. Needs the docker-container builder (the default driver can't export it).
