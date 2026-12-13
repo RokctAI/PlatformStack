@@ -1,3 +1,4 @@
-echo "== tool errors for run =="
-sudo journalctl CONTAINER_NAME=rokct-sticks-engine --since "2026-12-13 03:30" --until "2026-12-13 04:20" -o cat --no-pager \
- | grep -E 'tool.outcome=error|run.finished|run.failed|model' | grep -v http.request | sed -E 's/.*(tool=[a-z_]+).*(tool.error=.*)/\1 \2/; s/.*(run\.[a-z_]+ ).*(run.outcome=[^ ]*).*/\1\2/' | cut -c1-500 | tail -60
+echo "== containers =="; sudo docker ps --format '{{.Names}} {{.Image}} {{.CreatedAt}}' | head -20
+echo "== hub pulsar has /sticks/directors? =="
+for c in $(sudo docker ps --format '{{.Names}}' | grep -iE 'hub|pulsar|app' ); do echo "$c: $(sudo docker exec $c sh -c 'grep -rl "sticks/directors" / --include=engine_socket.py 2>/dev/null | head -1')"; done
+echo "== recent directors logs =="; sudo journalctl CONTAINER_NAME=rokct-sticks-engine --since "-4h" -o cat --no-pager | grep -i "directors" | cut -c1-200 | tail -5
