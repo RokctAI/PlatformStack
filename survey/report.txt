@@ -1,4 +1,7 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== engine directors since deploy ==
-== platform-app-50 directors errors ==
+== engine pass ran since deploy? ==
+0
+== Market watch directors (count, domains only) ==
+Error response from daemon: No such container: platform-app-50
+Error response from daemon: No such container: platform-app-50
