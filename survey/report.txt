@@ -1,144 +1,55 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-# Stability survey, third pass 2026-12-13T04:04:08Z
+# Stability survey, fourth pass 2026-12-13T04:05:30Z
+== /funding requests, last 3 h
+requests: 13603
+distinct addresses asked: 13575
+distinct clients: 170
+-- by user agent (top 10)
+   9454 Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; <addr>)
+   2346 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36 (compati
+   1117 Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36 (c
+    287 Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36 (compatible; meta-
+    165 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36 Edg/145.
+     82 Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36
+     80 Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.107 M
+     23 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<ip> Safari/537.36 Edg/144.
+     11 Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:147.0) Gecko/20100101 Firefox/147.0 (compatible; meta-externalagent/1.1
+      5 Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0 (compatible; meta-externalagent/1.1 (+https://dev
+-- by client, top 5 (count only)
+9399
+95
+81
+80
+79
+-- status of /funding answers
+  13596 200
+      4 307
+      3 404
+-- sample addresses asked
+/funding?equity=594&grants=762&tenders=210
+/funding?equity=390&grants=66&tenders=534
+/funding?equity=186&grants=150&tenders=666
+/funding?equity=246&grants=558&tenders=1470
+/funding?equity=282&grants=666&tenders=702
+/funding?equity=462&grants=90&tenders=1482
+/funding/equity/greycroft
+/funding?equity=126&grants=894&tenders=702
 
-== hub job queue (pulsar_queue) by status
-done | 50123 | 2026-12-07 21:24:04 | 2026-12-13 04:03:11
-failed | 143 | 2026-12-07 21:25:05 | 2026-12-08 17:32:43
--- by method, top 12 (count | done | failed | oldest)
-<long>.control_pull_play_notificati | 7193 | 7193 | 0 | 2026-12-07 21:24:04
-<long>.control_provision_callbacks | 7193 | 7193 | 0 | 2026-12-07 21:24:04
-pulsar.hub_channel_v16.run | 7192 | 7192 | 0 | 2026-12-07 21:24:04
-<long>.capture_payment | 1802 | 1802 | 0 | 2026-12-07 21:24:04
-<long>.process_hot_folder | 1802 | 1802 | 0 | 2026-12-07 21:24:04
-pulsar.hooks_v16.send_interview_reminder | 1802 | 1802 | 0 | 2026-12-07 21:24:04
-<long>.control_recompute_heartbeat_ | 1443 | 1443 | 0 | 2026-12-07 21:25:05
-<long>.control_account_purge_sweep | 1443 | 1443 | 0 | 2026-12-07 21:25:05
-pulsar.hooks_v16.automation_process_cron | 1443 | 1443 | 0 | 2026-12-07 21:25:05
-pulsar.frappe_jobs_v16.trigger_offset_alerts | 1443 | 1443 | 0 | 2026-12-07 21:25:05
-<long>.run_lesson_hosts | 1443 | 1443 | 0 | 2026-12-07 21:25:05
-pulsar.frappe_jobs_v16.flush_email_queue | 1443 | 1443 | 0 | 2026-12-07 21:25:05
--- rows added per day
-2026-12-13 | 1837
-2026-12-12 | 7633
-2026-12-11 | 10032
-2026-12-10 | 9957
-2026-12-09 | 9965
-2026-12-08 | 9806
-2026-12-07 | 1036
--- queued and overdue now
--- last errors, grouped
-143 | AttributeError (error feNfNfbNc)
--- cron rows
-154
+== robots.txt as served
+<html>
+<head><title>301 Moved Permanently</title></head>
+<body>
+<center><h1>301 Moved Permanently</h1></center>
+<hr><center>nginx</center>
+</body>
+</html>
+User-Agent: *
+Allow: /
 
-== web front (platform-site-sticks-1)
-ghcr.io/rokctai/site-sticks:latest | started 2026-12-12T13:38:27.022347482Z | mem limit 536870912 | cpus 0
-PORT=3000
-NODE_ENV=production
-heap used MB 4 limit MB 259
--- requests to the web front per hour (last 12 h), by upstream
-   4133 2026-12-12T17
-   3915 2026-12-12T18
-   3832 2026-12-12T19
-   5394 2026-12-12T20
-   5139 2026-12-12T21
-   4522 2026-12-12T22
-   4724 2026-12-12T23
-   4624 2026-12-13T00
-   4742 2026-12-13T01
-   4563 2026-12-13T02
-   5079 2026-12-13T03
-    439 2026-12-13T04
--- busiest paths, last 3 h
-  12972 "GET /funding
-    104 "GET /
-     59 "GET <long>.asp
-     39 "POST /sticks-engine/rpc/bots/list
-     35 "POST <long>.platform.api
-     26 "POST /sticks-engine/rpc/bots/get
-     25 "GET /robots.txt
-     24 "POST /sticks-engine/rpc/tickets/list
-     13 "GET /landing
-     10 "GET <long>
-      8 "POST /sticks-engine/rpc/threads/get
-      8 "POST /
--- process threads and cpu time
-PID                 NLWP                %CPU                RSS                 ELAPSED             TIME                COMMAND
-600929              11                  135                 429820              14:25:45            19:33:23            next-server (v16.1.6)
--- its last log lines (json-file)
-Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
-Read more: https://nextjs.<long>
-    at ignore-listed frames
-Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
-Read more: https://nextjs.<long>
-    at ignore-listed frames
-Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
-Read more: https://nextjs.<long>
-    at ignore-listed frames
-Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
-Read more: https://nextjs.<long>
-    at ignore-listed frames
-Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
-Read more: https://nextjs.<long>
-    at ignore-listed frames
--- cpu over 60 s by sysstat if kept
-03:00:01        all     37.69      0.00      5.67      0.02      0.05     56.57
-03:10:00        all     38.09      0.00      5.70      0.02      0.06     56.12
-03:20:01        all     37.69      0.00      5.71      0.02      0.05     56.53
-03:30:01        all     38.17      0.00      5.71      0.03      0.06     56.04
-03:40:01        all     37.62      0.00      5.68      0.02      0.07     56.60
-03:50:00        all     38.28      0.00      5.72      0.02      0.05     55.93
-04:00:00        all     38.80      0.12      6.45      0.03      0.05     54.54
-Average:        all     37.58      0.01      5.90      0.03      0.05     56.43
-
-== docker cleanup job
-#!/bin/sh
-# Daily VPS cleanup (Ray 2026-12-08), installed by deploy-master as /etc/cron.daily/rokct-docker-clean.
-# Never touches volumes, containers or data. Logs to /var/log/rokct-docker-clean.log.
-exec >>/var/log/rokct-docker-clean.log 2>&1
-echo "== $(date -u +%FT%TZ) before: $(df -h / | awk 'NR==2{print $3" used, "$4" free"}')"
-# The hub's previous images (tagged :previous by each deploy) are kept at least a day for rollback (Ray).
-STAMP=/etc/rokct/hub-previous.stamp
-keep_previous=1
-if [ ! -f "$STAMP" ] || [ -n "$(find "$STAMP" -mmin +1440)" ]; then keep_previous=0; fi
-# Remove images no container uses (running or stopped). A stopped stack keeps its containers, so its images stay.
-used=$(docker ps -aq | xargs -r docker inspect -f '{{.Image}}' | sort -u)
-for id in $(docker images -q --no-trunc | sort -u); do
-  echo "$used" | grep -qx "$id" && continue
-  if [ "$keep_previous" = 1 ] && docker image inspect -f '{{join .RepoTags " "}}' "$id" | grep -q ':previous'; then continue; fi
-  docker rmi -f "$id" >/dev/null 2>&1 && echo "removed $id"
-done
-# Build cache beyond 4 GB.
-docker builder prune -f --keep-storage 4GB | tail -1
-# Container logs: docker's default json-file driver never rotates, so cap each at 100 MB.
-for f in /var/lib/docker/containers/*/*-json.log; do
-  [ -f "$f" ] && [ "$(stat -c %s "$f")" -gt 104857600 ] && echo "truncated $f" && truncate -s 0 "$f"
-done
-journalctl --vacuum-time=14d >/dev/null 2>&1 || true
-echo "   after: $(df -h / | awk 'NR==2{print $3" used, "$4" free"}')"
-
-== engine starts per day
-2026-12-12 11:26
-2026-12-12 12:55
-2026-12-12 13:29
-2026-12-12 14:04
-2026-12-12 15:26
-2026-12-12 17:47
-2026-12-12 18:34
-2026-12-12 19:21
-2026-12-12 20:05
-2026-12-12 22:21
-2026-12-13 00:01
-2026-12-13 00:33
--- row security warning at start
-lines: 12
--- hub app starts per day (container names)
-16
-
-== app layout error detail (hub Error Log, RenderFlex)
-2026-12-13 01:31:35 | FlutterError: A RenderFlex overflowed by 396 pixels on the bottom.
-2026-12-13 01:12:06 | FlutterError: A RenderFlex overflowed by 607 pixels on the bottom.
-2026-12-13 01:02:55 | FlutterError: A RenderFlex overflowed by 42 pixels on the bottom.
+Host: https://usesticks.com
+Sitemap: https://usesticks.com/sitemap.xml
+-- one funding page render time
+200 0.075578s
 
 # end
