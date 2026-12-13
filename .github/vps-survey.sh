@@ -41,31 +41,16 @@ hpsql()  { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
-ERRPAT='"level":(50|60)|"level":"(error|fatal)"|[A-Za-z_.]+(Error|Exception)(: |$)|ERROR|CRITICAL|FATAL|Unhandled|uncaught|unhandledRejection|SIGKILL|SIGTERM|Killed|heap out of memory|ECONNREFUSED|ETIMEDOUT|ECONNRESET|deadlock|too many (clients|connections)|timed out|Timeout'
-SINCE7="to_char(now() - interval '7 days','YYYY-MM-DD')"
-
-main() {
-echo "# Stability survey, fourth pass $(date -u +%FT%TZ)"
-L() { timeout 120 nice -n 19 sudo journalctl CONTAINER_NAME=rokct-ingress --since "3 hours ago" -o cat --no-pager 2>/dev/null; }
-echo "== /funding requests, last 3 h"
-L | grep -c '"GET /funding' | sed 's/^/requests: /'
-L | grep '"GET /funding' | awk '{print $7}' | sort -u | wc -l | sed 's/^/distinct addresses asked: /'
-L | grep '"GET /funding' | awk '{print $1}' | sort -u | wc -l | sed 's/^/distinct clients: /'
-echo "-- by user agent (top 10)"
-L | grep '"GET /funding' | awk -F'"' '{print $6}' | cut -c1-120 | sort | uniq -c | sort -rn | head -10
-echo "-- by client, top 5 (count only)"
-L | grep '"GET /funding' | awk '{print $1}' | sort | uniq -c | sort -rn | head -5 | awk '{print $1}'
-echo "-- status of /funding answers"
-L | grep '"GET /funding' | awk '{print $9}' | sort | uniq -c
-echo "-- sample addresses asked"
-L | grep '"GET /funding' | awk '{print $7}' | shuf -n 8 2>/dev/null | cut -c1-140
-echo; echo "== robots.txt as served"
-curl -s --max-time 15 -H 'Host: usesticks.com' http://127.0.0.1/robots.txt 2>&1 | head -20
-curl -sk --max-time 15 --resolve usesticks.com:443:127.0.0.1 https://usesticks.com/robots.txt 2>&1 | head -20
-echo "-- one funding page render time"
-curl -sk -o /dev/null -w '%{http_code} %{time_total}s\n' --max-time 30 --resolve usesticks.com:443:127.0.0.1 'https://usesticks.com/funding?tenders=18'
-curl -sk --max-time 30 --resolve usesticks.com:443:127.0.0.1 'https://usesticks.com/funding?tenders=18' | grep -oE '<meta name="robots"[^>]*>|rel="nofollow"|<link rel="canonical"[^>]*>' | sort | uniq -c
-echo; echo "# end"
-}
-
-main 2>&1 | redact
+echo "== pass 5: after sticks-web #83 and engine pin 55f2646 =="
+date -u
+echo "-- docker stats (3 samples)"
+for n in 1 2 3; do $D stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' | grep -E 'site-sticks|sticks-engine|platform-app-1|ingress' ; sleep 5; done
+echo "-- /funding?query requests per hour (ingress, last 6h)"
+timeout 120 $D logs --since 6h $INGRESS 2>&1 | grep -E 'GET /funding\?' | awk '{print substr($4,2,14)}' | sort | uniq -c | tail -8
+echo "-- all usesticks.com requests per hour (last 6h)"
+timeout 120 $D logs --since 6h $INGRESS 2>&1 | grep -c 'GET ' 
+echo "-- engine image and boot errors last 2h"
+$D inspect -f '{{.Config.Image}} {{.State.StartedAt}}' $ENGINE
+timeout 60 $D logs --since 2h $ENGINE 2>&1 | grep -iE 'boot.?pass|error' | redact | tail -10
+echo "-- hub Sticks names"
+epsql 'select name, description from bots order by "createdAt" limit 40'
