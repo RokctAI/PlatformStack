@@ -1,56 +1,69 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== pass 6: engine queries with no tenant/system context (7 days) ==
-76
--- grouped (message tail, by start time)
-     16 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findFirst error=Error: Run.findFirst ran outside runAsTenant/runAsSystem
-     16 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=count error=Error: Run.count ran outside runAsTenant/runAsSystem
-     16 ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findFirst error=Error: Routine.findFirst ran outside runAsTenant/runAsSystem
-     14 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findMany error=Error: Run.findMany ran outside runAsTenant/runAsSystem
-     14 ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findMany error=Error: Routine.findMany ran outside runAsTenant/runAsSystem
--- 3 lines of context after each, first 6 hits
-11:26:45.643 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findMany error=Error: Run.findMany ran outside runAsTenant/runAsSystem
-11:26:45.662 ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findMany error=Error: Routine.findMany ran outside runAsTenant/runAsSystem
-11:26:45.677 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findFirst error=Error: Run.findFirst ran outside runAsTenant/runAsSystem
-11:26:45.678 ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findFirst error=Error: Routine.findFirst ran outside runAsTenant/runAsSystem
-11:26:45.779 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=count error=Error: Run.count ran outside runAsTenant/runAsSystem
-{"msg":"sticks engine listening","port":3100,"host":"<ip>"}
-11:26:49.397 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=e693bc6ca55f0744 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=7
-11:26:52.125 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=cc0298ab2b041205 error.report=true http.method=POST http.route=/internal/resume http.status=200 http.duration_ms=58
-11:27:03.806 WARN  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=b054f7c40a502a0c error.report=true http.method=POST http.route=/api/v1/method/rokct.platform.api http.status=401 http.duration_ms=3
---
-12:55:53.307 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findMany error=Error: Run.findMany ran outside runAsTenant/runAsSystem
-12:55:53.328 ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findMany error=Error: Routine.findMany ran outside runAsTenant/runAsSystem
-12:55:53.346 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findFirst error=Error: Run.findFirst ran outside runAsTenant/runAsSystem
-12:55:53.350 ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findFirst error=Error: Routine.findFirst ran outside runAsTenant/runAsSystem
-12:55:53.398 ERROR credits boot settle failed; will retry next boot service.name=rakazo-api error=TypeError: Cannot read properties of undefined (reading 'map')
-12:55:53.434 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=count error=Error: Run.count ran outside runAsTenant/runAsSystem
-{"msg":"sticks engine listening","port":3100,"host":"<ip>"}
-12:55:58.172 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=225f3b182b7f7e6e error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=5
-12:56:00.946 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=b3b8523ae2e5ebe7 error.report=true http.method=POST http.route=/internal/resume http.status=200 http.duration_ms=15
-12:56:13.507 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=00072cbfcd62e4e8 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=2
---
-13:29:48.148 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findMany error=Error: Run.findMany ran outside runAsTenant/runAsSystem
-13:29:48.179 ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findMany error=Error: Routine.findMany ran outside runAsTenant/runAsSystem
-13:29:48.184 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findFirst error=Error: Run.findFirst ran outside runAsTenant/runAsSystem
-13:29:48.184 ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findFirst error=Error: Routine.findFirst ran outside runAsTenant/runAsSystem
-13:29:48.240 ERROR credits boot settle failed; will retry next boot service.name=rakazo-api error=TypeError: Cannot read properties of undefined (reading 'map')
-13:29:48.291 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=count error=Error: Run.count ran outside runAsTenant/runAsSystem
-{"msg":"sticks engine listening","port":3100,"host":"<ip>"}
-13:29:52.887 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=81242fe9db53ae3f error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=6
-13:29:55.590 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=1a2693b6179df063 error.report=true http.method=POST http.route=/internal/resume http.status=200 http.duration_ms=17
-13:30:04.488 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=429fe95bc25f762b user.id=hub/Administrator space.<long> error.report=true http.method=POST http.route=/rpc/* http.status=200 http.duration_ms=119
---
-14:04:25.752 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findMany error=Error: Run.findMany ran outside runAsTenant/runAsSystem
-14:04:25.775 ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findMany error=Error: Routine.findMany ran outside runAsTenant/runAsSystem
-14:04:25.780 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=findFirst error=Error: Run.findFirst ran outside runAsTenant/runAsSystem
-14:04:25.781 ERROR database access without a tenant or system context service.name=rakazo-api model=Routine operation=findFirst error=Error: Routine.findFirst ran outside runAsTenant/runAsSystem
-14:04:25.874 ERROR database access without a tenant or system context service.name=rakazo-api model=Run operation=count error=Error: Run.count ran outside runAsTenant/runAsSystem
-{"msg":"sticks engine listening","port":3100,"host":"<ip>"}
-14:04:29.707 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=7fa7fdd2d2ec6841 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=6
-14:04:29.744 INFO  http.request.completed service.name=rakazo-api request.<long> trace.<long> span.id=df66196f2f31e881 error.report=true http.method=GET http.route=/health http.status=200 http.duration_ms=4
--- engine login roles
-postgres | t | t | t
-rakazo_app | f | f | f
-postgres
+== pass 7: ready-to-charge gate ==
+Sun Dec 13 09:58:43 UTC 2026
+-- G1 hub Error Log per day (7d)
+ERROR:  relation "tabError Log" does not exist
+LINE 1: select date(creation), count(*) from "tabError Log" where cr...
+                                             ^
+-- G1 hub Error Log top methods (2d)
+ERROR:  relation "tabError Log" does not exist
+LINE 1: select left(method,90), count(*) from "tabError Log" where c...
+                                              ^
+-- G1 engine ERROR lines per day (7d, excluding boot context lines)
+     78 2026-12-12
+      6 boards pass failed  error=TypeError: Cannot read properties of undefined (reading 'map')
+      2 credits boot settle failed; will retry next boot  error=TypeError: Cannot read properties of undefined (readin
+      1 run.failed  request.id=<id> trace.id=<id> span.id=e44ac2a1768e395f job.id=<id> job.type=run.continue routine.i
+      1 run.failed  request.id=<id> trace.id=<id> span.id=47d9f632d3efd168 job.id=<id> job.type=run.continue routine.i
+      1 rpc threads/get failed  request.id=<id> trace.id=<id> span.id=fe4a06de8c724c1e user.id=hub/Administrator space
+      1 rpc threads/get failed  request.id=<id> trace.id=<id> span.id=fdf302b4733ee9c3 user.id=hub/Administrator space
+      1 rpc threads/get failed  request.id=<id> trace.id=<id> span.id=f97831c769a68993 user.id=hub/Administrator space
+      1 rpc threads/get failed  request.id=<id> trace.id=<id> span.id=f8da8d06b010c877 user.id=hub/Administrator space
+      1 rpc threads/get failed  request.id=<id> trace.id=<id> span.id=f845c892c8e79887 user.id=hub/Administrator space
+      1 rpc threads/get failed  request.id=<id> trace.id=<id> span.id=f514a76050cb5c26 user.id=hub/Administrator space
+      1 rpc threads/get failed  request.id=<id> trace.id=<id> span.id=f37328a35139c286 user.id=hub/Administrator space
+      1 rpc threads/get failed  request.id=<id> trace.id=<id> span.id=d567ccaabbd49efa user.id=hub/Administrator space
+-- G1 ingress 5xx per day (7d)
+     34 12/Dec/2026 500
+     18 12/Dec/2026 502
+      4 12/Dec/2026 503
+      3 13/Dec/2026 502
+-- G4 backups: cron, timers, dirs
+Mon 2026-12-14 00:00:00 UTC      14h Sun 2026-12-13 00:00:04 UTC       9h ago dpkg-db-backup.timer           dpkg-db-backup.service
+/var/lib/systemd/timers/stamp-dpkg-db-backup.timer
+/var/backups
+-- G5 alerting: uptime/monitor containers
+-- G6 memory now
+               total        used        free      shared  buff/cache   available
+Mem:            7750        3421         178          76        4559        4328
+Swap:           4095         671        3424
+sticks-engine-model-gateway-1 3.691MiB / 128MiB
+platform-redis-1 6.242MiB / 256MiB
+platform-hub-mail-1 14.27MiB / 256MiB
+platform-hub-cert-1 20.84MiB / 128MiB
+rokct-ingress 23.07MiB / 256MiB
+rakazo-web-1 36MiB / 512MiB
+platform-juvo-shell-1 40.24MiB / 256MiB
+sticks-engine-postgres-1 49.8MiB / 512MiB
+rakazo-postgres-1 51.02MiB / 2GiB
+platform-db-1 51.77MiB / 768MiB
+platform-site-telephony-1 59.37MiB / 256MiB
+platform-app-scheduler-1 64.53MiB / 256MiB
+platform-site-hosting-1 68.99MiB / 256MiB
+platform-site-polaris-1 72.07MiB / 256MiB
+platform-app-worker-1 72.69MiB / 512MiB
+platform-app-51 81.36MiB / 1GiB
+platform-site-supacharge-1 93.73MiB / 256MiB
+platform-site-rokctai-1 106.5MiB / 256MiB
+rakazo-supervisor-1 110.8MiB / 512MiB
+rakazo-api-1 222.4MiB / 1.5GiB
+rakazo-worker-1 232.8MiB / 2GiB
+platform-site-juvo-platforms-1 255MiB / 256MiB
+platform-site-sticks-1 256.5MiB / 512MiB
+platform-ocr-1 337.5MiB / 1GiB
+rokct-sticks-engine 338.8MiB / 2GiB
+-- G6 tenant dockers
+0
+-- G8 engine login
 
