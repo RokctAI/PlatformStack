@@ -41,9 +41,7 @@ hpsql()  { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
-echo "== pass 11: public files served =="
-APP=$($D ps --format '{{.Names}}' | grep -E '^platform-app-[0-9]+$|^platform-app-1$' | head -1); echo "app=$APP"
-F=$($D exec $APP sh -c 'ls -t $(find /srv/pulsar -type d -path "*files/public" 2>/dev/null | head -1) 2>/dev/null | head -1')
-echo "file=$F"
-[ -n "$F" ] && curl -s -o /dev/null -w "%{http_code} %{content_type} %{size_download}\n" "https://platform.usesticks.com/files/$F"
-curl -s -o /dev/null -w "missing: %{http_code}\n" "https://platform.usesticks.com/files/does-not-exist.png"
+echo "== pass 12: public files, per site =="
+APP=$($D ps --format '{{.Names}}' | grep -E '^platform-app-[0-9]+$' | head -1); echo "app=$APP"
+$D exec $APP sh -c 'echo IGNITION_FILES_DIR=$IGNITION_FILES_DIR IGNITION_SITE=$IGNITION_SITE; find /srv/pulsar -maxdepth 4 -type d -name public 2>/dev/null | head; for d in $(find /srv/pulsar -maxdepth 4 -type d -name public); do echo "$d: $(ls $d | wc -l) files, newest: $(ls -t $d | head -2 | tr "\n" " ")"; done'
+$D exec $APP sh -c 'grep -c "def public_file" $(python3 -c "import pulsar.http_api as m;print(m.__file__)")' 2>&1 | head -2
