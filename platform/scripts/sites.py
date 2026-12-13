@@ -64,6 +64,10 @@ def load(path=SITES):
             raise SystemExit(f"{n}: memory like 512m or 1g")
         if "app" in s and not APP.match(s["app"]):
             raise SystemExit(f"{n}: app must be an env prefix like STICKS")
+        env = s.get("env", {})
+        if not isinstance(env, dict) or not all(re.fullmatch(r"[A-Z][A-Z0-9_]*", k) and isinstance(v, str)
+                                                and "\n" not in v for k, v in env.items()):
+            raise SystemExit(f"{n}: env must map NAME to a one-line string")
         if not isinstance(s.get("static", False), bool):
             raise SystemExit(f"{n}: static must be true or false")
         ds = s.get("domains") or []
@@ -119,6 +123,8 @@ def render_compose(sites):
             "      - AUTH_TRUST_HOST=true",
             # Site shots (base_sdk): the shell's own repo, which Vercel used to supply (VERCEL_GIT_REPO_*).
             f"      - SITE_SHOTS_REPO={s['repo'].split('github.com/', 1)[1]}",
+            # Non-secret settings named in sites.json (e.g. ROKCT_BASE_URL, the hub a site reads); secrets stay in the env file.
+            *[f"      - {k}={v}" for k, v in sorted(s.get("env", {}).items())],
             "    networks:",
             "      rokct_tenants:",
             "        aliases:",
