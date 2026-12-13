@@ -1,3 +1,45 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-ok-main-branch
+== columns
+data doctype name 
+== doctypes
+DocPerm | 2315
+Tender Renewal Event | 2129
+Tender Renewal Watch | 915
+Organ of State | 877
+Error Log | 610
+Country | 250
+UOM | 239
+UOM Conversion Factor | 235
+Currency | 149
+Replay Session | 96
+Stimulus Category | 90
+Role | 84
+Language | 82
+Tender Compliance Rule | 70
+User Session | 57
+Pulsar Session | 54
+Industry Type | 51
+Tender Form Template | 35
+Engram | 33
+Designation | 31
+Has Role | 22
+Supplier Scorecard Variable | 20
+UOM Category | 17
+Subscription Plan | 16
+DefaultValue | 15
+Lead Status | 15
+Department | 14
+Stock Entry Type | 13
+Deal Status | 12
+Lead Source | 12
+UTM Source | 10
+Province | 10
+Opportunity Lost Reason | 9
+Supplier Group | 8
+Item | 8
+Sales Stage | 8
+Stimulus Type | 8
+Sales Partner Type | 7
+Custom DocPerm | 7
+Item Group | 6
