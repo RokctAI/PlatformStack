@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Daily encrypted backup of the production VPS to the private repo RokctAI/platform-backups.
+# Runs ON the VPS from systemd (rokct-backup.timer, 01:30 Africa/Johannesburg). It is not a GitHub workflow.
+# Covers: every database in platform-db-1 (hub and tenants; not postgres or templates), sticks_shared in
+# sticks-engine-postgres-1, and the hub files volume (mounted at /srv/pulsar in the hub app). Each piece is
+# encrypted with openssl (AES-256, passphrase BACKUP_PASSPHRASE) before it leaves the host, split into parts of
+# at most 90 MB, and committed under YYYY-MM-DD/ with a MANIFEST.json (sizes and sha256).
+# Retention: newest 7 dated folders plus the newest 4 Sunday folders. On Sundays the history is squashed to one
+# commit, so deleted folders are no longer reachable and the repo stays near the size of one retained set.
+set -Eeuo pipefail
+umask 077
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+
+HUB_DB_CONTAINER=platform-db-1
+HUB_APP_PREFIX=platform-app-
+ENGINE_DB_CONTAINER=sticks-engine-postgres-1
+ENGINE_DB=sticks_shared
+WORK_ROOT=${ROKCT_BACKUP_WORK:-/var/tmp/rokct-backup}
+ALPINE=alpine:3.20
+
+trap 'log "FAILED at line $LINENO (exit $?)" >&2' ERR
+
+need_cmds docker git openssl python3 curl base64 df
+docker info >/dev/null 2>&1 || die "docker daemon is not reachable"
+load_secrets
+
+for c in "$HUB_DB_CONTAINER" "$ENGINE_DB_CONTAINER"; do
+  [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ] || die "container $c is not running"
+done
+HUB_APP=$(docker ps --filter "name=^${HUB_APP_PREFIX}" --format '{{.Names}}' | head -1)
+[ -n "$HUB_APP" ] || die "no running ${HUB_APP_PREFIX}* container for the hub files"
+HUB_VOLUME=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/srv/pulsar"}}{{.Name}}{{end}}{{end}}' "$HUB_APP")
+[ -n "$HUB_VOLUME" ] || die "$HUB_APP does not mount /srv/pulsar"
+
+DATE=$(TZ=$BACKUP_TZ date +%F)
+DOW=$(TZ=$BACKUP_TZ date +%u)
+mkdir -p "$WORK_ROOT"
+WORK=$(mktemp -d "$WORK_ROOT/run.XXXXXX")
+trap 'rm -rf "${WORK:?}"' EXIT
+SET="$WORK/set"
+REPO="$WORK/repo"
+mkdir -p "$SET"
+
+HUB_DBS=$(docker exec "$HUB_DB_CONTAINER" psql -U postgres -At -c \
+  "select datname from pg_database where not datistemplate and datname <> 'postgres' order by 1") || die "cannot list databases in $HUB_DB_CONTAINER"
+[ -n "$HUB_DBS" ] || die "no databases found in $HUB_DB_CONTAINER"
+
+# Free space: abort unless the disk holds twice the expected size (database sizes plus the volume, uncompressed).
+EST=0
+while read -r db; do
+  s=$(docker exec "$HUB_DB_CONTAINER" psql -U postgres -At -c "select pg_database_size('$db')") || die "size of $db"
+  EST=$((EST + s))
+done <<<"$HUB_DBS"
+s=$(docker exec "$ENGINE_DB_CONTAINER" psql -U postgres -At -c "select pg_database_size('$ENGINE_DB')") || die "size of $ENGINE_DB"
+EST=$((EST + s))
+VOL_BYTES=$(docker run --rm --network none -v "$HUB_VOLUME:/v:ro" "$ALPINE" du -sb /v | cut -f1) || die "cannot measure $HUB_VOLUME"
+EST=$((EST + VOL_BYTES))
+FREE=$(df -B1 --output=avail "$WORK_ROOT" | tail -1 | tr -d ' ')
+log "expected size $EST bytes, free $FREE bytes"
+[ "$FREE" -ge $((EST * 2)) ] || die "not enough free disk on $WORK_ROOT: need $((EST * 2)) bytes, have $FREE"
+
+# Low priority: the host side of every step runs under nice/ionice; pg_dump also runs nice 19 inside its container
+# when the image has nice.
+LOW=(nice -n 19 ionice -c3)
+INNER=()
+docker exec "$HUB_DB_CONTAINER" sh -c 'command -v nice' >/dev/null 2>&1 && INNER=(nice -n 19)
+encrypt() { "${LOW[@]}" openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$1"; }
+
+while read -r db; do
+  log "dumping hub database $db"
+  docker exec "$HUB_DB_CONTAINER" "${INNER[@]}" pg_dump -U postgres -Fc -d "$db" | encrypt "$SET/hub-db-$db.pgdump.enc"
+done <<<"$HUB_DBS"
+
+log "dumping engine database $ENGINE_DB"
+docker exec "$ENGINE_DB_CONTAINER" pg_dump -U postgres -Fc -d "$ENGINE_DB" | encrypt "$SET/engine-db-$ENGINE_DB.pgdump.enc"
+
+log "archiving hub files volume $HUB_VOLUME"
+docker run --rm --network none -v "$HUB_VOLUME:/v:ro" "$ALPINE" tar -C /v -cf - . | encrypt "$SET/hub-files.tar.enc"
+
+# Split anything over 90 MB, then write the manifest over the final part files and check it.
+for f in "$SET"/*.enc; do
+  python3 "$KIT" split "$f" >/dev/null
+done
+python3 "$KIT" manifest "$SET" "$DATE" >/dev/null
+python3 "$KIT" verify "$SET" >/dev/null || die "the new set does not verify against its own manifest"
+log "encrypted set ready: $(find "$SET" -type f | wc -l) entries"
+
+ensure_private_repo
+clone_backup_repo "$REPO"
+mkdir -p "$REPO/$DATE"
+rm -rf "${REPO:?}/${DATE:?}"
+mv "$SET" "$REPO/$DATE"
+python3 "$KIT" rotate "$REPO" --apply
+
+GIT_ID=(-c user.name="Platform backup" -c user.email="platform-backup@users.noreply.github.com")
+git -C "$REPO" add -A
+git -C "$REPO" "${GIT_ID[@]}" commit -q -m "backup $DATE" || die "git commit failed"
+git -C "$REPO" push -q origin HEAD:main || die "git push to $REPO_OWNER/$REPO_NAME failed"
+
+if [ "$DOW" = 7 ]; then
+  log "Sunday: squashing $REPO_NAME history to one commit"
+  git -C "$REPO" "${GIT_ID[@]}" checkout -q --orphan squashed
+  git -C "$REPO" "${GIT_ID[@]}" commit -q -m "snapshot $DATE (history squashed weekly)"
+  git -C "$REPO" push -q -f origin squashed:main || die "weekly squash push failed"
+fi
+
+log "backup $DATE pushed to $REPO_OWNER/$REPO_NAME"

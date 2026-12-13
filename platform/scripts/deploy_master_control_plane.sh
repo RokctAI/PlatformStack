@@ -101,5 +101,7 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
       docker compose up -d --no-deps --no-recreate --scale app=1 app
   fi &&
   docker compose up -d &&
+  # VPS backup timers (platform/backup): warns and carries on, so a backup problem never blocks a hub deploy.
+  (bash backup/install.sh .env || echo '::warning title=VPS backups::backup install failed; see the step log') &&
   echo 'Restarting rokct-ingress so it reads the shipped ingress script and the new container addresses' &&
   docker compose restart ingress
