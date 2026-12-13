@@ -41,16 +41,14 @@ hpsql()  { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
-echo "== pass 5: after sticks-web #83 and engine pin 55f2646 =="
-date -u
-echo "-- docker stats (3 samples)"
-for n in 1 2 3; do $D stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' | grep -E 'site-sticks|sticks-engine|platform-app-1|ingress' ; sleep 5; done
-echo "-- /funding?query requests per hour (ingress, last 6h)"
-timeout 120 $D logs --since 6h $INGRESS 2>&1 | grep -E 'GET /funding\?' | awk '{print substr($4,2,14)}' | sort | uniq -c | tail -8
-echo "-- all usesticks.com requests per hour (last 6h)"
-timeout 120 $D logs --since 6h $INGRESS 2>&1 | grep -c 'GET ' 
-echo "-- engine image and boot errors last 2h"
-$D inspect -f '{{.Config.Image}} {{.State.StartedAt}}' $ENGINE
-timeout 60 $D logs --since 2h $ENGINE 2>&1 | grep -iE 'boot.?pass|error' | redact | tail -10
-echo "-- hub Sticks names"
-epsql 'select name, description from bots order by "createdAt" limit 40'
+echo "== pass 6: engine queries with no tenant/system context (7 days) =="
+L=$(timeout 240 sudo journalctl CONTAINER_NAME=$ENGINE --since "-7d" -o cat 2>/dev/null; timeout 120 $D logs --since 168h $ENGINE 2>&1)
+echo "$L" | grep -c -i "without a tenant or system context"
+echo "-- grouped (message tail, by start time)"
+echo "$L" | grep -i "without a tenant or system context" | sed -E 's/^[0-9:. ]+//' | redact | sed -E 's/[0-9a-f]{16,}/<h>/g; s/span\.id=[^ ]+//; s/trace\.[^ ]+//; s/request\.[^ ]+//' | cut -c1-300 | sort | uniq -c | sort -rn | head -25
+echo "-- 3 lines of context after each, first 6 hits"
+echo "$L" | grep -i -A4 "without a tenant or system context" | redact | cut -c1-300 | head -40
+echo "-- engine login roles"
+epsql "select rolname, rolsuper, rolbypassrls, rolcreaterole from pg_roles where rolname not like 'pg_%'"
+epsql "select current_user"
+$D exec $ENGINE sh -c 'echo "$STICKS_DATABASE_URL"' | sed -E 's#//([^@]*)@[^/]*#//\1@<host>#'
