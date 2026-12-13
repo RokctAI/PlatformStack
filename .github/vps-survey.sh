@@ -45,134 +45,67 @@ ERRPAT='"level":(50|60)|"level":"(error|fatal)"|[A-Za-z_.]+(Error|Exception)(: |
 SINCE7="to_char(now() - interval '7 days','YYYY-MM-DD')"
 
 main() {
-echo "# Stability survey $(date -u +%FT%TZ)"
-echo; echo "== host"
-echo "booted: $(uptime -s)  load: $(cut -d' ' -f1-3 /proc/loadavg)  cpus: $(nproc)"
-last -x reboot shutdown 2>/dev/null | head -5
+echo "# Stability survey, second pass $(date -u +%FT%TZ)"
+echo; echo "== journal coverage"
+echo "oldest journal entry: $(sudo journalctl -o short-iso --no-pager 2>/dev/null | head -1 | cut -c1-25)"
+NAMES=$(sudo journalctl --since "7 days ago" -F CONTAINER_NAME 2>/dev/null | sort)
+echo "container names in the journal (7 days): $(echo $NAMES | wc -w)"
 
-echo; echo "== containers (name | status | restarts | oomkilled | started | log driver)"
-for c in $($D ps -a --format '{{.Names}}'); do
-  $D inspect -f "$c | {{.State.Status}} | {{.RestartCount}} | {{.State.OOMKilled}} | {{.State.StartedAt}} | {{.HostConfig.LogConfig.Type}} {{.HostConfig.LogConfig.Config}}" "$c"
-done
-
-echo; echo "== container die/oom events docker still holds (count first last action name exit)"
-timeout 20 $D events --since $SINCE --until "$(date -u +%FT%TZ)" --filter event=die --filter event=oom \
-  --format '{{.Time}} {{.Action}} {{.Actor.Attributes.name}} exit={{index .Actor.Attributes "exitCode"}}' 2>&1 \
-  | while read -r t rest; do printf '%s\t%s\n' "$(date -u -d "@$t" '+%F %T' 2>/dev/null || echo "$t")" "$rest"; done | group 30
-
-echo; echo "== kernel OOM kills (7 days)"
-sudo journalctl -k --since "7 days ago" -o short-iso --no-pager 2>/dev/null | grep -iE 'out of memory|oom-kill|killed process' | cut -c1-200 | tail -15
-echo "count: $(sudo journalctl -k --since '7 days ago' --no-pager 2>/dev/null | grep -ciE 'killed process')"
-
-echo; echo "== docker daemon errors and warnings (7 days, grouped)"
-sudo journalctl -u docker --since "7 days ago" -o short-iso --no-pager 2>/dev/null | grep -E 'level=(error|warning|fatal)|panic' \
-  | sed -E 's/^([^ ]+) [^ ]+ [^:]+: /\1\t/; s/time="[^"]*" //' | normkey | group 12
-
-for c in $ENGINE $HUB $WORKER $SCHED; do
-  echo; echo "== $c logs, 7 days"
-  echo "lines: $(logs "$c" | wc -l)  oldest kept: $(logs "$c" | head -1 | cut -c1-19)"
+jl() { local a=(); for n in $(echo "$NAMES" | grep -E "$1"); do a+=("CONTAINER_NAME=$n"); done; [ ${#a[@]} -gt 0 ] && timeout 240 nice -n 19 sudo journalctl "${a[@]}" --since "7 days ago" -o short-iso --no-pager 2>&1; }
+for spec in 'engine|^rokct-sticks-engine$' 'hub|^platform-app-[0-9]+$' 'worker|^platform-app-worker-[0-9]+$' 'scheduler|^platform-app-scheduler-[0-9]+$' 'ingress|^rokct-ingress$' 'model-gateway|^sticks-engine-model-gateway-[0-9]+$'; do
+  label=${spec%%|*}; re=${spec#*|}
+  echo; echo "== $label journal, 7 days ($(echo "$NAMES" | grep -cE "$re") container names)"
+  echo "lines: $(jl "$re" | wc -l)  first: $(jl "$re" | head -1 | cut -c1-25)"
+  echo "-- container instances (first line of each new container id) per day"
+  a=(); for n in $(echo "$NAMES" | grep -E "$re"); do a+=("CONTAINER_NAME=$n"); done
+  [ ${#a[@]} -gt 0 ] && timeout 120 sudo journalctl "${a[@]}" --since "7 days ago" -o json --output-fields=CONTAINER_ID --no-pager 2>/dev/null \
+    | awk '{if (match($0,/"CONTAINER_ID":"[^"]*"/)) id=substr($0,RSTART,RLENGTH); if (match($0,/"__REALTIME_TIMESTAMP":"[0-9]+"/)) t=substr($0,RSTART+23,10); if (!(id in s)) {s[id]=1; print strftime("%F", t, 1)}}' | sort | uniq -c
   echo "-- errors grouped by cause"
-  logs "$c" | grep -E "$ERRPAT" | grep -v 'Traceback (most recent call last)' \
-    | awk '{ts=$1; $1=""; m=$0
+  jl "$re" | sed -E 's/^([^ ]+) [^ ]+ [^:]+: /\1\t/' | awk -F'\t' 'NF>1' | grep -E "$ERRPAT" | grep -v 'Traceback (most recent call last)' \
+    | awk -F'\t' '{ts=$1; m=$2
         if (match(m,/"msg":"[^"]*"/)) { x=substr(m,RSTART+7,RLENGTH-8); if (match(m,/"message":"[^"]*"/)) x=x" :: "substr(m,RSTART+11,RLENGTH-12); m=x }
-        print ts"\t"m}' | normkey | group 15
-  echo "-- slow requests over 5 s, where the log line carries a time"
-  logs "$c" | grep -E '"(responseTime|durationMs|duration)":[0-9]{4,}' \
-    | awk '{ts=$1; m=$0; u=""
-        if (match(m,/"url":"[^"?]*/)) u=substr(m,RSTART+7,RLENGTH-7); else if (match(m,/"msg":"[^"]*"/)) u=substr(m,RSTART+7,RLENGTH-8)
-        if (match(m,/"(responseTime|durationMs|duration)":[0-9.]+/)) {split(substr(m,RSTART,RLENGTH),a,":"); if (a[2]+0>5000) print ts"\t"u}}' \
-    | normkey | group 10
-  echo "-- restarts and boots seen in the log"
-  logs "$c" | grep -iE 'listening on|server listening|booting worker|starting gunicorn|boot pass|shutting down|received SIG' \
-    | awk '{ts=$1; $1=""; print ts"\t"$0}' | normkey | group 8
+        print ts"\t"m}' | normkey | group 20
+  echo "-- slow over 5 s where the line carries a time"
+  jl "$re" | grep -oE '"(responseTime|durationMs|duration)":[0-9.]+|request_time=[0-9.]+|in [0-9.]+ ?ms' | tr -dc '0-9.\n' | awk '$1>5000{n++} END{print "count:", n+0}'
 done
 
-echo; echo "== ingress (nginx) 7 days"
-echo "lines: $(logs $INGRESS | wc -l)  oldest kept: $(logs $INGRESS | head -1 | cut -c1-19)"
-echo "-- status counts"
-logs $INGRESS | awk '$10 ~ /^[0-9][0-9][0-9]$/ {print $10}' | sort | uniq -c | sort -rn | head -12
-echo "-- 5xx and 499 by path"
-logs $INGRESS | awk '$10 ~ /^(5[0-9][0-9]|499)$/ {p=$8; sub(/\?.*/,"",p); print $1"\t"$10" "$7" "p}' | normkey | group 25
-echo "-- 5xx per day"
-logs $INGRESS | awk '$10 ~ /^5[0-9][0-9]$/ {print substr($1,1,10)}' | sort | uniq -c
-echo "-- nginx errors (upstream timeouts, connect failures)"
-logs $INGRESS | grep -E '\[(error|crit|alert|emerg)\]' \
-  | sed -E 's/^([^ ]+) .*\[(error|crit|alert|emerg)\] [0-9#]+: (\*[0-9]+ )?/\1\t/; s/, client: [^,]*//; s/, server: [^,]*//; s/, request: "([A-Z]+) ([^ ?"]*)[^"]*"/ \1 \2/; s/, upstream: "[a-z]+:\/\/[^/"]*/ upstream /; s/", host:.*//; s/, host:.*//' \
-  | normkey | group 15
+echo; echo "== engine boot: queries that ran without a tenant or system context"
+jl '^rokct-sticks-engine$' | grep -c 'without a tenant or system context' | sed 's/^/log lines: /'
+jl '^rokct-sticks-engine$' | grep 'without a tenant or system context' | grep -oE 'model=[A-Za-z]+ operation=[A-Za-z]+' | sort | uniq -c
+jl '^rokct-sticks-engine$' | grep -A4 'Run.findMany ran outside' | grep -E '^\s*at |    at ' | head -6 | cut -c1-200
 
-echo; echo "== hub Error Log table"
-hpsql "select count(*) from \"tabPulsar Document\" where doctype='Error Log'" | sed 's/^/rows kept: /'
-hpsql "select min(data::json->>'creation') from \"tabPulsar Document\" where doctype='Error Log'" | sed 's/^/oldest kept: /'
-echo "-- per day, last 7 days"
-hpsql "select left(data::json->>'creation',10), count(*) from \"tabPulsar Document\" where doctype='Error Log' and data::json->>'creation' >= $SINCE7 group by 1 order by 1"
-echo "-- grouped by method and error start (count | first | last | method | error)"
-hpsql "select count(*), min(left(data::json->>'creation',19)), max(left(data::json->>'creation',19)), left(coalesce(data::json->>'method',''),70), left(regexp_replace(regexp_replace(coalesce(data::json->>'error',''),'[0-9]+','N','g'),'\s+',' ','g'),150) from \"tabPulsar Document\" where doctype='Error Log' and data::json->>'creation' >= $SINCE7 group by 4,5 order by 1 desc limit 30"
-echo "-- grouped by the last line of the traceback"
-hpsql "with e as (select data::json->>'creation' c, regexp_split_to_array(btrim(coalesce(data::json->>'error',''), E' \n'), E'\n') a from \"tabPulsar Document\" where doctype='Error Log' and data::json->>'creation' >= $SINCE7) select count(*), min(left(c,19)), max(left(c,19)), left(regexp_replace(a[array_length(a,1)],'[0-9]+','N','g'),160) from e group by 4 order by 1 desc limit 20"
+echo; echo "== engine database row security"
+epsql "select relname, relrowsecurity, relforcerowsecurity from pg_class where relname in ('runs','routines','threads','messages') order by 1"
+epsql "select rolname, rolsuper, rolbypassrls from pg_roles where rolcanlogin order by 1"
+echo "-- routines (active | next run in the past | oldest overdue | count)"
+epsql "select active, \"nextRunAt\" < now(), min(\"nextRunAt\"), count(*) from routines group by 1,2 order by 1,2"
+echo "-- runs by status and age"
+epsql "select status, count(*), min(\"createdAt\"), max(\"updatedAt\") from runs group by 1 order by 2 desc"
+epsql "select count(*) from runs where status='queued' and (\"wakeAt\" is null or \"wakeAt\" < now())" | sed 's/^/queued and due now: /'
+epsql "select count(*) from runs where status in ('leased','running') and \"leaseExpiresAt\" < now()" | sed 's/^/leased or running with an expired lease: /'
+echo "-- why runs failed (7 days)"
+epsql "select count(*), min(\"createdAt\"), max(\"createdAt\"), left(regexp_replace(coalesce(error::text,''),'[0-9]+','N','g'),200) from runs where status='failed' group by 4 order by 1 desc limit 12"
 
-echo; echo "== hub background jobs"
-hpsql "select doctype, count(*) from \"tabPulsar Document\" where doctype ilike '%job%' or doctype ilike '%queue%' or doctype ilike '%schedul%' group by 1 order by 2 desc limit 15"
-echo "-- email queue by status"
-hpsql "select data::json->>'status', count(*), min(left(data::json->>'creation',10)) from \"tabPulsar Document\" where doctype='Email Queue' group by 1 order by 2 desc"
-echo "-- scheduled job log, 7 days"
-hpsql "select data::json->>'status', count(*) from \"tabPulsar Document\" where doctype='Scheduled Job Log' and data::json->>'creation' >= $SINCE7 group by 1"
-hpsql "select left(data::json->>'scheduled_job_type',80), count(*), min(left(data::json->>'creation',19)) from \"tabPulsar Document\" where doctype='Scheduled Job Log' and data::json->>'status'='Failed' and data::json->>'creation' >= $SINCE7 group by 1 order by 2 desc limit 15"
-echo "-- redis queues and memory"
-for r in $($D ps --format '{{.Names}}' | grep -i redis); do
-  echo "[$r]"
-  for k in $($D exec $r redis-cli --no-auth-warning --scan --pattern 'rq:queue:*' 2>/dev/null | head -20); do
-    echo "$k $($D exec $r redis-cli --no-auth-warning llen "$k" 2>&1)"
-  done
-  $D exec $r redis-cli --no-auth-warning info memory 2>&1 | grep -E '^(used_memory_human|maxmemory_human|maxmemory_policy)' | tr -d '\r'
-  $D exec $r redis-cli --no-auth-warning info stats 2>&1 | grep -E '^(evicted_keys|rejected_connections)' | tr -d '\r'
-  $D exec $r redis-cli --no-auth-warning info persistence 2>&1 | grep -E '^(rdb_last_bgsave_status|aof_last_write_status)' | tr -d '\r'
-done
-echo "-- scheduler last lines"
-logs $SCHED | tail -3 | cut -c1-200
+echo; echo "== hub job queue table (pulsar_queue)"
+hpsql "select column_name, data_type from information_schema.columns where table_name='pulsar_queue' order by ordinal_position"
+hpsql "select count(*) from pulsar_queue" | sed 's/^/rows: /'
 
-echo; echo "== engine background work"
-epsql "select status, count(*), min(\"createdAt\") from runs group by 1 order by 2 desc"
-epsql "select count(*) from runs where status in ('queued','running','pending') and \"createdAt\" < now() - interval '1 hour'" | sed 's/^/runs queued or running over 1 h: /'
-epsql "select count(*) from runs where \"createdAt\" >= now() - interval '7 days'" | sed 's/^/runs in 7 days: /'
+echo; echo "== web front (platform-site-sticks-1): cpu over 30 s and errors"
+for i in 1 2 3; do timeout 30 $D stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' platform-site-sticks-1 2>&1; sleep 10; done
+cut -d' ' -f1-3 /proc/loadavg | sed 's/^/load: /'
+$D top platform-site-sticks-1 -o pid,pcpu,pmem,etime,comm 2>&1 | head -8
+timeout 60 $D logs --timestamps --since $SINCE platform-site-sticks-1 2>&1 | grep -E "$ERRPAT" | awk '{ts=$1; $1=""; print ts"\t"$0}' | normkey | group 12
+echo "-- top processes on the host"
+ps -eo pcpu,pmem,etime,comm --sort=-pcpu | head -10
 
-echo; echo "== memory"
-free -m
-echo "-- memory pressure"
-cat /proc/pressure/memory 2>/dev/null
-echo; echo "== containers now (name | cpu | mem | mem%)"
-timeout 60 $D stats --no-stream --format '{{.Name}} | {{.CPUPerc}} | {{.MemUsage}} | {{.MemPerc}}' 2>&1 | sort -t'|' -k4 -rn | head -25
-
-echo; echo "== disk"
-df -hT -x tmpfs -x devtmpfs -x overlay -x squashfs 2>/dev/null
-df -i / 2>/dev/null | tail -1 | awk '{print "inodes used on /: "$5}'
-timeout 60 $D system df 2>&1
-echo "-- journald"
-sudo journalctl --disk-usage 2>&1
-grep -hE '^[^#]*(SystemMaxUse|SystemKeepFree|MaxRetentionSec|RateLimitBurst|RateLimitIntervalSec|Storage)=' /etc/systemd/journald.conf /etc/systemd/journald.conf.d/*.conf 2>/dev/null || echo "journald limits: none set (defaults)"
-sudo journalctl --since "7 days ago" -u systemd-journald --no-pager 2>/dev/null | grep -c 'Suppressed' | sed 's/^/rate-limit suppression notices in 7 days: /'
-echo "-- biggest docker volumes"
-sudo du -sh /var/lib/docker/volumes/* 2>/dev/null | sort -rh | head -10 | sed -E 's#/var/lib/docker/volumes/##'
-echo "-- biggest container json log files"
-sudo sh -c 'du -sh /var/lib/docker/containers/*/*-json.log 2>/dev/null' | sort -rh | head -8 | sed -E 's#/var/lib/docker/containers/([0-9a-f]{12})[0-9a-f]*/.*#\1#'
-
-for which in hub engine; do
-  echo; echo "== postgres ($which)"
-  if [ $which = hub ]; then q=hpsql0; else q=epsql; fi
-  $q "show max_connections" | sed 's/^/max_connections: /'
-  $q "select datname, state, count(*) from pg_stat_activity where datname is not null group by 1,2 order by 3 desc limit 15"
-  $q "select count(*) from pg_stat_activity where state='idle in transaction' and now()-state_change > interval '5 minutes'" | sed 's/^/idle in transaction over 5 min: /'
-  $q "select count(*) from pg_stat_activity where state='active' and now()-query_start > interval '30 seconds'" | sed 's/^/queries running over 30 s: /'
-  echo "-- database sizes"
-  $q "select datname, pg_size_pretty(pg_database_size(datname)) from pg_database where not datistemplate order by pg_database_size(datname) desc limit 15"
-done
-echo "-- hub biggest tables (name | size | live rows | dead rows | last autovacuum)"
-hpsql "select relname, pg_size_pretty(pg_total_relation_size(relid)), n_live_tup, n_dead_tup, coalesce(to_char(last_autovacuum,'YYYY-MM-DD'),'never') from pg_stat_user_tables order by pg_total_relation_size(relid) desc limit 12"
-echo "-- hub biggest document types"
-hpsql "select doctype, count(*) from \"tabPulsar Document\" group by 1 order by 2 desc limit 15"
-echo "-- hub document types added in the last 7 days"
-hpsql "select doctype, count(*) from \"tabPulsar Document\" where data::json->>'creation' >= $SINCE7 group by 1 order by 2 desc limit 12"
-echo "-- engine biggest tables (name | size | live rows | dead rows | last autovacuum)"
-epsql "select relname, pg_size_pretty(pg_total_relation_size(relid)), n_live_tup, n_dead_tup, coalesce(to_char(last_autovacuum,'YYYY-MM-DD'),'never') from pg_stat_user_tables order by pg_total_relation_size(relid) desc limit 12"
+echo; echo "== image and build cache upkeep"
+$D images -f dangling=true -q 2>/dev/null | wc -l | sed 's/^/dangling images: /'
+$D images --format '{{.Repository}}' 2>/dev/null | sort | uniq -c | sort -rn | head -8
+sudo crontab -l 2>/dev/null | grep -iE 'prune|docker|vacuum|backup' | cut -c1-160
+ls /etc/cron.d /etc/cron.daily 2>/dev/null | tr '\n' ' '; echo
+systemctl list-timers --all --no-pager 2>/dev/null | grep -iE 'prune|docker|backup|clean' | cut -c1-160
+echo "-- free memory history (kernel)"
+grep -E 'MemAvailable|SwapFree|Committed_AS|CommitLimit' /proc/meminfo
 echo; echo "# end"
 }
 
