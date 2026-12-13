@@ -115,7 +115,6 @@ services:
       - HOSTNAME=0.0.0.0
       - AUTH_TRUST_HOST=true
       - SITE_SHOTS_REPO=RokctAI/sticks-web
-      # The blog (usesticks.com/blog) reads the hub's Blog posts; without this it shows none.
       - ROKCT_BASE_URL=https://platform.usesticks.com
     networks:
       rokct_tenants:
