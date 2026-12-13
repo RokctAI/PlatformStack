@@ -1,5 +1,6 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-removed=46
+removed=1355
 / 200
 /blog 200
+ghcr.io/rokctai/site-sticks:latest 2026-12-13T14:31:06.782235639Z
