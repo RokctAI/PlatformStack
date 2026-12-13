@@ -1,7 +1,35 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== tool errors for run ==
-tool=pulsar_find tool.error=Business Plan is not in Plan On A Page. Nothing was done.
-tool=list_files tool.error=ENOENT: no such file or directory, lstat '/data/[user]/team-f2227b58676da5b22e891ea902dbae31/bots/244d0438-acf3-4a47-9d77-3a988b35e350'
-tool=pulsar_find tool.error=[Redacted] may not direct Market watch (Sticks). Nothing was done.
-run.continue run.outcome=completed
+== containers ==
+platform-site-rokctai-1 ghcr.io/rokctai/site-rokctai:latest 2026-12-13 07:31:09 +0000 UTC
+platform-site-polaris-1 ghcr.io/rokctai/site-polaris:latest 2026-12-13 07:31:06 +0000 UTC
+platform-site-telephony-1 ghcr.io/rokctai/site-telephony:latest 2026-12-13 07:31:04 +0000 UTC
+platform-site-supacharge-1 ghcr.io/rokctai/site-supacharge:latest 2026-12-13 07:31:02 +0000 UTC
+platform-site-juvo-platforms-1 ghcr.io/rokctai/site-juvo-platforms:latest 2026-12-13 07:30:59 +0000 UTC
+platform-site-hosting-1 ghcr.io/rokctai/site-hosting:latest 2026-12-13 07:30:57 +0000 UTC
+platform-app-worker-1 ghcr.io/rokctai/occultation/pulsar-hub:latest 2026-12-13 07:30:22 +0000 UTC
+platform-app-scheduler-1 ghcr.io/rokctai/occultation/pulsar-hub:latest 2026-12-13 07:30:22 +0000 UTC
+platform-juvo-shell-1 rokct/juvo-shell:main 2026-12-13 07:30:22 +0000 UTC
+platform-ocr-1 ghcr.io/rokctai/occultation/pulsar-ocr:latest 2026-12-13 07:30:22 +0000 UTC
+platform-app-50 ghcr.io/rokctai/occultation/pulsar-hub:latest 2026-12-13 07:29:39 +0000 UTC
+rokct-sticks-engine ghcr.io/rokctai/occultation/sticks-engine:latest 2026-12-13 07:29:13 +0000 UTC
+sticks-engine-postgres-1 ghcr.io/rokctai/occultation/rpanel-db:latest 2026-12-13 07:29:12 +0000 UTC
+platform-db-1 ghcr.io/rokctai/occultation/rpanel-db:latest 2026-12-13 07:29:09 +0000 UTC
+platform-site-sticks-1 ghcr.io/rokctai/site-sticks:latest 2026-12-13 07:20:36 +0000 UTC
+platform-hub-mail-1 rokct/hub-mail:local 2026-12-12 12:25:04 +0000 UTC
+platform-hub-cert-1 certbot/certbot:v2.11.0 2026-12-12 11:27:36 +0000 UTC
+rokct-ingress nginx:1.30.9-alpine 2026-12-12 11:27:35 +0000 UTC
+sticks-engine-model-gateway-1 nginx:1.27-alpine 2026-12-12 11:26:32 +0000 UTC
+platform-redis-1 redis:7-alpine 2026-12-12 06:26:47 +0000 UTC
+== hub pulsar has /sticks/directors? ==
+platform-app-worker-1: /opt/pulsar/framework/pulsar/engine_socket.py
+platform-app-scheduler-1: /opt/pulsar/framework/pulsar/engine_socket.py
+platform-app-50: /opt/pulsar/framework/pulsar/engine_socket.py
+platform-hub-mail-1: 
+platform-hub-cert-1: 
+== recent directors logs ==
+05:45:09.135 INFO  stick directors not set service.name=rakazo-api stick=6fd46d29-063a-4188-b0cc-24453e6a3bbe reason=not_found
+05:45:09.146 INFO  stick directors not set service.name=rakazo-api stick=789f287e-8954-427d-baba-7a3d6bb5d8a8 reason=not_found
+07:29:33.032 INFO  stick directors not set service.name=rakazo-api stick=244d0438-acf3-4a47-9d77-3a988b35e350 reason=service_unavailable
+07:29:33.044 INFO  stick directors not set service.name=rakazo-api stick=6fd46d29-063a-4188-b0cc-24453e6a3bbe reason=service_unavailable
+07:29:33.055 INFO  stick directors not set service.name=rakazo-api stick=789f287e-8954-427d-baba-7a3d6bb5d8a8 reason=service_unavailable
