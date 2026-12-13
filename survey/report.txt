@@ -1,7 +1,12 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== pass 9: run triggers ==
-routine | 11 | 2026-12-13 08:29:34.457
-user | 8 | 2026-12-13 04:10:13.17
-follow_up | 5 | 2026-12-12 21:05:37.675
-bot_message | 1 | 2026-12-11 22:01:40.215
+== pass 10: runtime login live ==
+2026-12-13T08:45:21.10013794Z
+postgres | psql | 1
+postgres | rakazo-api | 7
+postgres | rakazo-api-keys | 1
+postgres | t | t | t
+Mandy | Leads the hub's Sticks
+Ethan | Market watch
+Keeps an eye on the market
+Reliability engineer | Finds the cause of new errors
