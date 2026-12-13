@@ -1,5 +1,4 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== platform-app-50 ==
-== platform-app-worker-1 ==
-== engine later ==
+== engine directors since deploy ==
+== platform-app-50 directors errors ==
