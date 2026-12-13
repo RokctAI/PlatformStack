@@ -40,4 +40,4 @@ logs() { timeout 240 nice -n 19 $D logs --timestamps --since $SINCE "$1" 2>&1; }
 hpsql()  { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "$2" -At -F" | " -c "$1"' sh "$1" "$HD" 2>&1 | cut -c1-260; }
 hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 echo "== overflow rows"
-$D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "$2" -At -c "$1"' sh "select name, left(data::text, 6000) from \"tabPulsar Document\" where doctype='Error Log' and data::text ilike '%overflow%' order by data->>'creation' desc nulls last limit 3" "$HD" 2>&1 | redact
+$D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "$2" -At -c "$1"' sh "select name, left(data::text, 6000) from \"tabPulsar Document\" where doctype='Error Log' and data::text ilike '%overflow%' order by data::jsonb->>'creation' desc nulls last limit 3" "$HD" 2>&1 | redact
