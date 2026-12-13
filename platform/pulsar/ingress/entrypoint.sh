@@ -108,7 +108,9 @@ render_sites() {
   # resource user on Vercel with few real visits). Signed-out GET/HEAD pages are cached 5 minutes per host, path and
   # rk-lang (as $site_lang: nginx has no $cookie_ variable for a hyphenated name, so $cookie_rk_lang was always
   # empty and one language was served to everyone); signed-in requests, /api/ and answers that set a cookie are never cached.
-  echo "proxy_cache_path /var/cache/nginx/sites levels=1:2 keys_zone=sites:20m max_size=1g inactive=1h use_temp_path=off;"
+  # Expired pages are served at once while nginx refetches them behind the scenes (background update) and kept 7 days
+  # unused, so a language switch or repeat visit never waits on a full render (Ray 2026-12-13: slow language switch).
+  echo "proxy_cache_path /var/cache/nginx/sites levels=1:2 keys_zone=sites:20m max_size=1g inactive=7d use_temp_path=off;"
   echo "map \$http_cookie \$site_signed_in { default 0; \"~*(authjs|next-auth)\\.session-token\" 1; }"
   grep -v '^#' "$ROUTES" | while read -r dom up; do
     [ -n "$dom" ] && [ -n "$up" ] || continue
@@ -147,6 +149,7 @@ render_sites() {
         proxy_cache_bypass \$site_signed_in;
         proxy_no_cache \$site_signed_in \$upstream_http_set_cookie;
         proxy_cache_use_stale error timeout updating http_502 http_503;
+        proxy_cache_background_update on;
         proxy_cache_lock on;
         add_header X-Site-Cache \$upstream_cache_status always;
         include /etc/nginx/security_headers.conf;
