@@ -1,8 +1,8 @@
 name: Mail check
 
 # Checks the hub-mail server on the Master VPS from GitHub, so mail fixes never need Ray's computer (Ray 2026-12-14).
-# diag is read-only; start only starts hub-mail when it is stopped. The repo is public, so the output masks every
-# address to its domain and prints no secret.
+# diag is read-only; start only starts hub-mail when it is stopped. The repo is public, so run logs are too: the
+# output is yes/no and counts only. Only manual runs (write access needed); never on PRs, so forks never get the key.
 
 on:
   workflow_dispatch:
@@ -23,6 +23,7 @@ permissions:
 
 jobs:
   mail:
+    if: github.repository == 'RokctAI/PlatformStack'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

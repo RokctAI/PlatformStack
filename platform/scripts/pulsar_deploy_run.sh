@@ -77,42 +77,41 @@ write-env)
     umask 077
     cat >"$ROOT_DIR/$1"
     ;;
-    # Read-only mail check for the mail-ops workflow. This repo is public, so its run logs are too: every address is
-  # masked to its domain (local part becomes ***) and no secret or message body is printed.
+    # Read-only mail check for the mail-ops workflow. This repo is public, so its run logs are too: it prints only
+  # yes/no and counts, never a log line, address, subject, queue entry or secret.
   mail-diag)
-    mask() { sed -E 's/[A-Za-z0-9._%+=-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/***@\1/g'; }
     cd "$ROOT_DIR" || exit 1
     id=$(docker compose ps -aq hub-mail 2>/dev/null)
-    echo "== hub-mail container"
-    [ -n "$id" ] && docker inspect -f 'state={{.State.Status}} started={{.State.StartedAt}} restarts={{.RestartCount}}' "$id" || echo "no hub-mail container"
-    echo "== listening on 25/465/587"
-    ss -ltnH '( sport = :25 or sport = :465 or sport = :587 )' | awk '{print $4}'
-    echo "== firewall"
-    (ufw status 2>/dev/null || echo "ufw not present") | grep -E 'Status|25|465|587' || true
-    [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ] || exit 0
-    echo "== queue size"
-    docker exec "$id" exim -bpc
-    echo "== routing test per domain (catch-all)"
-    for d in juvo.app rokct.ai supacharge.school usesticks.com; do
-      printf '%s: ' "$d"
-      docker exec "$id" exim -bt "diagnostic-probe@$d" 2>&1 | grep -E 'router =|Unrouteable|undeliverable' | head -1 | mask
+    if [ -z "$id" ]; then
+      echo "hub-mail container: missing"
+      exit 0
+    fi
+    echo "hub-mail state: $(docker inspect -f '{{.State.Status}}' "$id"), restarts: $(docker inspect -f '{{.RestartCount}}' "$id")"
+    for p in 25 465 587; do
+      if ss -ltnH "( sport = :$p )" | grep -q .; then echo "port $p listening: yes"; else echo "port $p listening: no"; fi
     done
-    L=/var/log/exim4
-    echo "== last 7 days: deliveries, rejects, deferrals"
-    docker exec "$id" sh -c "cat $L/mainlog* 2>/dev/null; zcat $L/mainlog*.gz 2>/dev/null" >/tmp/mail-diag.log || true
-    printf 'received=%s delivered=%s rejected_rcpt=%s deferred=%s failed=%s\n' "$(grep -c ' <= ' /tmp/mail-diag.log)" "$(grep -c ' => ' /tmp/mail-diag.log)" \
-      "$(grep -c 'rejected RCPT' /tmp/mail-diag.log)" "$(grep -c ' == ' /tmp/mail-diag.log)" "$(grep -c ' \*\* ' /tmp/mail-diag.log)"
-    echo "== fetola mail to juvo.app"
-    grep -i fetola /tmp/mail-diag.log | tail -20 | mask
-    echo "== recent RCPT rejects"
-    grep 'rejected RCPT' /tmp/mail-diag.log | tail -15 | mask
-    echo "== recent failed or deferred forwards"
-    grep -E ' (\*\*|==) ' /tmp/mail-diag.log | tail -15 | mask
-    echo "== panic log"
-    docker exec "$id" sh -c "tail -5 $L/paniclog 2>/dev/null" | mask
-    rm -f /tmp/mail-diag.log
+    if ufw status 2>/dev/null | grep -q 'Status: active'; then
+      for p in 25 465 587; do
+        if ufw status | grep -qE "^$p(/tcp)? +ALLOW"; then echo "firewall allows $p: yes"; else echo "firewall allows $p: no"; fi
+      done
+    else echo "ufw active: no"; fi
+    [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ] || exit 0
+    echo "queued messages: $(docker exec "$id" exim -bpc)"
+    for d in juvo.app rokct.ai supacharge.school usesticks.com; do
+      if docker exec "$id" exim -bt "diagnostic-probe@$d" 2>&1 | grep -q 'router = catch_all_forward'; then r=yes; else r=no; fi
+      echo "catch-all routes $d: $r"
+    done
+    t=$(mktemp)
+    docker exec "$id" sh -c 'cat /var/log/exim4/mainlog* 2>/dev/null; zcat /var/log/exim4/mainlog*.gz 2>/dev/null' >"$t" || true
+    c() { grep -cE "$1" "$t"; }
+    echo "log (all kept days): received=$(c ' <= ') delivered=$(c ' => ') rcpt_rejected=$(c 'rejected RCPT') deferred=$(c ' == ') failed=$(c ' \*\* ')"
+    echo "rcpt rejected for juvo.app: $(c 'rejected RCPT.*@juvo\.app')"
+    echo "fetola: received=$(grep -i fetola "$t" | grep -c ' <= ') rejected=$(grep -i fetola "$t" | grep -c 'rejected') deferred=$(grep -i fetola "$t" | grep -c ' == ') failed=$(grep -i fetola "$t" | grep -c ' \*\* ')"
+    echo "forward to gmail: delivered=$(c '=> .*gmail\.com') deferred=$(c '== .*gmail\.com') failed=$(c '\*\* .*gmail\.com')"
+    echo "panic log lines: $(docker exec "$id" sh -c 'wc -l </var/log/exim4/paniclog 2>/dev/null || echo 0')"
+    rm -f "$t"
     ;;
-  # Starts hub-mail only when it is not running; a running one is never touched (recreating it takes email down).
+    # Starts hub-mail only when it is not running; a running one is never touched (recreating it takes email down).
   mail-start)
     cd "$ROOT_DIR" || exit 1
     id=$(docker compose ps -q hub-mail 2>/dev/null)
