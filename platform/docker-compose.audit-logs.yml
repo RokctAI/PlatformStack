@@ -1,0 +1,24 @@
+# Breach audit trail shipper (2026-12-14): see audit-logs/vector.toml. Runs on every host that serves tenants.
+# Needs AUDIT_LOG_BUCKET, AUDIT_LOG_REGION, AUDIT_LOG_ENDPOINT, AUDIT_LOG_KEY_ID, AUDIT_LOG_SECRET in the host
+# env. The key may only put objects (no delete); the bucket keeps them for a year under Object Lock.
+services:
+  audit-log-shipper:
+    image: timberio/vector:0.43.1-debian
+    restart: unless-stopped
+    command: ["--config", "/etc/vector/vector.toml"]
+    environment:
+      - AUDIT_LOG_BUCKET=${AUDIT_LOG_BUCKET:?set AUDIT_LOG_BUCKET}
+      - AUDIT_LOG_REGION=${AUDIT_LOG_REGION:-auto}
+      - AUDIT_LOG_ENDPOINT=${AUDIT_LOG_ENDPOINT:?set AUDIT_LOG_ENDPOINT}
+      - AWS_ACCESS_KEY_ID=${AUDIT_LOG_KEY_ID:?set AUDIT_LOG_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AUDIT_LOG_SECRET:?set AUDIT_LOG_SECRET}
+    volumes:
+      - ./audit-logs/vector.toml:/etc/vector/vector.toml:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
+      - audit-log-state:/var/lib/vector
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+volumes:
+  audit-log-state:
