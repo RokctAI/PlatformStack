@@ -24,13 +24,17 @@ jobs:
           domain=$(val PLATFORM_DOMAIN); pw=$(val ADMIN_PASSWORD)
           echo "::add-mask::$pw"
           test -n "$domain" && test -n "$pw" || { echo "::error::PLATFORM_DOMAIN or ADMIN_PASSWORD missing"; exit 1; }
-          code=0
-          for usr in Administrator "$(val ADMIN_EMAIL)"; do
+          # One try per name (failed logins are throttled). The hub answers a bearer token.
+          tok=""
+          for usr in "$(val ADMIN_EMAIL)" Administrator; do
             [ -n "$usr" ] || continue
-            code=$(curl -s -o /dev/null -w '%{http_code}' -c jar -X POST "https://$domain/api/method/login" \
-              -H 'content-type: application/json' --data "$(jq -n --arg u "$usr" --arg p "$pw" '{usr:$u,pwd:$p}')")
-            [ "$code" = 200 ] && break
+            curl -s -X POST "https://$domain/api/method/login" -H 'content-type: application/json' \
+              --data "$(jq -n --arg u "$usr" --arg p "$pw" '{usr:$u,pwd:$p}')" > login.json || true
+            tok=$(jq -r '.token // .message.token // empty' login.json 2>/dev/null || true)
+            if [ -n "$tok" ]; then echo "login ok as given name"; break; fi
+            echo "login refused: $(jq -c 'del(.token)' login.json 2>/dev/null | head -c 300)"
           done
-          echo "login: $code"
-          curl -s -b jar "https://$domain/api/method/api.errors.board" > board.json
+          test -n "$tok" || exit 1
+          echo "::add-mask::$tok"
+          curl -s -H "Authorization: Bearer $tok" "https://$domain/api/method/api.errors.board" > board.json
           jq -r '.message // . | tostring' board.json | head -c 60000
