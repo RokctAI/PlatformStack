@@ -174,8 +174,8 @@ mail-diag)
   [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ] || exit 0
   echo "queued messages: $(docker exec "$id" exim -bpc)"
   for d in juvo.app rokct.ai supacharge.school usesticks.com; do
-    if docker exec "$id" exim -bt "diagnostic-probe@$d" 2>&1 | grep -q 'router = catch_all_forward'; then r=yes; else r=no; fi
-    echo "catch-all routes $d: $r"
+    r=$(docker exec "$id" exim -bt "diagnostic-probe@$d" 2>&1 | grep -oE 'router = [a-z0-9_]+' | head -1)
+    echo "routing $d: ${r:-none}"
   done
   t=$(mktemp)
   docker exec "$id" sh -c 'cat /var/log/exim4/mainlog* 2>/dev/null; zcat /var/log/exim4/mainlog*.gz 2>/dev/null' >"$t" || true
@@ -183,7 +183,14 @@ mail-diag)
   echo "log (all kept days): received=$(c ' <= ') delivered=$(c ' => ') rcpt_rejected=$(c 'rejected RCPT') deferred=$(c ' == ') failed=$(c ' \*\* ')"
   echo "rcpt rejected for juvo.app: $(c 'rejected RCPT.*@juvo\.app')"
   echo "fetola: received=$(grep -i fetola "$t" | grep -c ' <= ') rejected=$(grep -i fetola "$t" | grep -c 'rejected') deferred=$(grep -i fetola "$t" | grep -c ' == ') failed=$(grep -i fetola "$t" | grep -c ' \*\* ')"
+  for m in $(grep -i fetola "$t" | grep ' <= ' | awk '{print $3}'); do
+    echo "fetola message: delivered=$(grep -c "$m => " "$t") deferred=$(grep -c "$m == " "$t") failed=$(grep -c "$m \*\* " "$t") still_queued=$(docker exec "$id" exim -bp 2>/dev/null | grep -c "$m")"
+  done
   echo "forward to gmail: delivered=$(c '=> .*gmail\.com') deferred=$(c '== .*gmail\.com') failed=$(c '\*\* .*gmail\.com')"
+  # Why forwards wait: only the SMTP status codes and a few fixed reason words are counted, never the text.
+  echo "deferral reasons (count code):"
+  grep ' == ' "$t" | grep -oE '\b[45]\.[0-9]\.[0-9]{1,3}\b|Connection timed out|Network is unreachable|Connection refused|retry time not reached' | sort | uniq -c | sort -rn | head -10
+  echo "queued oldest age: $(docker exec "$id" exim -bp 2>/dev/null | awk 'NF>3 {print $1; exit}')"
   echo "panic log lines: $(docker exec "$id" sh -c 'wc -l </var/log/exim4/paniclog 2>/dev/null || echo 0')"
   rm -f "$t"
   ;;
