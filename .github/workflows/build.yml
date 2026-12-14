@@ -334,7 +334,13 @@ jobs:
           # Only /opt/sticks is needed: a local export of the whole stage (node base image, 1.3 GB+) stalled the
           # runner for hours on 2026-11-22. Build to an image and copy that one folder out.
           # The engine stage fetches the private hub-token SDK with this BuildKit secret (sticks-server#201).
+          # The engine reads the upstream release from the Sticks app's version.json (sticks-server #309): the app
+          # repo's name is STICKS_APP_REPO in Occultation production.env, its owner is sticks-server's.
+          app_repo=$(curl -fsSL -H "Authorization: Bearer $GIT_TOKEN" -H "Accept: application/vnd.github.raw" \
+            https://api.github.com/repos/RokctAI/Occultation/contents/.env/production.env | sed -n 's/\r$//; s/^STICKS_APP_REPO=//p' | head -1)
+          test -n "$app_repo" || { echo "::error::STICKS_APP_REPO is not set in Occultation production.env"; exit 1; }
           DOCKER_BUILDKIT=1 docker build --secret id=gh_token,env=GIT_TOKEN \
+            --build-arg GITHUB_REPOSITORY=RokctAI/sticks-server --build-arg STICKS_APP_REPO="$app_repo" \
             -f sticks-server/docker/Dockerfile --target engine -t sticks-engine:ci sticks-server
           cid=$(docker create sticks-engine:ci)
           mkdir -p sticks-engine-out/opt

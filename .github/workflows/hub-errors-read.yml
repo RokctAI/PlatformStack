@@ -1,0 +1,36 @@
+# Read-only: prints the hub's error board (api.errors.board). Ray approved reading hub errors and logs with the
+# admin login (2026-12-14, Pulsar out of reach of Sticks). Never writes anything; values from production.env are never printed.
+name: Read hub errors
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/hub-errors-read]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: occ
+          token: ${{ secrets.MONOREPO_PAT }}
+      - name: Error board
+        run: |
+          set -eu
+          f=occ/.env/production.env
+          val() { grep -E "^$1=" "$f" | tail -1 | cut -d= -f2- | sed 's/\r$//; s/^"\(.*\)"$/\1/'; }
+          domain=$(val PLATFORM_DOMAIN); pw=$(val ADMIN_PASSWORD)
+          echo "::add-mask::$pw"
+          test -n "$domain" && test -n "$pw" || { echo "::error::PLATFORM_DOMAIN or ADMIN_PASSWORD missing"; exit 1; }
+          code=0
+          for usr in Administrator "$(val ADMIN_EMAIL)"; do
+            [ -n "$usr" ] || continue
+            code=$(curl -s -o /dev/null -w '%{http_code}' -c jar -X POST "https://$domain/api/method/login" \
+              -H 'content-type: application/json' --data "$(jq -n --arg u "$usr" --arg p "$pw" '{usr:$u,pwd:$p}')")
+            [ "$code" = 200 ] && break
+          done
+          echo "login: $code"
+          curl -s -b jar "https://$domain/api/method/api.errors.board" > board.json
+          jq -r '.message // . | tostring' board.json | head -c 60000
