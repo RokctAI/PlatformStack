@@ -77,7 +77,38 @@ write-env)
     umask 077
     cat >"$ROOT_DIR/$1"
     ;;
-  *) die "file not allowed: $1" ;;
+  # Read-only mail check for the mail-ops workflow. This repo is public, so its run logs are too: every address is
+# masked to its domain (local part becomes ***) and no secret or message body is printed.
+mail-diag)
+  mask() { sed -E 's/[A-Za-z0-9._%+=-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/***@\1/g'; }
+  cd "$ROOT_DIR" || exit 1
+  id=$(docker compose ps -aq hub-mail 2>/dev/null)
+  echo "== hub-mail container"; [ -n "$id" ] && docker inspect -f 'state={{.State.Status}} started={{.State.StartedAt}} restarts={{.RestartCount}}' "$id" || echo "no hub-mail container"
+  echo "== listening on 25/465/587"; ss -ltnH '( sport = :25 or sport = :465 or sport = :587 )' | awk '{print $4}'
+  echo "== firewall"; (ufw status 2>/dev/null || echo "ufw not present") | grep -E 'Status|25|465|587' || true
+  [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ] || exit 0
+  echo "== queue size"; docker exec "$id" exim -bpc
+  echo "== routing test per domain (catch-all)"; for d in juvo.app rokct.ai supacharge.school usesticks.com; do
+    printf '%s: ' "$d"; docker exec "$id" exim -bt "diagnostic-probe@$d" 2>&1 | grep -E 'router =|Unrouteable|undeliverable' | head -1 | mask; done
+  L=/var/log/exim4
+  echo "== last 7 days: deliveries, rejects, deferrals"; docker exec "$id" sh -c "cat $L/mainlog* 2>/dev/null; zcat $L/mainlog*.gz 2>/dev/null" > /tmp/mail-diag.log || true
+  printf 'received=%s delivered=%s rejected_rcpt=%s deferred=%s failed=%s\n' "$(grep -c ' <= ' /tmp/mail-diag.log)" "$(grep -c ' => ' /tmp/mail-diag.log)" \
+    "$(grep -c 'rejected RCPT' /tmp/mail-diag.log)" "$(grep -c ' == ' /tmp/mail-diag.log)" "$(grep -c ' \*\* ' /tmp/mail-diag.log)"
+  echo "== fetola mail to juvo.app"; grep -i fetola /tmp/mail-diag.log | tail -20 | mask
+  echo "== recent RCPT rejects"; grep 'rejected RCPT' /tmp/mail-diag.log | tail -15 | mask
+  echo "== recent failed or deferred forwards"; grep -E ' (\*\*|==) ' /tmp/mail-diag.log | tail -15 | mask
+  echo "== panic log"; docker exec "$id" sh -c "tail -5 $L/paniclog 2>/dev/null" | mask
+  rm -f /tmp/mail-diag.log
+  ;;
+# Starts hub-mail only when it is not running; a running one is never touched (recreating it takes email down).
+mail-start)
+  cd "$ROOT_DIR" || exit 1
+  id=$(docker compose ps -q hub-mail 2>/dev/null)
+  if [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ]; then echo "hub-mail already running; left alone"; exit 0; fi
+  id=$(docker compose ps -aq hub-mail 2>/dev/null)
+  if [ -n "$id" ]; then docker start "$id"; else docker compose up -d --no-recreate hub-mail; fi
+  ;;
+*) die "file not allowed: $1" ;;
   esac
   ;;
 # Hub mail, passwords and PLATFORM_DOMAIN/TENANT_DOMAIN into platform/.env, as KEY=VALUE lines on stdin.
