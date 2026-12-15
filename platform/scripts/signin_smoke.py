@@ -135,6 +135,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--env-file", default=os.environ.get("ENV_FILE", "overrides/occultation/.env/production.env"))
     p.add_argument("--hub", default=None)
+    p.add_argument("--no-report", action="store_true", help="don't file a hub Error Log row (CI against stubs)")
     a = p.parse_args(argv)
     env = read_env(a.env_file)
     email, password = env.get("ADMIN_EMAIL", ""), env.get("ADMIN_PASSWORD", "")
@@ -148,7 +149,8 @@ def main(argv=None):
     except Failed as f:
         print("::error title=Sticks sign-in is broken::step %s answered HTTP %s: %s" % (f.step, f.status, f.why))
         try:
-            report(hub, f)
+            if not a.no_report:
+                report(hub, f)
         except Exception as e:  # noqa: BLE001  (the ::error above already fails the job)
             print("could not file the Error Log row: %s" % e)
         return 1
