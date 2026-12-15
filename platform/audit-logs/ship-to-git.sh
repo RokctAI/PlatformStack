@@ -7,7 +7,13 @@ REPO_DIR=/var/lib/audit-ship/repo
 CURSOR=/var/lib/audit-ship/cursor
 HOST=$(cat /etc/hostname)
 mkdir -p /var/lib/audit-ship
-[ -d "$REPO_DIR/.git" ] || git clone --quiet "$AUDIT_REPO_URL" "$REPO_DIR"
+# Idle until the token is set (shipper.env.example): no error, no crash, nothing is read or lost, because the
+# journal cursor only moves once shipping starts.
+while [ -z "${AUDIT_REPO_TOKEN:-}" ] || [ -z "${AUDIT_REPO_URL:-}" ]; do
+  sleep 300
+done
+AUTH_URL=$(printf '%s' "$AUDIT_REPO_URL" | sed "s#https://#https://x-access-token:${AUDIT_REPO_TOKEN}@#")
+[ -d "$REPO_DIR/.git" ] || git clone --quiet "$AUTH_URL" "$REPO_DIR"
 while true; do
   DAY=$(date -u +%Y-%m-%d)
   OUT="$REPO_DIR/audit/$HOST/$DAY.jsonl"

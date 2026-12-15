@@ -1,5 +1,6 @@
 # Breach audit trail, free off-server copy (2026-12-15): see audit-logs/R2-SETUP.md and ship-to-git.sh.
-# Runs on every host that serves tenants. Needs AUDIT_REPO_URL in the host env.
+# Runs on every host that serves tenants. Set AUDIT_REPO_URL and AUDIT_REPO_TOKEN (audit-logs/shipper.env.example).
+# While the token is empty the shipper idles without errors.
 services:
   audit-log-shipper:
     image: debian:bookworm-slim
@@ -7,7 +8,8 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command: ["apt-get update -qq && apt-get install -y -qq git systemd >/dev/null && sh /ship/ship-to-git.sh"]
     environment:
-      - AUDIT_REPO_URL=${AUDIT_REPO_URL:?set AUDIT_REPO_URL}
+      - AUDIT_REPO_URL=${AUDIT_REPO_URL:-}
+      - AUDIT_REPO_TOKEN=${AUDIT_REPO_TOKEN:-}
     volumes:
       - ./audit-logs/ship-to-git.sh:/ship/ship-to-git.sh:ro
       - /var/log/journal:/var/log/journal:ro
