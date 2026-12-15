@@ -174,6 +174,7 @@ try:
     lr = urllib.request.Request(url.rsplit("/", 1)[0] + "/login", lb, {"Content-Type": "application/json"})
     lj = json.loads(urllib.request.urlopen(lr, timeout=30).read())
     tok = lj.get("token") or (lj.get("message") or {}).get("token")
+    print("capacity: login %s" % ("ok" if tok else "no token"))
     fr = urllib.request.Request(url,
         json.dumps({"cmd": "control:fleet_board", "payload": {}}).encode(),
         {"Content-Type": "application/json", "Authorization": "token %s" % tok})
@@ -194,7 +195,8 @@ try:
         print("dockers %s x%d" % (k, n))
     print("servers: %s" % [(r.get("max_dockers"), r.get("accepting") if "accepting" in r else "?") for r in rows if "max_dockers" in r])
 except Exception as e:
-    print("capacity: could not read (%s)" % type(e).__name__)
+    # Say which step failed and the HTTP code, never the reply's body (it can carry a token or an address).
+    print("capacity: could not read (%s%s)" % (type(e).__name__, (" HTTP %s" % e.code) if hasattr(e, "code") else ""))
 PY
   ;;
 # The server agent's registry token, in its own file it can read (not the hub's whole .env). Token on stdin.
