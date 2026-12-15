@@ -212,6 +212,9 @@ SEC
 cat >/etc/nginx/conf.d/01-security.conf <<'SEC'
 server_tokens off;
 proxy_hide_header X-Powered-By;
+# The ingress sets these for every host; drop the app's own copy so browsers see one header, not two.
+proxy_hide_header Content-Security-Policy;
+proxy_hide_header X-Frame-Options;
 # Content-Security-Policy, enforced on every host. Scripts are same-origin plus inline (Next.js bootstrap);
 # the only exception is 'unsafe-eval' for rokct.ai, whose validation library probes for eval at load time.
 # Checked with a browser crawl of the public pages (2026-12-11): zero violations under this policy.
