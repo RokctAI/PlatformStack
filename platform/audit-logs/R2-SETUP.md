@@ -1,22 +1,17 @@
-# Off-server audit logs on Cloudflare R2 (setup)
+# Off-server audit log copy (setup, free)
 
-Decision (2026-12-15): Cloudflare R2, locked with a bucket lock rule, because Ray already uses Cloudflare.
-R2 is S3-compatible, so the Vector sink in `vector.toml` works unchanged.
+Decision (2026-12-15, Ray: "I don't want to pay right now"): a private git repo, not paid storage.
+Logs stay on each server for a year (journald drop-in). The git copy is the second place.
 
-## Steps (Cloudflare dashboard, about 10 minutes)
-1. R2 > Create bucket: name `rokct-audit-logs`, location automatic.
-2. Bucket > Settings > Bucket Lock > Add rule: prefix `audit/`, retention **365 days**, lock now.
-   Objects cannot be deleted or overwritten until they age out.
-3. R2 > Manage API tokens > Create token: permission **Object Write** only, scope bucket `rokct-audit-logs`.
-   Keep the Access Key ID and Secret. The token cannot read or delete.
-4. Account ID is in the R2 overview. Endpoint: `https://<account-id>.r2.cloudflarestorage.com`.
-5. On each host, in production.env (never in git):
-   - `AUDIT_LOG_BUCKET=rokct-audit-logs`
-   - `AUDIT_LOG_REGION=auto`
-   - `AUDIT_LOG_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`
-   - `AUDIT_LOG_KEY_ID=<access key id>`
-   - `AUDIT_LOG_SECRET=<secret>`
-6. Install the journald drop-in: copy `journald-audit.conf` to `/etc/systemd/journald.conf.d/`, then `systemctl restart systemd-journald`.
-7. Deploy `docker-compose.audit-logs.yml` with the env above. The shipper is idle until the bucket exists.
+## One-time, by Ray (needs the org's account; about 5 minutes)
+1. Create a private repo `RokctAI/audit-logs` (empty, no README).
+2. Settings > Branches > add a rule for `main`: block force pushes, block deletions, include administrators.
+3. Create a fine-grained token: repository access only `RokctAI/audit-logs`, permission **Contents: read and write**, nothing else.
+   Copy the token. It goes into production.env as `AUDIT_REPO_TOKEN` (never in git).
 
-Check: `docker logs audit-log-shipper` shows no errors, and a test `kind:access` line appears under `audit/<host>/` in the bucket.
+## On each host (production.env)
+- `AUDIT_REPO_URL=https://x-access-token:${AUDIT_REPO_TOKEN}@github.com/RokctAI/audit-logs.git`
+- Install the journald drop-in: copy `journald-audit.conf` to `/etc/systemd/journald.conf.d/`, then `systemctl restart systemd-journald`.
+- Deploy `docker-compose.audit-logs.yml` (runs `ship-to-git.sh` every 5 minutes).
+
+Check: `audit/<host>/<date>.jsonl` appears in the repo within 10 minutes, with `kind` access or pii_read lines.
