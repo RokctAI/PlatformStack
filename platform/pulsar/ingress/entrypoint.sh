@@ -112,6 +112,9 @@ render_sites() {
   # unused, so a language switch or repeat visit never waits on a full render (Ray 2026-12-13: slow language switch).
   echo "proxy_cache_path /var/cache/nginx/sites levels=1:2 keys_zone=sites:20m max_size=1g inactive=7d use_temp_path=off;"
   echo "map \$http_cookie \$site_signed_in { default 0; \"~*(authjs|next-auth)\\.session-token\" 1; }"
+  # Access log for site traffic (Ray 2026-12-15: the ingress logged only errors, so load could not be traced). One line per
+  # request on stdout: client, method and path, status, bytes, cache result for the Sticks sites. Read with docker logs.
+  echo "log_format sitelog '\$remote_addr \\"\$request_method \$uri\\" \$status \$body_bytes_sent \\"\$upstream_cache_status\\" \\"\$http_user_agent\\"';"
   grep -v '^#' "$ROUTES" | while read -r dom up; do
     [ -n "$dom" ] && [ -n "$up" ] || continue
     live="/etc/letsencrypt/live/$dom"
@@ -161,6 +164,7 @@ render_sites() {
         $hsts
         client_max_body_size 50m;
     }
+    access_log /dev/stdout sitelog;
     location / {
         proxy_pass \$site_up;
         proxy_http_version 1.1;
