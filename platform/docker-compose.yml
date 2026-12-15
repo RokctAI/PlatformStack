@@ -335,6 +335,8 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - HOSTNAME=0.0.0.0
+      # Trust the hub's proxy headers for Auth.js (same as the public sites in docker-compose.sites.yml).
+      - AUTH_TRUST_HOST=true
     networks:
       default: {}
       rokct_tenants:

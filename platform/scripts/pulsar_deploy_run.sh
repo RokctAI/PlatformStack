@@ -118,6 +118,9 @@ auth-secrets)
     [ -s ".auth_secret_$n" ] || openssl rand -base64 32 >".auth_secret_$n"
     grep -q '^AUTH_SECRET=' "$f" || echo "AUTH_SECRET=$(cat ".auth_secret_$n")" >>"$f"
   done
+  # juvo-shell serves the Juvo site's domain (PlatformStack #642): it gets the same env as that site, so its
+  # AUTH_SECRET and AUTH_URL match. docker-compose.yml reads it as ./juvo-shell.env.
+  if [ -f juvo-platforms.env ]; then install -m 600 juvo-platforms.env "$ROOT_DIR/juvo-shell.env"; fi
   ;;
 # The hub's sign-up token (core IGNITION_SIGNUP_TOKEN): made once on the server and kept (sites/.signup_token),
 # written to the hub's .env as SIGNUP_TOKEN and appended to the env file of each named site (sites.json
