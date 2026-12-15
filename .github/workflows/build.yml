@@ -758,7 +758,8 @@ jobs:
           RUN auth-secrets
           # Sign-up token (queue item 67): the hub's scoped token for sites with "signup": true in sites.json, made and kept
           # on the server, given to the hub (.env SIGNUP_TOKEN) and those sites only. Never printed.
-          RUN signup-token $(python3 platform/scripts/sites.py --signup-list)
+          read -ra SIGNUP_SITES <<<"$(python3 platform/scripts/sites.py --signup-list)"
+          RUN signup-token "${SIGNUP_SITES[@]}"
           echo "✅ Sites runner files copied ($(grep -vc '^#' platform/sites/routes/routes.list || true) domain(s))"
           # Private GHCR images: no persistent login on the VPS; each pull logs in and out again (pulsar-deploy-run).
           # MONOREPO_PAT goes over stdin, never argv, never printed.
