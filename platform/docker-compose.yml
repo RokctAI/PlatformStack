@@ -307,7 +307,7 @@ services:
 
   juvo-shell:
     # The juvo (delivery platform) Next.js shell, hosted on this VPS behind the
-    # hub nginx instead of Vercel. Built from RokctAI/delivery-frontend at the
+    # hub nginx instead of Vercel. Built from RokctAI/Juvo-platforms at the
     # pinned ref (see platform/juvo-shell/Dockerfile; generic for any shell that
     # composes from its committed SDK cache). Listens on 3000 on the shared
     # rokct_tenants bridge only - never published to the host; rpanel writes
@@ -315,7 +315,7 @@ services:
     build:
       context: ./juvo-shell
       args:
-        SHELL_REPO: ${JUVO_SHELL_REPO:-https://github.com/RokctAI/delivery-frontend.git}
+        SHELL_REPO: ${JUVO_SHELL_REPO:-https://github.com/RokctAI/Juvo-platforms.git}
         SHELL_REF: ${JUVO_SHELL_REF:-main}
     image: rokct/juvo-shell:${JUVO_SHELL_REF:-main}
     logging: *default-logging

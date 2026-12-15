@@ -113,3 +113,5 @@ platform/sites/*.env
 platform/sites/.git_token
 # Static sites built by deploy-master, on the VPS only
 platform/sites/static/
+# Runtime env for the nightly database backup (platform/scripts/pg_backup.sh); filled on the VPS only
+platform/backup.env
