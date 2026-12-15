@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "diag (read-only) or start (only if stopped)"
+        description: "diag (read-only), dkim (public DKIM keys) or start (only if stopped)"
         required: true
         default: diag
         type: choice
-        options: [diag, start]
+        options: [diag, start, dkim]
 
 concurrency:
   group: mail-ops

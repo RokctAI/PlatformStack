@@ -285,5 +285,18 @@ mail-start)
   id=$(docker compose ps -aq hub-mail 2>/dev/null)
   if [ -n "$id" ]; then docker start "$id"; else docker compose up -d --no-recreate hub-mail; fi
   ;;
+  # Prints the DKIM public key TXT record per mail domain, read from mail.public only (public DNS data, never the private key).
+mail-dkim)
+  cd "$ROOT_DIR" || exit 1
+  id=$(docker compose ps -q hub-mail 2>/dev/null)
+  [ -n "$id" ] || {
+    echo "hub-mail container: not running"
+    exit 0
+  }
+  for d in juvo.app rokct.ai supacharge.school usesticks.com cortexagency.co; do
+    k=$(docker exec "$id" cat "/etc/exim4/dkim/$d/mail.public" 2>/dev/null | grep -v -- ----- | tr -d '\n')
+    if [ -n "$k" ]; then echo "dkim._domainkey.$d TXT v=DKIM1; k=rsa; p=$k"; else echo "dkim._domainkey.$d: no key yet"; fi
+  done
+  ;;
 *) die "unknown action: ${action:-(none)}" ;;
 esac
