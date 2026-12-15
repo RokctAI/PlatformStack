@@ -1,0 +1,29 @@
+name: Ingress nginx config check
+
+# nginx -t on the ingress config the entrypoint generates, in the production nginx image, before any merge that
+# touches the ingress. Without this, a bad config reaches the live ingress and it crash-loops (see #645, #648).
+on:
+  pull_request:
+    paths:
+      - 'platform/pulsar/ingress/**'
+      - 'platform/scripts/ingress_nginx_check.py'
+      - 'platform/scripts/tests/test_ingress_*.py'
+      - '.github/workflows/ingress-nginx-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  nginx-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Pull the production nginx image
+        run: docker pull nginx:1.30.9-alpine
+
+      - name: Render the ingress config and run nginx -t
+        run: python3 platform/scripts/ingress_nginx_check.py
