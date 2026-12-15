@@ -90,6 +90,7 @@ class IngressRenderTest(unittest.TestCase):
         sec = render(False)["security"]
         self.assertIn("server_tokens off;", sec)
         self.assertIn("proxy_hide_header X-Powered-By;", sec)
+        self.assertIn("proxy_hide_header Content-Security-Policy;", sec)
 
 
 class ComposeSecretsTest(unittest.TestCase):
