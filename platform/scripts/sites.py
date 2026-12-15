@@ -89,7 +89,7 @@ def render_compose(sites):
         "# each domain in sites/routes/routes.list to site-<name>:3000.",
     ]
     # Static sites are plain files the ingress serves from disk: no container.
-    sites = [s for s in sites if not s.get("static")]
+    sites = [s for s in sites if not s.get("static") and not s.get("retired")]
     if not sites:
         out.append("services: {}")
         return "\n".join(out) + "\n"
@@ -146,7 +146,7 @@ def render_routes(sites):
             if s.get("static"):
                 lines.append(f"{d} static:{s['name']}")
             else:
-                lines.append(f"{d} http://site-{s['name']}:3000")
+                lines.append(f"{d} {s.get('upstream', f'http://site-{s["name"]}:3000')}")
     return "\n".join(lines) + "\n"
 
 

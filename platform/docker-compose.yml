@@ -317,6 +317,8 @@ services:
       args:
         SHELL_REPO: ${JUVO_SHELL_REPO:-https://github.com/RokctAI/Juvo-platforms.git}
         SHELL_REF: ${JUVO_SHELL_REF:-main}
+        # Public storefront host (platform.juvo.app). Next.js inlines it at build time, so it applies on the next build.
+        NEXT_PUBLIC_SITE_URL: ${JUVO_PUBLIC_URL:-https://platform.juvo.app}
     image: rokct/juvo-shell:${JUVO_SHELL_REF:-main}
     logging: *default-logging
     # Locally built only (no registry image): stop `docker compose pull` from

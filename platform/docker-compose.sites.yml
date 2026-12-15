@@ -31,29 +31,6 @@ services:
       resources:
         limits:
           memory: 256m
-  site-juvo-platforms:
-    image: "ghcr.io/rokctai/site-juvo-platforms:latest"
-    logging: *default-logging
-    # Pulled and started by deploy-master after the hub; a failed site never fails the hub.
-    profiles: ["sites"]
-    restart: unless-stopped
-    env_file:
-      - path: ./sites/juvo-platforms.env
-        required: false
-    environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - HOSTNAME=0.0.0.0
-      - AUTH_TRUST_HOST=true
-      - SITE_SHOTS_REPO=RokctAI/Juvo-platforms
-    networks:
-      rokct_tenants:
-        aliases:
-          - site-juvo-platforms
-    deploy:
-      resources:
-        limits:
-          memory: 512m
   site-hosting:
     image: "ghcr.io/rokctai/site-hosting:latest"
     logging: *default-logging
