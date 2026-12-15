@@ -71,6 +71,10 @@ services:
       IGNITION_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
       # The email the hub admin signs in with (Sticks app signs in by email; core #1862, control #308).
       IGNITION_ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      # The sign-up token (core IGNITION_SIGNUP_TOKEN): the Sticks site's sign-up provisions tenants with it and it reaches
+      # only these cmds, never the admin login. Made on the server by pulsar-deploy-run signup-token; empty = off.
+      IGNITION_SIGNUP_TOKEN: ${SIGNUP_TOKEN:-}
+      IGNITION_SIGNUP_CMDS: control:provision_new_tenant,control:provision_service_subscription
       # The hub is its own Sticks tenant, so its admin can sign in to the Sticks app (core registers it at start).
       STICKS_TENANT: hub
       # Where the shared engine calls the hub's Pulsar back (core engine_registration). A fixed network alias, never the
@@ -303,7 +307,7 @@ services:
 
   juvo-shell:
     # The juvo (delivery platform) Next.js shell, hosted on this VPS behind the
-    # hub nginx instead of Vercel. Built from RokctAI/delivery-frontend at the
+    # hub nginx instead of Vercel. Built from RokctAI/Juvo-platforms at the
     # pinned ref (see platform/juvo-shell/Dockerfile; generic for any shell that
     # composes from its committed SDK cache). Listens on 3000 on the shared
     # rokct_tenants bridge only - never published to the host; rpanel writes
@@ -311,7 +315,7 @@ services:
     build:
       context: ./juvo-shell
       args:
-        SHELL_REPO: ${JUVO_SHELL_REPO:-https://github.com/RokctAI/delivery-frontend.git}
+        SHELL_REPO: ${JUVO_SHELL_REPO:-https://github.com/RokctAI/Juvo-platforms.git}
         SHELL_REF: ${JUVO_SHELL_REF:-main}
     image: rokct/juvo-shell:${JUVO_SHELL_REF:-main}
     logging: *default-logging

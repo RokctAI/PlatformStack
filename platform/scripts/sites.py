@@ -70,6 +70,8 @@ def load(path=SITES):
             raise SystemExit(f"{n}: env must map NAME to a one-line string")
         if not isinstance(s.get("static", False), bool):
             raise SystemExit(f"{n}: static must be true or false")
+        if not isinstance(s.get("signup", False), bool):
+            raise SystemExit(f"{n}: signup must be true or false")
         ds = s.get("domains") or []
         if not ds:
             raise SystemExit(f"{n}: needs at least one domain")
@@ -151,6 +153,9 @@ def render_routes(sites):
 def main(argv):
     sites = load()
     want = {COMPOSE: render_compose(sites), ROUTES: render_routes(sites)}
+    if "--signup-list" in argv:
+        print(" ".join(x["name"] for x in load() if x.get("signup")))
+        return 0
     if "--image-list" in argv:
         for s in sites:
             if not s.get("static"):

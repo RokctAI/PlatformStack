@@ -1,0 +1,44 @@
+name: Sign-up check
+
+# Checks the Sticks sign-up token on the Master VPS (queue 67): read-only, yes/no and one status line only, as
+# this repo and its run logs are public. Manual runs only; never on PRs, so forks never get the key.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: signup-ops
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  signup:
+    if: github.repository == 'RokctAI/PlatformStack'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout Occultation for VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Run on the VPS
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+        run: |
+          set -e
+          . platform/scripts/vps_ssh.sh
+          RUN signup-diag

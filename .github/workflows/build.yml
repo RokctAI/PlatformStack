@@ -317,14 +317,14 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sticks-engine-out
-          key: sticks-engine-edcc187d1e3a4c7aca3e3dab8fcf31023ec61793
+          key: sticks-engine-1fdb56e43185a6568eac1463b2f10a7008df2571
 
       - name: Build Sticks engine (pinned)
         if: steps.sticks_cache.outputs.cache-hit != 'true'
         timeout-minutes: 20
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
-          STICKS_SERVER_REF: edcc187d1e3a4c7aca3e3dab8fcf31023ec61793
+          STICKS_SERVER_REF: 00d75c29e1212d414019d268420c9fd75756efbd
         run: |
           set -eu
           git init -q sticks-server
@@ -334,13 +334,13 @@ jobs:
           # Only /opt/sticks is needed: a local export of the whole stage (node base image, 1.3 GB+) stalled the
           # runner for hours on 2026-11-22. Build to an image and copy that one folder out.
           # The engine stage fetches the private hub-token SDK with this BuildKit secret (sticks-server#201).
-          # The engine reads the upstream release from the Sticks app's version.json (sticks-server #309): the app
-          # repo's name is STICKS_APP_REPO in Occultation production.env, its owner is sticks-server's.
-          app_repo=$(curl -fsSL -H "Authorization: Bearer $GIT_TOKEN" -H "Accept: application/vnd.github.raw" \
-            https://api.github.com/repos/RokctAI/Occultation/contents/.env/production.env | sed -n 's/\r$//; s/^STICKS_APP_REPO=//p' | head -1)
-          test -n "$app_repo" || { echo "::error::STICKS_APP_REPO is not set in Occultation production.env"; exit 1; }
+          # The engine pins its upstream release from the app repo named by STICKS_APP_REPO in Occultation production.env
+          # (sticks-server docker/Dockerfile); only that one line is read, as sticks-server's own CI does.
+          STICKS_APP_REPO=$(GH_TOKEN="$GIT_TOKEN" gh api "repos/${GITHUB_REPOSITORY%%/*}/Occultation/contents/.env/production.env" \
+            -H "Accept: application/vnd.github.raw" | sed -n 's/\r$//; s/^STICKS_APP_REPO=//p' | head -1)
+          test -n "$STICKS_APP_REPO" || { echo "::error::STICKS_APP_REPO is not set in Occultation production.env"; exit 1; }
           DOCKER_BUILDKIT=1 docker build --secret id=gh_token,env=GIT_TOKEN \
-            --build-arg GITHUB_REPOSITORY=RokctAI/sticks-server --build-arg STICKS_APP_REPO="$app_repo" \
+            --build-arg GITHUB_REPOSITORY="$GITHUB_REPOSITORY" --build-arg STICKS_APP_REPO="$STICKS_APP_REPO" \
             -f sticks-server/docker/Dockerfile --target engine -t sticks-engine:ci sticks-server
           cid=$(docker create sticks-engine:ci)
           mkdir -p sticks-engine-out/opt
@@ -353,7 +353,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sticks-engine-out
-          key: sticks-engine-edcc187d1e3a4c7aca3e3dab8fcf31023ec61793
+          key: sticks-engine-1fdb56e43185a6568eac1463b2f10a7008df2571
 
       # Layer cache in GitHub's cache: an image whose inputs did not change rebuilds from cache in seconds, so a
       # merge rebuilds only what changed. Needs the docker-container builder (the default driver can't export it).
@@ -672,7 +672,7 @@ jobs:
           # EMAIL_ENCRYPTION_KEY. Without them the compose falls back to "admin".
           # PLATFORM_DOMAIN (the shared platform every product uses, e.g. platform.usesticks.com) -> SITE_NAME, and
           # TENANT_DOMAIN: moving the platform to another domain is one change in production.env.
-          HUB_ENV_KEYS='^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_ROOT_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|PLATFORM_DOMAIN|TENANT_DOMAIN|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE)='
+          HUB_ENV_KEYS='^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_ROOT_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|PLATFORM_DOMAIN|TENANT_DOMAIN|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE|BACKUP_PASSPHRASE)='
           # The server agent's registry token, in its own file it can read (not the hub's whole .env).
           if [ -n "${MONOREPO_PAT:-}" ]; then
             printf '%s\n' "$MONOREPO_PAT" | RUN write-ghcr-env
@@ -762,6 +762,10 @@ jobs:
           # Auth.js AUTH_SECRET per site: made once on the server (sites/.auth_secret_<name>, kept across deploys so
           # sessions survive) and appended to sites/<name>.env, which the step above rewrites each deploy. Never printed.
           RUN auth-secrets
+          # Sign-up token (queue item 67): the hub's scoped token for sites with "signup": true in sites.json, made and kept
+          # on the server, given to the hub (.env SIGNUP_TOKEN) and those sites only. Never printed.
+          read -ra SIGNUP_SITES <<<"$(python3 platform/scripts/sites.py --signup-list)"
+          RUN signup-token "${SIGNUP_SITES[@]}"
           echo "✅ Sites runner files copied ($(grep -vc '^#' platform/sites/routes/routes.list || true) domain(s))"
           # Private GHCR images: no persistent login on the VPS; each pull logs in and out again (pulsar-deploy-run).
           # MONOREPO_PAT goes over stdin, never argv, never printed.
