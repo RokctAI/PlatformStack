@@ -334,7 +334,13 @@ jobs:
           # Only /opt/sticks is needed: a local export of the whole stage (node base image, 1.3 GB+) stalled the
           # runner for hours on 2026-11-22. Build to an image and copy that one folder out.
           # The engine stage fetches the private hub-token SDK with this BuildKit secret (sticks-server#201).
+          # The engine pins its upstream release from the app repo named by STICKS_APP_REPO in Occultation production.env
+          # (sticks-server docker/Dockerfile); only that one line is read, as sticks-server's own CI does.
+          STICKS_APP_REPO=$(GH_TOKEN="$GIT_TOKEN" gh api "repos/${GITHUB_REPOSITORY%%/*}/Occultation/contents/.env/production.env" \
+            -H "Accept: application/vnd.github.raw" | sed -n 's/\r$//; s/^STICKS_APP_REPO=//p' | head -1)
+          test -n "$STICKS_APP_REPO" || { echo "::error::STICKS_APP_REPO is not set in Occultation production.env"; exit 1; }
           DOCKER_BUILDKIT=1 docker build --secret id=gh_token,env=GIT_TOKEN \
+            --build-arg GITHUB_REPOSITORY="$GITHUB_REPOSITORY" --build-arg STICKS_APP_REPO="$STICKS_APP_REPO" \
             -f sticks-server/docker/Dockerfile --target engine -t sticks-engine:ci sticks-server
           cid=$(docker create sticks-engine:ci)
           mkdir -p sticks-engine-out/opt
