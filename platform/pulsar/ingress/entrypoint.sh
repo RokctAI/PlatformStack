@@ -112,6 +112,12 @@ render_sites() {
   # unused, so a language switch or repeat visit never waits on a full render (Ray 2026-12-13: slow language switch).
   echo "proxy_cache_path /var/cache/nginx/sites levels=1:2 keys_zone=sites:20m max_size=1g inactive=7d use_temp_path=off;"
   echo "map \$http_cookie \$site_signed_in { default 0; \"~*(authjs|next-auth)\\.session-token\" 1; }"
+  # Access log for the Sites (one line per request, stdout, read with docker logs): client, method and path (no query), status,
+  # bytes, cache result and user agent. The format string has no backslashes: nginx reads the quotes as they are.
+  echo "log_format sitelog '\$remote_addr \"\$request_method \$uri\" \$status \$body_bytes_sent \"\$upstream_cache_status\" \"\$http_user_agent\"';"
+  # Rate limit per client address for the Sites: 20 requests a second, burst 100 served at once. Over the limit: 429
+  # (limit_req_status is set in 01-security.conf). /api/ is not limited, so app and sign-in calls are never held back.
+  echo "limit_req_zone \$binary_remote_addr zone=sites_rl:10m rate=20r/s;"
   grep -v '^#' "$ROUTES" | while read -r dom up; do
     [ -n "$dom" ] && [ -n "$up" ] || continue
     live="/etc/letsencrypt/live/$dom"
@@ -141,6 +147,8 @@ render_sites() {
     # below. Here those Set-Cookie headers are dropped from the cached copy, and the page is cached 10 minutes per host,
     # path, query string and rk-lang. Signed-in requests (session cookie) still bypass the cache, as everywhere else.
     location ^~ /funding {
+        limit_req zone=sites_rl burst=100 nodelay;
+        access_log /dev/stdout sitelog;
         proxy_pass \$site_up;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
@@ -162,6 +170,8 @@ render_sites() {
         client_max_body_size 50m;
     }
     location / {
+        limit_req zone=sites_rl burst=100 nodelay;
+        access_log /dev/stdout sitelog;
         proxy_pass \$site_up;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
