@@ -48,6 +48,15 @@ ghcr_compose() {
 }
 export -f ghcr_compose
 
+# The ingress page cache (rokct-ingress, X-Site-Cache) keeps pages up to 7 days and serves an expired one while it
+# refreshes, so after a site deploy it would keep serving the old build's HTML (pointing at JS chunks the new
+# container no longer has). Empty it once the new container has had a moment to start (2026-12-13: usesticks.com kept
+# old pricing after sticks-web #97 deployed).
+purge_site_cache() {
+  sleep 8
+  docker exec rokct-ingress sh -c 'rm -rf /var/cache/nginx/sites/*' 2>/dev/null || true
+}
+
 case "$action" in
 # Hash of this wrapper and the control-plane script; the deploy compares it with the repo copy.
 version)
@@ -76,7 +85,7 @@ merge-hub-env)
   PY=$(
     cat <<'PYEOF'
 import os, re, sys
-allowed = re.compile(r'^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|SITE_NAME|TENANT_DOMAIN|MONOREPO_PAT|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE|BACKUP_PASSPHRASE)$')
+allowed = re.compile(r'^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|SITE_NAME|TENANT_DOMAIN|MONOREPO_PAT|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE|SIGNUP_TOKEN|BACKUP_PASSPHRASE)$')
 p = "/home/frappe/PlatformStack/platform/.env"
 new = {}
 for l in sys.stdin:
@@ -110,6 +119,86 @@ auth-secrets)
     grep -q '^AUTH_SECRET=' "$f" || echo "AUTH_SECRET=$(cat ".auth_secret_$n")" >>"$f"
   done
   ;;
+# The hub's sign-up token (core IGNITION_SIGNUP_TOKEN): made once on the server and kept (sites/.signup_token),
+# written to the hub's .env as SIGNUP_TOKEN and appended to the env file of each named site (sites.json
+# "signup": true) as the credentials its sign-up provisions under. It reaches only the sign-up cmds, never the
+# admin login. Never printed: this repo is public and so are its run logs.
+signup-token)
+  for n in "$@"; do [[ "$n" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "bad site name"; done
+  cd "$ROOT_DIR/sites" && umask 077 &&
+    { [ -s .signup_token ] || printf 'signup%s:%s\n' "$(openssl rand -hex 8)" "$(openssl rand -hex 24)" >.signup_token; } &&
+    tok=$(cat .signup_token) && printf 'SIGNUP_TOKEN=%s\n' "$tok" | "$0" merge-hub-env &&
+    for n in "$@"; do
+      [ -f "$n.env" ] || continue
+      sed -i '/^ROKCT_ADMIN_API_\(KEY\|SECRET\)=/d' "$n.env"
+      printf 'ROKCT_ADMIN_API_KEY=%s\nROKCT_ADMIN_API_SECRET=%s\n' "${tok%%:*}" "${tok#*:}" >>"$n.env"
+    done
+  ;;
+# Read-only sign-up check for the signup-ops workflow (public logs): yes/no for each place the sign-up token should
+# be, then one gateway call from inside the hub with that token and an empty plan, which the hub must refuse as a
+# validation error (status and the hub's short message only). Never prints the token or any record.
+signup-diag)
+  cd "$ROOT_DIR" || die "no platform dir"
+  echo "token file: $([ -s sites/.signup_token ] && echo yes || echo no)"
+  echo "hub .env: $(grep -q '^SIGNUP_TOKEN=.' .env && echo yes || echo no)"
+  echo "sticks env file: $(grep -q '^ROKCT_ADMIN_API_KEY=.' sites/sticks.env 2>/dev/null && echo yes || echo no)"
+  echo "hub container: $(docker compose exec -T app sh -c '[ -n "$IGNITION_SIGNUP_TOKEN" ] && [ -n "$IGNITION_SIGNUP_CMDS" ] && echo yes || echo no' 2>/dev/null || echo unknown)"
+  echo "sticks container: $(docker compose --profile sites exec -T site-sticks sh -c '[ -n "$ROKCT_ADMIN_API_KEY" ] && echo yes || echo no' 2>/dev/null || echo unknown)"
+  docker compose exec -T app python - <<'PY' 2>/dev/null || echo "probe: could not run"
+import json, os, secrets, urllib.request, urllib.error
+url = "http://127.0.0.1:%s/api/method/rokct.platform.api" % os.environ.get("PULSAR_PORT", "8000")
+auth = "token " + os.environ.get("IGNITION_SIGNUP_TOKEN", "")
+# A paid plan stops at the PayFast checkout link: nothing is charged and no site is made.
+full = {"plan": "Basic (Monthly)", "email": "signup-check-%s@example.com" % secrets.token_hex(4), "password": secrets.token_urlsafe(12),
+        "first_name": "Signup", "last_name": "Check", "company_name": "Signup Check %s" % secrets.token_hex(3),
+        "currency": "USD", "country": "South Africa", "industry": "", "profile_type": "business"}
+for label, payload in (("empty", {"plan": ""}), ("paid plan", full)):
+    body = json.dumps({"cmd": "control:provision_new_tenant", "payload": payload}).encode()
+    req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Authorization": auth})
+    try:
+        r = urllib.request.urlopen(req, timeout=60); code, text = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        code, text = e.code, e.read()
+    try:
+        d = json.loads(text)
+        m = d.get("message")
+        # Only the alert's title (a fixed heading such as "Invalid Choice"), never its message, which can name an email or company.
+        al = m.get("alert") if isinstance(m, dict) and isinstance(m.get("alert"), dict) else d.get("alert") or {}
+        msg = d.get("error") or d.get("exception") or al.get("title") or (m.get("status") if isinstance(m, dict) else "") or ""
+    except Exception:
+        msg = ""
+    print("probe %s: HTTP %s %s" % (label, code, str(msg)[:200].replace("\n", " ")))
+# Capacity summary (counts and field names only): the hub's own admin login, read-only fleet board.
+try:
+    lb = json.dumps({"usr": "Administrator", "pwd": os.environ.get("IGNITION_ADMIN_PASSWORD", "")}).encode()
+    lr = urllib.request.Request(url.rsplit("/", 1)[0] + "/login", lb, {"Content-Type": "application/json"})
+    lj = json.loads(urllib.request.urlopen(lr, timeout=30).read())
+    tok = lj.get("token") or (lj.get("message") or {}).get("token")
+    print("capacity: login %s" % ("ok" if tok else "no token"))
+    fr = urllib.request.Request(url,
+        json.dumps({"cmd": "control:fleet_board", "payload": {}}).encode(),
+        {"Content-Type": "application/json", "Authorization": "token %s" % tok})
+    board = json.loads(urllib.request.urlopen(fr, timeout=60).read()).get("message")
+    print("capacity keys: %s" % (sorted(board.keys()) if isinstance(board, dict) else type(board).__name__))
+    rows = []
+    def walk(x):
+        if isinstance(x, dict):
+            if "docker_type" in x or "max_dockers" in x:
+                rows.append(x)
+            for v in x.values(): walk(v)
+        elif isinstance(x, list):
+            for v in x: walk(v)
+    walk(board)
+    from collections import Counter
+    c = Counter((r.get("docker_type"), r.get("state"), r.get("hosting_tier"), r.get("heartbeat_status") or "-") for r in rows if "docker_type" in r)
+    for k, n in sorted(c.items(), key=lambda kv: str(kv[0])):
+        print("dockers %s x%d" % (k, n))
+    print("servers: %s" % [(r.get("max_dockers"), r.get("accepting") if "accepting" in r else "?") for r in rows if "max_dockers" in r])
+except Exception as e:
+    # Say which step failed and the HTTP code, never the reply's body (it can carry a token or an address).
+    print("capacity: could not read (%s%s)" % (type(e).__name__, (" HTTP %s" % e.code) if hasattr(e, "code") else ""))
+PY
+  ;;
 # The server agent's registry token, in its own file it can read (not the hub's whole .env). Token on stdin.
 write-ghcr-env)
   mkdir -p /etc/rokct && (umask 077 && sed -n '1s/^/MONOREPO_PAT=/p' >/etc/rokct/ghcr.env) &&
@@ -129,7 +218,8 @@ site-up)
   [ $# -eq 2 ] || die "site-up needs a site name and the GitHub actor"
   [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "bad site name"
   site=$1 && read_ghcr "$2" &&
-    cd "$ROOT_DIR" && ghcr_compose --profile sites pull -q "site-$site" && docker compose --profile sites up -d "site-$site" && docker image prune -f >/dev/null
+    cd "$ROOT_DIR" && ghcr_compose --profile sites pull -q "site-$site" && docker compose --profile sites up -d "site-$site" && docker image prune -f >/dev/null &&
+    purge_site_cache
   ;;
 # Every Next.js site service: pull and start, a failed one is reported and the rest continue.
 sites-up)
@@ -137,10 +227,63 @@ sites-up)
     (ghcr_compose --profile sites pull -q "$svc" && docker compose --profile sites up -d "$svc") || echo "::warning title=Sites runner::$svc failed to pull or start"
   done
   docker image prune -f >/dev/null
+  purge_site_cache
   ;;
 # The hub and engine deploy: the root-owned copy installed from the repo, run from the shipped tree.
 control-plane)
   read_ghcr "$@" && cd "$ROOT_DIR" && bash "$CONTROL_PLANE"
+  ;;
+  # Read-only mail check for the mail-ops workflow. This repo is public, so its run logs are too: it prints only
+# yes/no and counts, never a log line, address, subject, queue entry or secret.
+mail-diag)
+  cd "$ROOT_DIR" || exit 1
+  id=$(docker compose ps -aq hub-mail 2>/dev/null)
+  if [ -z "$id" ]; then
+    echo "hub-mail container: missing"
+    exit 0
+  fi
+  echo "hub-mail state: $(docker inspect -f '{{.State.Status}}' "$id"), restarts: $(docker inspect -f '{{.RestartCount}}' "$id")"
+  for p in 25 465 587; do
+    if ss -ltnH "( sport = :$p )" | grep -q .; then echo "port $p listening: yes"; else echo "port $p listening: no"; fi
+  done
+  if ufw status 2>/dev/null | grep -q 'Status: active'; then
+    for p in 25 465 587; do
+      if ufw status | grep -qE "^$p(/tcp)? +ALLOW"; then echo "firewall allows $p: yes"; else echo "firewall allows $p: no"; fi
+    done
+  else echo "ufw active: no"; fi
+  [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ] || exit 0
+  echo "queued messages: $(docker exec "$id" exim -bpc)"
+  for d in juvo.app rokct.ai supacharge.school usesticks.com; do
+    r=$(docker exec "$id" exim -bt "diagnostic-probe@$d" 2>&1 | grep -oE 'router = [a-z0-9_]+' | head -1)
+    echo "routing $d: ${r:-none}"
+  done
+  t=$(mktemp)
+  docker exec "$id" sh -c 'cat /var/log/exim4/mainlog* 2>/dev/null; zcat /var/log/exim4/mainlog*.gz 2>/dev/null' >"$t" || true
+  c() { grep -cE "$1" "$t"; }
+  echo "log (all kept days): received=$(c ' <= ') delivered=$(c ' => ') rcpt_rejected=$(c 'rejected RCPT') deferred=$(c ' == ') failed=$(c ' \*\* ')"
+  echo "rcpt rejected for juvo.app: $(c 'rejected RCPT.*@juvo\.app')"
+  echo "fetola: received=$(grep -i fetola "$t" | grep -c ' <= ') rejected=$(grep -i fetola "$t" | grep -c 'rejected') deferred=$(grep -i fetola "$t" | grep -c ' == ') failed=$(grep -i fetola "$t" | grep -c ' \*\* ')"
+  for m in $(grep -i fetola "$t" | grep ' <= ' | awk '{print $3}'); do
+    echo "fetola message: delivered=$(grep -c "$m => " "$t") deferred=$(grep -c "$m == " "$t") failed=$(grep -c "$m \*\* " "$t") still_queued=$(docker exec "$id" exim -bp 2>/dev/null | grep -c "$m")"
+  done
+  echo "forward to gmail: delivered=$(c '=> .*gmail\.com') deferred=$(c '== .*gmail\.com') failed=$(c '\*\* .*gmail\.com')"
+  # Why forwards wait: only the SMTP status codes and a few fixed reason words are counted, never the text.
+  echo "deferral reasons (count code):"
+  grep ' == ' "$t" | grep -oE '\b[45]\.[0-9]\.[0-9]{1,3}\b|Connection timed out|Network is unreachable|Connection refused|retry time not reached' | sort | uniq -c | sort -rn | head -10
+  echo "queued oldest age: $(docker exec "$id" exim -bp 2>/dev/null | awk 'NF>3 {print $1; exit}')"
+  echo "panic log lines: $(docker exec "$id" sh -c 'wc -l </var/log/exim4/paniclog 2>/dev/null || echo 0')"
+  rm -f "$t"
+  ;;
+  # Starts hub-mail only when it is not running; a running one is never touched (recreating it takes email down).
+mail-start)
+  cd "$ROOT_DIR" || exit 1
+  id=$(docker compose ps -q hub-mail 2>/dev/null)
+  if [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ]; then
+    echo "hub-mail already running; left alone"
+    exit 0
+  fi
+  id=$(docker compose ps -aq hub-mail 2>/dev/null)
+  if [ -n "$id" ]; then docker start "$id"; else docker compose up -d --no-recreate hub-mail; fi
   ;;
 *) die "unknown action: ${action:-(none)}" ;;
 esac

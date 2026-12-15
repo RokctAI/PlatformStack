@@ -50,7 +50,11 @@
         "sticks.cortexagency.co"
       ],
       "memory": "512m",
-      "app": "STICKS"
+      "app": "STICKS",
+      "signup": true,
+      "env": {
+        "ROKCT_BASE_URL": "https://platform.usesticks.com"
+      }
     },
     {
       "name": "polaris",

@@ -1,0 +1,31 @@
+# Breach audit trail (2026-12-14): copies the engine's access lines and Pulsar's personal-data read lines off this
+# server, to an S3-compatible bucket with Object Lock (write-once), so an intruder on the host cannot erase who read
+# what. Reads the host journal; keeps only lines whose JSON "kind" is "access" or "pii_read".
+data_dir = "/var/lib/vector"
+
+[sources.journal]
+type = "journald"
+journal_directory = "/var/log/journal"
+
+[transforms.audit]
+type = "remap"
+inputs = ["journal"]
+drop_on_abort = true
+source = '''
+parsed, err = parse_json(.message)
+if err != null || !is_object(parsed) { abort }
+if parsed.kind != "access" && parsed.kind != "pii_read" { abort }
+. = merge!(parsed, { "host": get_hostname!(), "container": .CONTAINER_NAME })
+'''
+
+[sinks.bucket]
+type = "aws_s3"
+inputs = ["audit"]
+bucket = "${AUDIT_LOG_BUCKET}"
+region = "${AUDIT_LOG_REGION}"
+endpoint = "${AUDIT_LOG_ENDPOINT}"
+key_prefix = "audit/{{ host }}/%Y/%m/%d/"
+compression = "gzip"
+encoding.codec = "json"
+framing.method = "newline_delimited"
+batch.timeout_secs = 60

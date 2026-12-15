@@ -115,6 +115,7 @@ services:
       - HOSTNAME=0.0.0.0
       - AUTH_TRUST_HOST=true
       - SITE_SHOTS_REPO=RokctAI/sticks-web
+      - ROKCT_BASE_URL=https://platform.usesticks.com
     networks:
       rokct_tenants:
         aliases:

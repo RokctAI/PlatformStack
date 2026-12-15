@@ -317,14 +317,14 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sticks-engine-out
-          key: sticks-engine-2b18f6680b561e74e810e3009e58578f3606c33e
+          key: sticks-engine-1fdb56e43185a6568eac1463b2f10a7008df2571
 
       - name: Build Sticks engine (pinned)
         if: steps.sticks_cache.outputs.cache-hit != 'true'
         timeout-minutes: 20
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
-          STICKS_SERVER_REF: 2b18f6680b561e74e810e3009e58578f3606c33e
+          STICKS_SERVER_REF: 00d75c29e1212d414019d268420c9fd75756efbd
         run: |
           set -eu
           git init -q sticks-server
@@ -334,7 +334,13 @@ jobs:
           # Only /opt/sticks is needed: a local export of the whole stage (node base image, 1.3 GB+) stalled the
           # runner for hours on 2026-11-22. Build to an image and copy that one folder out.
           # The engine stage fetches the private hub-token SDK with this BuildKit secret (sticks-server#201).
+          # The engine pins its upstream release from the app repo named by STICKS_APP_REPO in Occultation production.env
+          # (sticks-server docker/Dockerfile); only that one line is read, as sticks-server's own CI does.
+          STICKS_APP_REPO=$(GH_TOKEN="$GIT_TOKEN" gh api "repos/${GITHUB_REPOSITORY%%/*}/Occultation/contents/.env/production.env" \
+            -H "Accept: application/vnd.github.raw" | sed -n 's/\r$//; s/^STICKS_APP_REPO=//p' | head -1)
+          test -n "$STICKS_APP_REPO" || { echo "::error::STICKS_APP_REPO is not set in Occultation production.env"; exit 1; }
           DOCKER_BUILDKIT=1 docker build --secret id=gh_token,env=GIT_TOKEN \
+            --build-arg GITHUB_REPOSITORY="$GITHUB_REPOSITORY" --build-arg STICKS_APP_REPO="$STICKS_APP_REPO" \
             -f sticks-server/docker/Dockerfile --target engine -t sticks-engine:ci sticks-server
           cid=$(docker create sticks-engine:ci)
           mkdir -p sticks-engine-out/opt
@@ -347,7 +353,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sticks-engine-out
-          key: sticks-engine-2b18f6680b561e74e810e3009e58578f3606c33e
+          key: sticks-engine-1fdb56e43185a6568eac1463b2f10a7008df2571
 
       # Layer cache in GitHub's cache: an image whose inputs did not change rebuilds from cache in seconds, so a
       # merge rebuilds only what changed. Needs the docker-container builder (the default driver can't export it).
@@ -756,6 +762,10 @@ jobs:
           # Auth.js AUTH_SECRET per site: made once on the server (sites/.auth_secret_<name>, kept across deploys so
           # sessions survive) and appended to sites/<name>.env, which the step above rewrites each deploy. Never printed.
           RUN auth-secrets
+          # Sign-up token (queue item 67): the hub's scoped token for sites with "signup": true in sites.json, made and kept
+          # on the server, given to the hub (.env SIGNUP_TOKEN) and those sites only. Never printed.
+          read -ra SIGNUP_SITES <<<"$(python3 platform/scripts/sites.py --signup-list)"
+          RUN signup-token "${SIGNUP_SITES[@]}"
           echo "✅ Sites runner files copied ($(grep -vc '^#' platform/sites/routes/routes.list || true) domain(s))"
           # Private GHCR images: no persistent login on the VPS; each pull logs in and out again (pulsar-deploy-run).
           # MONOREPO_PAT goes over stdin, never argv, never printed.

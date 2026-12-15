@@ -1,5 +1,5 @@
 # Generic image for a VPS-hosted RokctAI Next.js shell (first user: juvo, the
-# delivery platform shell in RokctAI/delivery-frontend). The shell repo ships no
+# delivery platform shell in RokctAI/Juvo-platforms). The shell repo ships no
 # Dockerfile: it is built the way Vercel builds it (vercel.json buildCommand),
 # `bash scripts/compose.sh && npm run build`, composing offline from the SDK
 # cache committed under .rokct/cache/. Reuse for any shell that follows that
@@ -17,7 +17,7 @@
 # --- Stage 1: fetch + compose + build ---------------------------------------
 FROM node:24-bookworm-slim AS builder
 
-ARG SHELL_REPO=https://github.com/RokctAI/delivery-frontend.git
+ARG SHELL_REPO=https://github.com/RokctAI/Juvo-platforms.git
 ARG SHELL_REF=main
 ARG NEXT_PUBLIC_SITE_URL=""
 ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \

@@ -136,7 +136,7 @@ it external.
 
 The juvo (delivery platform) Next.js shell runs on this VPS behind the hub
 nginx instead of Vercel; other shells stay on Vercel. `docker-compose.yml`
-builds it from `RokctAI/delivery-frontend` at the pinned ref
+builds it from `RokctAI/Juvo-platforms` at the pinned ref
 (`JUVO_SHELL_REF`, default `main`; set a commit SHA for reproducible images)
 with `platform/juvo-shell/Dockerfile`, which mirrors the shell's own build
 (`npm ci && bash scripts/compose.sh && npm run build`, composing offline
