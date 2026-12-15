@@ -55,7 +55,13 @@ jobs:
           git -C sticks-server checkout -q FETCH_HEAD
           # Only /opt/sticks is needed: a local export of the whole stage (node base image, 1.3 GB+) stalled the
           # runner for hours on 2026-11-22. Build to an image and copy that one folder out.
-          DOCKER_BUILDKIT=1 docker build --secret id=gh_token,env=GIT_TOKEN -f sticks-server/docker/Dockerfile --target engine -t sticks-engine:ci sticks-server
+          # Same as build.yml: the engine reads its upstream app repo from Occultation production.env.
+          STICKS_APP_REPO=$(GH_TOKEN="$GIT_TOKEN" gh api "repos/${GITHUB_REPOSITORY%%/*}/Occultation/contents/.env/production.env" \
+            -H "Accept: application/vnd.github.raw" | sed -n 's/\r$//; s/^STICKS_APP_REPO=//p' | head -1)
+          test -n "$STICKS_APP_REPO" || { echo "::error::STICKS_APP_REPO is not set in Occultation production.env"; exit 1; }
+          DOCKER_BUILDKIT=1 docker build --secret id=gh_token,env=GIT_TOKEN \
+            --build-arg GITHUB_REPOSITORY="$GITHUB_REPOSITORY" --build-arg STICKS_APP_REPO="$STICKS_APP_REPO" \
+            -f sticks-server/docker/Dockerfile --target engine -t sticks-engine:ci sticks-server
           cid=$(docker create sticks-engine:ci)
           mkdir -p sticks-engine-out/opt
           docker cp "$cid:/opt/sticks" sticks-engine-out/opt/sticks
