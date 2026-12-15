@@ -66,7 +66,7 @@ log "expected size $EST bytes, free $FREE bytes"
 LOW=(nice -n 19 ionice -c3)
 INNER=()
 docker exec "$HUB_DB_CONTAINER" sh -c 'command -v nice' >/dev/null 2>&1 && INNER=(nice -n 19)
-encrypt() { "${LOW[@]}" openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$1"; }
+encrypt() { "${LOW[@]}" openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSPHRASE -out "$1"; }
 
 while read -r db; do
   log "dumping hub database $db"

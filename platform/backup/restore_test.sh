@@ -38,7 +38,7 @@ HUB_ENTRY=$(find "$SET" -maxdepth 1 -type f -name 'hub-db-p_platform_*' -printf 
 BASE=${HUB_ENTRY%.part000}
 log "hub database dump: ${BASE#hub-db-}"
 python3 "$KIT" assemble "$SET" "$BASE" "$WORK/hub.pgdump.enc" >/dev/null
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_PASSPHRASE -in "$WORK/hub.pgdump.enc" -out "$WORK/hub.pgdump" ||
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$WORK/hub.pgdump.enc" -out "$WORK/hub.pgdump" ||
   die "decryption failed (is BACKUP_PASSPHRASE the one the backups were made with?)"
 rm -f "$WORK/hub.pgdump.enc"
 
