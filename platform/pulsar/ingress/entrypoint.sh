@@ -136,6 +136,31 @@ render_sites() {
         proxy_buffering off;
         client_max_body_size 50m;
     }
+    # /funding (Ray 2026-12-15: the list page was rendered on every hit, ~364 KB each, 5.33 GB out in a day).
+    # Its anonymous pages set Auth.js cookies (csrf, callback-url) on every response, which disabled the shared cache
+    # below. Here those Set-Cookie headers are dropped from the cached copy, and the page is cached 10 minutes per host,
+    # path, query string and rk-lang. Signed-in requests (session cookie) still bypass the cache, as everywhere else.
+    location ^~ /funding {
+        proxy_pass \$site_up;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_cache sites;
+        proxy_cache_key \$scheme\$host\$request_uri:\$site_lang:\$http_rsc:\$http_next_router_state_tree:\$http_next_router_prefetch;
+        proxy_ignore_headers Cache-Control Expires Vary Set-Cookie;
+        proxy_hide_header Set-Cookie;
+        proxy_cache_valid 200 10m;
+        proxy_cache_bypass \$site_signed_in;
+        proxy_no_cache \$site_signed_in;
+        proxy_cache_use_stale error timeout updating http_502 http_503;
+        proxy_cache_background_update on;
+        proxy_cache_lock on;
+        add_header X-Site-Cache \$upstream_cache_status always;
+        include /etc/nginx/security_headers.conf;
+        $hsts
+        client_max_body_size 50m;
+    }
     location / {
         proxy_pass \$site_up;
         proxy_http_version 1.1;
