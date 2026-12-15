@@ -291,6 +291,7 @@ ssl_prefer_server_ciphers on;
 SEC
 # Request times in the access log (stability check 2026-12-13: slow requests could not be counted). Adds rt= (whole
 # request) and urt= (upstream answer) to the image's "main" format, which every server block logs with.
+# shellcheck disable=SC2016
 if grep -q 'rt=\$request_time' /etc/nginx/nginx.conf; then
   :
 elif grep -q '"\$http_x_forwarded_for"'"'"';' /etc/nginx/nginx.conf; then

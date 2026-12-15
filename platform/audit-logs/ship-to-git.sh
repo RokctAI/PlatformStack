@@ -19,8 +19,8 @@ while true; do
   OUT="$REPO_DIR/audit/$HOST/$DAY.jsonl"
   mkdir -p "$(dirname "$OUT")"
   # --cursor-file moves the journal position past what was read, so each line ships once.
-  journalctl --cursor-file="$CURSOR" -o cat --no-pager 2>/dev/null \
-    | grep -E '"kind":"(access|pii_read)"' >> "$OUT" || true
+  journalctl --cursor-file="$CURSOR" -o cat --no-pager 2>/dev/null |
+    grep -E '"kind":"(access|pii_read)"' >>"$OUT" || true
   cd "$REPO_DIR"
   if [ -n "$(git status --porcelain)" ]; then
     git add -A
