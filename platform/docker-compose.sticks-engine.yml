@@ -55,6 +55,10 @@ services:
     devices: ["/dev/kvm:/dev/kvm", "/dev/net/tun:/dev/net/tun"]  # tun: each networked job gets its own tap
     environment:
       STICKS_DB_HOST: postgres
+      # Heap ceiling (queue 2a, Rakazo #8572: the v0.26 api heap grows with no upstream fix). Node exits cleanly at
+      # 768 MB of heap (0.4 GB measured + headroom) and restart: unless-stopped brings it back in seconds, long before
+      # the 2G cap would OOM-kill the container with its Stick job VMs inside.
+      NODE_OPTIONS: ${STICKS_ENGINE_NODE_OPTIONS:---max-old-space-size=768}
       STICKS_DB_PASSWORD: ${STICKS_DB_PASSWORD:?set STICKS_DB_PASSWORD}
       # Stick job microVMs at once on this server (also held to one per 0.5 GB spare RAM).
       STICKS_VM_MAX: ${STICKS_VM_MAX:-2}
