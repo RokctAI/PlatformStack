@@ -1,4 +1,0 @@
-# NOT installed by deploy. Install on the VPS only after platform/backup.env has BACKUP_ENABLED=1 and a token:
-#   sudo cp platform/scripts/pg_backup.cron.example /etc/cron.d/rokct-pg-backup
-# Nightly 02:47 UTC, matching the occultation schedule it replaces.
-47 2 * * * root /home/frappe/PlatformStack/platform/scripts/pg_backup.sh >> /var/log/rokct-pg-backup.log 2>&1
