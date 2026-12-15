@@ -149,7 +149,7 @@ import json, os, secrets, urllib.request, urllib.error
 url = "http://127.0.0.1:%s/api/method/rokct.platform.api" % os.environ.get("PULSAR_PORT", "8000")
 auth = "token " + os.environ.get("IGNITION_SIGNUP_TOKEN", "")
 # A paid plan stops at the PayFast checkout link: nothing is charged and no site is made.
-full = {"plan": "Basic", "email": "signup-check-%s@example.com" % secrets.token_hex(4), "password": secrets.token_urlsafe(12),
+full = {"plan": "Basic (Monthly)", "email": "signup-check-%s@example.com" % secrets.token_hex(4), "password": secrets.token_urlsafe(12),
         "first_name": "Signup", "last_name": "Check", "company_name": "Signup Check %s" % secrets.token_hex(3),
         "currency": "USD", "country": "South Africa", "industry": "", "profile_type": "business"}
 for label, payload in (("empty", {"plan": ""}), ("paid plan", full)):
