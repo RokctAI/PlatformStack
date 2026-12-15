@@ -209,7 +209,10 @@ mail-start)
 mail-dkim)
   cd "$ROOT_DIR" || exit 1
   id=$(docker compose ps -q hub-mail 2>/dev/null)
-  [ -n "$id" ] || { echo "hub-mail container: not running"; exit 0; }
+  [ -n "$id" ] || {
+    echo "hub-mail container: not running"
+    exit 0
+  }
   for d in juvo.app rokct.ai supacharge.school usesticks.com cortexagency.co; do
     k=$(docker exec "$id" cat "/etc/exim4/dkim/$d/mail.public" 2>/dev/null | grep -v -- ----- | tr -d '\n')
     if [ -n "$k" ]; then echo "dkim._domainkey.$d TXT v=DKIM1; k=rsa; p=$k"; else echo "dkim._domainkey.$d: no key yet"; fi
