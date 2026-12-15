@@ -18,6 +18,9 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   chmod 0644 /etc/rokct/server-agent.env &&
   install -m 0755 scripts/daily_clean.sh /etc/cron.daily/rokct-docker-clean &&
   (systemctl try-restart rokct-server-agent 2>/dev/null || true) &&
+  # Install or upgrade the server agent that places tenant dockers (RokctAI/hardware). Non-fatal: a failure is a
+  # warning, so the hub and mail still deploy; sign-up needs it to be running (see install_server_agent.sh).
+  (bash scripts/install_server_agent.sh || echo '::warning title=Server agent::install_server_agent.sh failed; tenants cannot be placed on this host until it runs') &&
   (docker network create rokct_tenants 2>/dev/null || true) &&
   (docker network create rokct_models 2>/dev/null || true) &&
   (docker volume create sticks-engine_sticks-engine-data >/dev/null) &&
