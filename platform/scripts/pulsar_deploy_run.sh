@@ -274,7 +274,21 @@ mail-diag)
   echo "panic log lines: $(docker exec "$id" sh -c 'wc -l </var/log/exim4/paniclog 2>/dev/null || echo 0')"
   rm -f "$t"
   ;;
-  # Starts hub-mail only when it is not running; a running one is never touched (recreating it takes email down).
+  # Applies the outbound pacing to the running hub-mail with no restart: appends the transport options once, checks
+# the config, then makes the Exim daemon re-read it (SIGHUP). Mail keeps flowing.
+mail-pace)
+  cd "$ROOT_DIR" || exit 1
+  id=$(docker compose ps -q hub-mail 2>/dev/null)
+  [ -n "$id" ] || {
+    echo "hub-mail not running; nothing applied"
+    exit 1
+  }
+  docker exec "$id" sh -c 'f=/etc/exim4/conf.d/transport/32_dkim_transport
+    grep -q "connection_max_messages" "$f" || printf "  max_rcpt = 1\n  connection_max_messages = 5\n" >> "$f"
+    exim -bV >/dev/null 2>&1 || { echo "config check failed; not reloaded"; exit 1; }
+    pid=$(cat /var/spool/exim4/exim-daemon.pid 2>/dev/null) && kill -HUP "$pid" && echo "pacing applied, daemon reloaded"'
+  ;;
+# Starts hub-mail only when it is not running; a running one is never touched (recreating it takes email down).
 mail-start)
   cd "$ROOT_DIR" || exit 1
   id=$(docker compose ps -q hub-mail 2>/dev/null)
