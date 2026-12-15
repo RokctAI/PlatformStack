@@ -163,8 +163,8 @@ for label, payload in (("empty", {"plan": ""}), ("paid plan", full)):
         d = json.loads(text)
         m = d.get("message")
         # Only the alert's title (a fixed heading such as "Invalid Choice"), never its message, which can name an email or company.
-        al = d.get("alert") if isinstance(d.get("alert"), dict) else {}
-        msg = d.get("error") or d.get("exception") or al.get("title") or d.get("status") or (sorted(m) if isinstance(m, dict) else "")
+        al = m.get("alert") if isinstance(m, dict) and isinstance(m.get("alert"), dict) else d.get("alert") or {}
+        msg = d.get("error") or d.get("exception") or al.get("title") or (m.get("status") if isinstance(m, dict) else "") or ""
     except Exception:
         msg = ""
     print("probe %s: HTTP %s %s" % (label, code, str(msg)[:200].replace("\n", " ")))
