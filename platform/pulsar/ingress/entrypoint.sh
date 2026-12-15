@@ -112,13 +112,6 @@ render_sites() {
   # unused, so a language switch or repeat visit never waits on a full render (Ray 2026-12-13: slow language switch).
   echo "proxy_cache_path /var/cache/nginx/sites levels=1:2 keys_zone=sites:20m max_size=1g inactive=7d use_temp_path=off;"
   echo "map \$http_cookie \$site_signed_in { default 0; \"~*(authjs|next-auth)\\.session-token\" 1; }"
-  # Rate limit for the Sticks and other Next sites (Ray 2026-12-15: load from bots, rate limit all sites). Per client address:
-  # 20 requests a second, with a burst of 100 served at once, so a page and its assets load in full. Over the limit answers
-  # 429 (set in 01-security.conf). The API and sign-in paths (/api/) are not limited here, so app and sign-in traffic is never held back.
-  echo "limit_req_zone \$binary_remote_addr zone=sites_rl:10m rate=20r/s;"
-  # Access log for site traffic (Ray 2026-12-15: the ingress logged only errors, so load could not be traced). One line per
-  # request on stdout: client, method and path, status, bytes, cache result for the Sticks sites. Read with docker logs.
-  echo "log_format sitelog '\$remote_addr \\"\$request_method \$uri\\" \$status \$body_bytes_sent \\"\$upstream_cache_status\\" \\"\$http_user_agent\\"';"
   grep -v '^#' "$ROUTES" | while read -r dom up; do
     [ -n "$dom" ] && [ -n "$up" ] || continue
     live="/etc/letsencrypt/live/$dom"
@@ -148,7 +141,6 @@ render_sites() {
     # below. Here those Set-Cookie headers are dropped from the cached copy, and the page is cached 10 minutes per host,
     # path, query string and rk-lang. Signed-in requests (session cookie) still bypass the cache, as everywhere else.
     location ^~ /funding {
-        limit_req zone=sites_rl burst=100 nodelay;
         proxy_pass \$site_up;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
@@ -169,9 +161,7 @@ render_sites() {
         $hsts
         client_max_body_size 50m;
     }
-    access_log /dev/stdout sitelog;
     location / {
-        limit_req zone=sites_rl burst=100 nodelay;
         proxy_pass \$site_up;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
