@@ -85,7 +85,7 @@ merge-hub-env)
   PY=$(
     cat <<'PYEOF'
 import os, re, sys
-allowed = re.compile(r'^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|SITE_NAME|TENANT_DOMAIN|MONOREPO_PAT|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE)$')
+allowed = re.compile(r'^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|SITE_NAME|TENANT_DOMAIN|MONOREPO_PAT|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE|SIGNUP_TOKEN)$')
 p = "/home/frappe/PlatformStack/platform/.env"
 new = {}
 for l in sys.stdin:
@@ -118,6 +118,21 @@ auth-secrets)
     [ -s ".auth_secret_$n" ] || openssl rand -base64 32 >".auth_secret_$n"
     grep -q '^AUTH_SECRET=' "$f" || echo "AUTH_SECRET=$(cat ".auth_secret_$n")" >>"$f"
   done
+  ;;
+# The hub's sign-up token (core IGNITION_SIGNUP_TOKEN): made once on the server and kept (sites/.signup_token),
+# written to the hub's .env as SIGNUP_TOKEN and appended to the env file of each named site (sites.json
+# "signup": true) as the credentials its sign-up provisions under. It reaches only the sign-up cmds, never the
+# admin login. Never printed: this repo is public and so are its run logs.
+signup-token)
+  for n in "$@"; do [[ "$n" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "bad site name"; done
+  cd "$ROOT_DIR/sites" && umask 077 &&
+    { [ -s .signup_token ] || printf 'signup%s:%s\n' "$(openssl rand -hex 8)" "$(openssl rand -hex 24)" >.signup_token; } &&
+    tok=$(cat .signup_token) && printf 'SIGNUP_TOKEN=%s\n' "$tok" | "$0" merge-hub-env &&
+    for n in "$@"; do
+      [ -f "$n.env" ] || continue
+      sed -i '/^ROKCT_ADMIN_API_\(KEY\|SECRET\)=/d' "$n.env"
+      printf 'ROKCT_ADMIN_API_KEY=%s\nROKCT_ADMIN_API_SECRET=%s\n' "${tok%%:*}" "${tok#*:}" >>"$n.env"
+    done
   ;;
 # The server agent's registry token, in its own file it can read (not the hub's whole .env). Token on stdin.
 write-ghcr-env)

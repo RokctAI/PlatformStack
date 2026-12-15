@@ -71,6 +71,10 @@ services:
       IGNITION_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
       # The email the hub admin signs in with (Sticks app signs in by email; core #1862, control #308).
       IGNITION_ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      # The sign-up token (core IGNITION_SIGNUP_TOKEN): the Sticks site's sign-up provisions tenants with it and it reaches
+      # only these cmds, never the admin login. Made on the server by pulsar-deploy-run signup-token; empty = off.
+      IGNITION_SIGNUP_TOKEN: ${SIGNUP_TOKEN:-}
+      IGNITION_SIGNUP_CMDS: control:provision_new_tenant,control:provision_service_subscription
       # The hub is its own Sticks tenant, so its admin can sign in to the Sticks app (core registers it at start).
       STICKS_TENANT: hub
       # Where the shared engine calls the hub's Pulsar back (core engine_registration). A fixed network alias, never the

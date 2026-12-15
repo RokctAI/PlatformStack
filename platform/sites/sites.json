@@ -51,6 +51,7 @@
       ],
       "memory": "512m",
       "app": "STICKS",
+      "signup": true,
       "env": {
         "ROKCT_BASE_URL": "https://platform.usesticks.com"
       }
