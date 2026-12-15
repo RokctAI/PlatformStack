@@ -168,6 +168,33 @@ for label, payload in (("empty", {"plan": ""}), ("paid plan", full)):
     except Exception:
         msg = ""
     print("probe %s: HTTP %s %s" % (label, code, str(msg)[:200].replace("\n", " ")))
+# Capacity summary (counts and field names only): the hub's own admin login, read-only fleet board.
+try:
+    lb = json.dumps({"usr": "Administrator", "pwd": os.environ.get("IGNITION_ADMIN_PASSWORD", "")}).encode()
+    lr = urllib.request.Request(url.rsplit("/", 1)[0] + "/login", lb, {"Content-Type": "application/json"})
+    lj = json.loads(urllib.request.urlopen(lr, timeout=30).read())
+    tok = lj.get("token") or (lj.get("message") or {}).get("token")
+    fr = urllib.request.Request(url,
+        json.dumps({"cmd": "control:fleet_board", "payload": {}}).encode(),
+        {"Content-Type": "application/json", "Authorization": "token %s" % tok})
+    board = json.loads(urllib.request.urlopen(fr, timeout=60).read()).get("message")
+    print("capacity keys: %s" % (sorted(board.keys()) if isinstance(board, dict) else type(board).__name__))
+    rows = []
+    def walk(x):
+        if isinstance(x, dict):
+            if "docker_type" in x or "max_dockers" in x:
+                rows.append(x)
+            for v in x.values(): walk(v)
+        elif isinstance(x, list):
+            for v in x: walk(v)
+    walk(board)
+    from collections import Counter
+    c = Counter((r.get("docker_type"), r.get("state"), r.get("hosting_tier"), r.get("heartbeat_status") or "-") for r in rows if "docker_type" in r)
+    for k, n in sorted(c.items(), key=lambda kv: str(kv[0])):
+        print("dockers %s x%d" % (k, n))
+    print("servers: %s" % [(r.get("max_dockers"), r.get("accepting") if "accepting" in r else "?") for r in rows if "max_dockers" in r])
+except Exception as e:
+    print("capacity: could not read (%s)" % type(e).__name__)
 PY
   ;;
 # The server agent's registry token, in its own file it can read (not the hub's whole .env). Token on stdin.
