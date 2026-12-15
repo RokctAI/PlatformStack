@@ -1,0 +1,94 @@
+# shellcheck shell=bash
+# Shared by backup.sh, restore_test.sh and install.sh. Sourced, never run directly.
+# Secrets come from /etc/rokct/backup.env (root-only, written by install.sh from Occultation production.env via
+# platform/.env). The file is read line by line, never sourced, and values are never printed.
+
+REPO_OWNER=RokctAI
+REPO_NAME=platform-backups
+BACKUP_ENV_FILE=${ROKCT_BACKUP_ENV:-/etc/rokct/backup.env}
+# shellcheck disable=SC2034 # used by the scripts that source this file
+KIT=${ROKCT_BACKUP_KIT:-/usr/local/lib/rokct-backup/backupkit.py}
+# shellcheck disable=SC2034
+BACKUP_TZ=Africa/Johannesburg
+
+log() { printf 'rokct-backup: %s\n' "$*"; }
+die() {
+  printf 'rokct-backup: FAILED: %s\n' "$*" >&2
+  exit 1
+}
+
+env_value() {
+  local v
+  v=$(grep -m1 "^$1=" "$BACKUP_ENV_FILE" 2>/dev/null | cut -d= -f2- | tr -d '\r') || true
+  printf '%s' "$v"
+}
+
+load_secrets() {
+  [ -r "$BACKUP_ENV_FILE" ] || die "$BACKUP_ENV_FILE is missing; the deploy installs it only when BACKUP_PASSPHRASE is set"
+  BACKUP_PASSPHRASE=$(env_value BACKUP_PASSPHRASE)
+  MONOREPO_PAT=$(env_value MONOREPO_PAT)
+  [ -n "$BACKUP_PASSPHRASE" ] || die "BACKUP_PASSPHRASE is empty in $BACKUP_ENV_FILE"
+  [ -n "$MONOREPO_PAT" ] || die "MONOREPO_PAT is empty in $BACKUP_ENV_FILE"
+  export BACKUP_PASSPHRASE
+}
+
+# The token is passed to curl through a config file descriptor, never on a command line.
+gh_api() { # gh_api <method> <url> [json-body]; sets GH_STATUS and GH_BODY
+  local method=$1 url=$2 body=${3:-} out
+  out=$(mktemp)
+  local args=(-sS -o "$out" -w '%{http_code}' -X "$method"
+    -K <(printf 'header = "Authorization: token %s"\nheader = "Accept: application/vnd.github+json"\n' "$MONOREPO_PAT"))
+  [ -n "$body" ] && args+=(-H 'Content-Type: application/json' --data "$body")
+  GH_STATUS=$(curl "${args[@]}" "$url") || GH_STATUS=000
+  GH_BODY=$(cat "$out")
+  rm -f "$out"
+}
+
+# The repo must exist and be PRIVATE. Missing: created here with MONOREPO_PAT. Anything else fails loudly.
+ensure_private_repo() {
+  gh_api GET "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME"
+  case "$GH_STATUS" in
+  200)
+    printf '%s' "$GH_BODY" | grep -q '"private": *true' || die "$REPO_OWNER/$REPO_NAME is not private; refusing to push backups"
+    ;;
+  404)
+    log "$REPO_OWNER/$REPO_NAME does not exist; creating it as a private repo"
+    gh_api POST "https://api.github.com/orgs/$REPO_OWNER/repos" "{\"name\":\"$REPO_NAME\",\"private\":true}"
+    [ "$GH_STATUS" = 201 ] || die "could not create $REPO_OWNER/$REPO_NAME (HTTP $GH_STATUS); create it as private by hand, then rerun"
+    log "created $REPO_OWNER/$REPO_NAME (private)"
+    ;;
+  *) die "GitHub answered HTTP $GH_STATUS for $REPO_OWNER/$REPO_NAME; check MONOREPO_PAT" ;;
+  esac
+}
+
+# Git over HTTPS: the PAT goes in as a basic-auth header via the environment, so it is never written to .git/config.
+git_auth_env() {
+  local b64
+  b64=$(printf 'x-access-token:%s' "$MONOREPO_PAT" | base64 | tr -d '\n')
+  export GIT_CONFIG_COUNT=1
+  export GIT_CONFIG_KEY_0="http.https://github.com/.extraHeader"
+  export GIT_CONFIG_VALUE_0="Authorization: basic $b64"
+  export GIT_TERMINAL_PROMPT=0
+}
+
+repo_url() { printf 'https://github.com/%s/%s.git' "$REPO_OWNER" "$REPO_NAME"; }
+
+# Working copy in $1 at the repo's current main (shallow); empty history when the repo has no commits yet.
+clone_backup_repo() {
+  local dir=$1
+  git_auth_env
+  git init -q -b main "$dir"
+  git -C "$dir" remote add origin "$(repo_url)"
+  if git -C "$dir" fetch -q --depth 1 origin main 2>/dev/null; then
+    git -C "$dir" checkout -q -B main FETCH_HEAD
+  else
+    log "$REPO_NAME has no commits yet; starting an empty history"
+  fi
+}
+
+need_cmds() {
+  local c
+  for c in "$@"; do
+    command -v "$c" >/dev/null 2>&1 || die "required command not found on this host: $c"
+  done
+}
