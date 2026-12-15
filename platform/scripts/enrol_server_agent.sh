@@ -54,6 +54,21 @@ with os.fdopen(fd, "w") as f:
     f.write("HUB_URL=%s\nENROLMENT_TOKEN=%s\n" % (hub, token))
 os.chmod(path, 0o600)
 print("enrol_server_agent: enrolment file written for server %s (token not shown)" % reply.get("server"))
+
+# Placement reads a Hosting Server record: make sure this host has one, with a cap of 2 tenant dockers.
+body = json.dumps({"cmd": "control:server_ensure_hosting_server",
+                   "payload": {"name": os.environ["SERVER_NAME"], "max_dockers": 2}}).encode()
+req = urllib.request.Request(hub + "/api/v1/method/rokct.platform.api", body, {
+    "Content-Type": "application/json",
+    "Authorization": "token %s:%s" % (os.environ["HUB_KEY"], os.environ["HUB_SECRET"]),
+})
+try:
+    reply = json.loads(urllib.request.urlopen(req, timeout=60).read())
+    reply = reply.get("message", reply) if isinstance(reply, dict) else {}
+    print("enrol_server_agent: Hosting Server %s %s, max_dockers %s" % (
+        reply.get("name"), "created" if reply.get("created") else "confirmed", reply.get("max_dockers")))
+except urllib.error.HTTPError as e:
+    raise SystemExit("enrol_server_agent: the hub refused the Hosting Server step (HTTP %s)" % e.code)
 PY
   unset HUB_KEY HUB_SECRET
   bash "$HERE/install_server_agent.sh"
@@ -74,5 +89,3 @@ journalctl -u rokct-server-agent --no-pager -n 30 || true
 echo "tokens left in the agent config (0 means scrubbed):"
 grep -c enrolment_token /etc/rokct/server-agent.json 2>/dev/null || echo "no agent config yet"
 echo
-echo "Next, in the control hub: check the Hosting Server record named $SERVER_NAME exists, with max_dockers 2 and"
-echo "accepting_new_dockers on. Placement needs it to put a sign-up on this server; create it if it is missing."
