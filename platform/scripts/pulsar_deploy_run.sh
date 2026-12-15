@@ -134,6 +134,32 @@ signup-token)
       printf 'ROKCT_ADMIN_API_KEY=%s\nROKCT_ADMIN_API_SECRET=%s\n' "${tok%%:*}" "${tok#*:}" >>"$n.env"
     done
   ;;
+# Read-only sign-up check for the signup-ops workflow (public logs): yes/no for each place the sign-up token should
+# be, then one gateway call from inside the hub with that token and an empty plan, which the hub must refuse as a
+# validation error (status and the hub's short message only). Never prints the token or any record.
+signup-diag)
+  cd "$ROOT_DIR" || die "no platform dir"
+  echo "token file: $([ -s sites/.signup_token ] && echo yes || echo no)"
+  echo "hub .env: $(grep -q '^SIGNUP_TOKEN=.' .env && echo yes || echo no)"
+  echo "sticks env file: $(grep -q '^ROKCT_ADMIN_API_KEY=.' sites/sticks.env 2>/dev/null && echo yes || echo no)"
+  echo "hub container: $(docker compose exec -T app sh -c '[ -n "$IGNITION_SIGNUP_TOKEN" ] && [ -n "$IGNITION_SIGNUP_CMDS" ] && echo yes || echo no' 2>/dev/null || echo unknown)"
+  echo "sticks container: $(docker compose --profile sites exec -T site-sticks sh -c '[ -n "$ROKCT_ADMIN_API_KEY" ] && echo yes || echo no' 2>/dev/null || echo unknown)"
+  docker compose exec -T app python - <<'PY' 2>/dev/null || echo "probe: could not run"
+import json, os, urllib.request, urllib.error
+body = json.dumps({"cmd": "control:provision_new_tenant", "payload": {"plan": ""}}).encode()
+req = urllib.request.Request("http://127.0.0.1:%s/api/method/rokct.platform.api" % os.environ.get("PULSAR_PORT", "8000"), body,
+                             {"Content-Type": "application/json", "Authorization": "token " + os.environ.get("IGNITION_SIGNUP_TOKEN", "")})
+try:
+    r = urllib.request.urlopen(req, timeout=30); code, text = r.status, r.read()
+except urllib.error.HTTPError as e:
+    code, text = e.code, e.read()
+try:
+    d = json.loads(text); msg = d.get("error") or d.get("exception") or d.get("message") or ""
+except Exception:
+    msg = ""
+print("probe: HTTP %s %s" % (code, str(msg)[:160].replace("\n", " ")))
+PY
+  ;;
 # The server agent's registry token, in its own file it can read (not the hub's whole .env). Token on stdin.
 write-ghcr-env)
   mkdir -p /etc/rokct && (umask 077 && sed -n '1s/^/MONOREPO_PAT=/p' >/etc/rokct/ghcr.env) &&
