@@ -378,6 +378,9 @@ remote_smtp_dkim:
   dkim_selector = DKIM_SELECTOR
   dkim_private_key = \${lookup{\$sender_address_domain}lsearch{/etc/exim4/dkim_keys}{\$value}{0}}
   dkim_canon = relaxed
+  # Paces outbound (Ray 2026-12-15): Gmail defers with 4.7.28 when many messages go in one connection.
+  max_rcpt = 1
+  connection_max_messages = 5
 EOF
 
 done_ok
