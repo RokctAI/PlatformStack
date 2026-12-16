@@ -107,6 +107,15 @@ def write_manifest(folder, date):
     return out
 
 
+def _inside(folder, name):
+    """Path of a manifest name inside `folder`; refuses names that leave it."""
+    root = os.path.realpath(folder)
+    path = os.path.realpath(os.path.join(folder, name))
+    if os.path.commonpath([root, path]) != root or path == root:
+        raise ValueError("manifest name outside the backup folder: " + repr(name))
+    return path
+
+
 def _load(folder):
     with open(os.path.join(folder, "MANIFEST.json")) as f:
         return json.load(f)
@@ -120,7 +129,11 @@ def verify_folder(folder):
     for entry in manifest["files"]:
         for p in entry["parts"]:
             listed.add(p["name"])
-            path = os.path.join(folder, p["name"])
+            try:
+                path = _inside(folder, p["name"])
+            except ValueError as e:
+                problems.append(str(e))
+                continue
             if not os.path.isfile(path):
                 problems.append("missing part " + p["name"])
                 continue
@@ -140,7 +153,7 @@ def assemble(folder, name, out):
     entry = next((f for f in _load(folder)["files"] if f["name"] == name), None)
     if entry is None:
         raise SystemExit("not in manifest: " + name)
-    paths = [os.path.join(folder, p["name"]) for p in entry["parts"]]
+    paths = [_inside(folder, p["name"]) for p in entry["parts"]]
     with open(out, "wb") as dst:
         for p in paths:
             with open(p, "rb") as src:
