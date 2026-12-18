@@ -23,6 +23,7 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   (bash scripts/install_server_agent.sh || echo '::warning title=Server agent::install_server_agent.sh failed; tenants cannot be placed on this host until it runs') &&
   (docker network create rokct_tenants 2>/dev/null || true) &&
   (docker network create rokct_models 2>/dev/null || true) &&
+  (docker network inspect rokct_db >/dev/null 2>&1 || docker network create --internal rokct_db >/dev/null) &&
   (docker volume create sticks-engine_sticks-engine-data >/dev/null) &&
   # Keep the hub's current images as :previous for at least a day, for rollback (Ray 2026-12-08);
   # daily_clean.sh removes them only once the stamp is a day old.
@@ -79,6 +80,9 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   (test -s sticks-engine.env || printf 'STICKS_DB_PASSWORD=%s\n' $(openssl rand -hex 24) >sticks-engine.env) &&
   chmod 600 sticks-engine.env &&
   (grep -q '^STICKS_GATEWAY_KEY=' sticks-engine.env || printf 'STICKS_GATEWAY_KEY=%s\n' $(openssl rand -hex 32) >>sticks-engine.env) &&
+  # One Postgres per server (Ray 2026-12-18): the engine's database moves into the hub Postgres once, backed up
+  # and checked table by table first; every deploy keeps the engine on the hub password (scripts/engine_db_move.sh).
+  DBPW="$DBPW" bash scripts/engine_db_move.sh &&
   # Drain, switch, health-check and roll back the shared engine (scripts/engine_switch.sh).
   bash scripts/engine_switch.sh &&
   # No-downtime hub switch (Ray 2026-12-08): start the new hub beside the old one, wait until it is
