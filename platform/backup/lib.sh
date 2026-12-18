@@ -92,3 +92,29 @@ need_cmds() {
     command -v "$c" >/dev/null 2>&1 || die "required command not found on this host: $c"
   done
 }
+
+# What a backup would hold, so a night with no changes can skip the upload (Ray 2026-12-18: "why not backup if there
+# are new changes?"). A dump or an encrypted file differs every night even when nothing changed (it carries the time
+# it was made), so these read the data itself: every table's row count and a checksum of its rows, and the hub files'
+# names, sizes and change times. logs/ and run/ change every night and are left out of the comparison (still backed
+# up). Both print sorted lines; backup.sh hashes them together.
+fingerprint_db() { # container database -> "database/schema.table|rows|md5" lines
+  docker exec -i "$1" psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d "$2" <<'SQL' | sort | sed "s|^|$2/|"
+SET TimeZone = 'UTC';
+SET DateStyle = 'ISO, YMD';
+SET IntervalStyle = 'postgres';
+SET extra_float_digits = 3;
+SET bytea_output = 'hex';
+SELECT format('SELECT %L || ''|'' || count(*) || ''|'' || md5(coalesce(string_agg(md5(t::text), '''' ORDER BY md5(t::text)), '''')) FROM %I.%I t',
+              schemaname || '.' || tablename, schemaname, tablename)
+FROM pg_tables
+WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+ORDER BY 1
+\gexec
+SQL
+}
+
+fingerprint_volume() { # volume image -> "path|size|mtime" lines for every file outside logs/ and run/
+  docker run --rm --network none -v "$1:/v:ro" "$2" sh -c \
+    'cd /v && find . \( -path ./logs -o -path ./run \) -prune -o -type f -exec stat -c "%n|%s|%Y" {} + | sort'
+}

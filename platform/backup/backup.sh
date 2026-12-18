@@ -6,6 +6,7 @@
 # container still runs (before the move, or after a move that failed), and the hub files volume (mounted at /srv/pulsar in the hub app). Each piece is
 # encrypted with openssl (AES-256, passphrase BACKUP_PASSPHRASE) before it leaves the host, split into parts of
 # at most 90 MB, and committed under YYYY-MM-DD/ with a MANIFEST.json (sizes and sha256).
+# A night with no changes since the last push is skipped; Sunday always makes a full copy.
 # Retention: newest 7 dated folders plus the newest 4 Sunday folders. On Sundays the history is squashed to one
 # commit, so deleted folders are no longer reachable and the repo stays near the size of one retained set.
 set -Eeuo pipefail
@@ -48,6 +49,21 @@ mkdir -p "$SET"
 HUB_DBS=$(docker exec "$HUB_DB_CONTAINER" psql -U postgres -At -c \
   "select datname from pg_database where not datistemplate and datname <> 'postgres' order by 1") || die "cannot list databases in $HUB_DB_CONTAINER"
 [ -n "$HUB_DBS" ] || die "no databases found in $HUB_DB_CONTAINER"
+
+# Skip a night with no changes (Ray 2026-12-18): compare what this backup would hold with the last one pushed. Sunday
+# always makes a full copy anyway, and when the comparison cannot be worked out the backup simply runs.
+STATE_DIR=${ROKCT_BACKUP_STATE:-/var/lib/rokct-backup}
+FP_FILE="$STATE_DIR/last-fingerprint"
+FP=$({
+  set -e # a read that fails makes the comparison fail, so the backup runs
+  while read -r db; do fingerprint_db "$HUB_DB_CONTAINER" "$db"; done <<<"$HUB_DBS"
+  if [ "$ENGINE_DB_OWN" = yes ]; then fingerprint_db "$ENGINE_DB_CONTAINER" "$ENGINE_DB"; fi
+  fingerprint_volume "$HUB_VOLUME" "$ALPINE"
+} | sha256sum | cut -d' ' -f1) || FP=
+if [ -n "$FP" ] && [ "$DOW" != 7 ] && [ "$FP" = "$(cat "$FP_FILE" 2>/dev/null || true)" ]; then
+  log "nothing changed since the last backup; skipped (Sunday always makes a full copy)"
+  exit 0
+fi
 
 # Free space: abort unless the disk holds twice the expected size (database sizes plus the volume, uncompressed).
 EST=0
@@ -112,4 +128,10 @@ if [ "$DOW" = 7 ]; then
   git -C "$REPO" push -q -f origin squashed:main || die "weekly squash push failed"
 fi
 
+if [ -n "$FP" ]; then
+  mkdir -p "$STATE_DIR"
+  chmod 700 "$STATE_DIR"
+  printf '%s\n' "$FP" >"$FP_FILE"
+  chmod 600 "$FP_FILE"
+fi
 log "backup $DATE pushed to $REPO_OWNER/$REPO_NAME"

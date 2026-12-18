@@ -83,8 +83,14 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   # One Postgres per server (Ray 2026-12-18): the engine's database moves into the hub Postgres once, backed up
   # and checked table by table first; every deploy keeps the engine on the hub password (scripts/engine_db_move.sh).
   DBPW="$DBPW" bash scripts/engine_db_move.sh &&
+  # The old stand-alone Rakazo install: its data is kept in the hub Postgres as rakazo_archive, then its five
+  # containers are stopped and kept (scripts/rakazo_archive.sh; Ray 2026-12-18 "Prepare it"). Never blocks a deploy.
+  bash scripts/rakazo_archive.sh &&
   # Drain, switch, health-check and roll back the shared engine (scripts/engine_switch.sh).
   bash scripts/engine_switch.sh &&
+  # Containers of services now folded into the hub container (Ray 2026-12-18: three containers). Compose leaves a
+  # removed service's container running, so they are removed by their compose labels (below).
+  proj=$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])') &&
   # No-downtime hub switch (Ray 2026-12-08): start the new hub beside the old one, wait until it is
   # healthy, then remove the old one. The ingress resolves app by DNS per request (valid=1s), so it sends
   # traffic to whichever is up. If the new one never gets healthy it is removed and the old one keeps serving.
@@ -104,9 +110,25 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
         docker rm -f "$new" >/dev/null
         exit 1
       fi &&
+      # The job worker and scheduler now run inside the hub container (entrypoint `all`): their old containers go
+      # once the new hub is healthy and before the old hub stops, so scheduled jobs never run twice.
+      for svc in app-worker app-scheduler; do
+        ids=$(docker ps -aq --filter "label=com.docker.compose.project=$proj" --filter "label=com.docker.compose.service=$svc")
+        if [ -n "$ids" ]; then
+          echo "Removing the old $svc container (it now runs inside the hub)"
+          printf '%s\n' "$ids" | xargs docker rm -f >/dev/null
+        fi
+      done &&
       docker stop -t 20 "$old" >/dev/null && docker rm "$old" >/dev/null &&
       docker compose up -d --no-deps --no-recreate --scale app=1 app
   fi &&
+  for svc in app-worker app-scheduler; do
+    ids=$(docker ps -aq --filter "label=com.docker.compose.project=$proj" --filter "label=com.docker.compose.service=$svc")
+    if [ -n "$ids" ]; then
+      echo "Removing the old $svc container (it now runs inside the hub)"
+      printf '%s\n' "$ids" | xargs docker rm -f >/dev/null
+    fi
+  done &&
   docker compose up -d &&
   # VPS backup timers (platform/backup): warns and carries on, so a backup problem never blocks a hub deploy.
   (bash backup/install.sh .env || echo '::warning title=VPS backups::backup install failed; see the step log') &&
