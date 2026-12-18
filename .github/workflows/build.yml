@@ -751,8 +751,9 @@ jobs:
           done
           # Next.js sites (platform/sites, PlatformStack sites runner): ship the generated compose, the route list
           # and the ingress scripts that read it, so a site added in sites.json goes live on this deploy.
+          # backup/ too: the control-plane script runs backup/install.sh from this tree.
           tar -C platform -cz docker-compose.yml docker-compose.sites.yml docker-compose.sticks-engine.yml model-gateway sites/sites.json sites/routes \
-            pulsar/ingress juvo-shell mail scripts | RUN extract-platform
+            pulsar/ingress juvo-shell mail scripts backup | RUN extract-platform
           # Per-site env (Ray, 2026-11-27): Occultation keeps one website block with ${APP_*} placeholders;
           # site_env.py fills them from each site's app block (sites.json "app") and writes
           # sites/<name>.env, used at build time on this runner (NEXT_PUBLIC_*) and at run time. Values never printed.
