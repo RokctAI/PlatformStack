@@ -55,7 +55,7 @@ business_certs() {
   [ -n "$base" ] && [ -f "$list" ] || return 0
   grep -v '^#' "$list" | while read -r dom _; do
     case "$dom" in
-      *[!a-z0-9._-]* | "") continue ;;
+    *[!a-z0-9._-]* | "") continue ;;
     esac
     label="${dom%."$base"}"
     [ "$label" != "$dom" ] && [ -n "$label" ] || continue

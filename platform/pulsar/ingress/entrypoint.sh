@@ -110,7 +110,10 @@ $proxy
 business_blocks() {
   [ -n "${BUSINESS_BASE_DOMAIN:-}" ] || return 0
   case "$BUSINESS_BASE_DOMAIN" in
-    *[!a-z0-9.-]* | .* | *. | *..*) echo "ingress: BUSINESS_BASE_DOMAIN is not a domain name; business addresses not served" >&2; return 0 ;;
+  *[!a-z0-9.-]* | .* | *. | *..*)
+    echo "ingress: BUSINESS_BASE_DOMAIN is not a domain name; business addresses not served" >&2
+    return 0
+    ;;
   esac
   base_re=$(printf '%s' "$BUSINESS_BASE_DOMAIN" | sed 's/\./\\./g')
   bproxy="    resolver 127.0.0.11 valid=1s;
