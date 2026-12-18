@@ -46,10 +46,31 @@ site_certs() {
       --cert-name "$dom" -d "$dom" $who || true
   done
 }
+# Business addresses on the one Pulsar site (BUSINESS_BASE_DOMAIN; one "<abbr>.<base>" per line in
+# BUSINESS_HOSTS_FILE, as core's `python -m pulsar.engine_spaces hosts` prints them), same webroot. Only names under
+# the base domain are tried; each until its DNS points here.
+business_certs() {
+  base="${BUSINESS_BASE_DOMAIN:-}"
+  list="${BUSINESS_HOSTS_FILE:-/rokct/routes/businesses.list}"
+  [ -n "$base" ] && [ -f "$list" ] || return 0
+  grep -v '^#' "$list" | while read -r dom _; do
+    case "$dom" in
+      *[!a-z0-9._-]* | "") continue ;;
+    esac
+    label="${dom%."$base"}"
+    [ "$label" != "$dom" ] && [ -n "$label" ] || continue
+    case "$label" in *.*) continue ;; esac
+    [ ! -f "/etc/letsencrypt/live/$dom/fullchain.pem" ] || continue
+    # shellcheck disable=SC2086
+    certbot certonly --webroot -w /var/www/acme --non-interactive --agree-tos --keep-until-expiring \
+      --cert-name "$dom" -d "$dom" $who || true
+  done
+}
 n=0
 while :; do
   mail_cert
   site_certs
+  business_certs
   sleep 600
   n=$((n + 1))
   if [ "$n" -ge 72 ]; then
