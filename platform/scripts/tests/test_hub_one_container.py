@@ -52,7 +52,7 @@ class OneContainerFiles(unittest.TestCase):
     def test_deploy_drops_old_containers_before_the_old_hub_stops(self):
         deploy = (PLATFORM / "scripts" / "deploy_master_control_plane.sh").read_text()
         switch = deploy[deploy.index("old=$(docker compose ps -q app)"):]
-        self.assertLess(switch.index("drop_folded"), switch.index('docker stop -t 20 "$old"'))
+        self.assertLess(switch.index("for svc in app-worker app-scheduler"), switch.index('docker stop -t 20 "$old"'))
         self.assertIn("for svc in app-worker app-scheduler", deploy)
 
 
