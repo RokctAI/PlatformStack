@@ -83,6 +83,9 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   # One Postgres per server (Ray 2026-12-18): the engine's database moves into the hub Postgres once, backed up
   # and checked table by table first; every deploy keeps the engine on the hub password (scripts/engine_db_move.sh).
   DBPW="$DBPW" bash scripts/engine_db_move.sh &&
+  # The old stand-alone Rakazo install: its data is kept in the hub Postgres as rakazo_archive, then its five
+  # containers are stopped and kept (scripts/rakazo_archive.sh; Ray 2026-12-18 "Prepare it"). Never blocks a deploy.
+  bash scripts/rakazo_archive.sh &&
   # Drain, switch, health-check and roll back the shared engine (scripts/engine_switch.sh).
   bash scripts/engine_switch.sh &&
   # No-downtime hub switch (Ray 2026-12-08): start the new hub beside the old one, wait until it is
