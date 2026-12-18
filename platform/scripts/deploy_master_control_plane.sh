@@ -85,6 +85,15 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   DBPW="$DBPW" bash scripts/engine_db_move.sh &&
   # Drain, switch, health-check and roll back the shared engine (scripts/engine_switch.sh).
   bash scripts/engine_switch.sh &&
+  # Containers of services now folded into the hub container (Ray 2026-12-18: three containers). Compose leaves a
+  # removed service's container running, so they are removed by their compose labels.
+  proj=$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])') &&
+  drop_folded() {
+    for svc in app-worker app-scheduler; do
+      ids=$(docker ps -aq --filter "label=com.docker.compose.project=$proj" --filter "label=com.docker.compose.service=$svc")
+      [ -z "$ids" ] || { echo "Removing the old $svc container (it now runs inside the hub)"; printf '%s\n' "$ids" | xargs docker rm -f >/dev/null; }
+    done
+  } &&
   # No-downtime hub switch (Ray 2026-12-08): start the new hub beside the old one, wait until it is
   # healthy, then remove the old one. The ingress resolves app by DNS per request (valid=1s), so it sends
   # traffic to whichever is up. If the new one never gets healthy it is removed and the old one keeps serving.
@@ -104,9 +113,13 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
         docker rm -f "$new" >/dev/null
         exit 1
       fi &&
+      # The job worker and scheduler now run inside the hub container (entrypoint `all`): their old containers go
+      # once the new hub is healthy and before the old hub stops, so scheduled jobs never run twice.
+      drop_folded &&
       docker stop -t 20 "$old" >/dev/null && docker rm "$old" >/dev/null &&
       docker compose up -d --no-deps --no-recreate --scale app=1 app
   fi &&
+  drop_folded &&
   docker compose up -d &&
   # VPS backup timers (platform/backup): warns and carries on, so a backup problem never blocks a hub deploy.
   (bash backup/install.sh .env || echo '::warning title=VPS backups::backup install failed; see the step log') &&

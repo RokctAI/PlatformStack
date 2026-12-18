@@ -26,6 +26,7 @@
 #   IGNITION_ADMIN_PASSWORD   the Administrator password of a site made here and of the API login
 # serve: waits for Postgres, makes PULSAR_SITE if missing, then serves the site (IGNITION_SITE, else the only one;
 # a tenant docker with no site yet waits until create_site makes one). worker | scheduler run the job processes.
+# all runs serve, worker and scheduler together in one container (the hub).
 # Anything else runs `python -m pulsar.ignition <args>`.
 # The image starts as root only for the step below; everything else runs as the pulsar user (uid/gid 999).
 # Root hands ROOT to pulsar once: a volume made by an older image is root-owned, and files already pulsar's are left
@@ -142,6 +143,31 @@ sticks_link() {
 
 cmd="${1:-serve}"
 case "$cmd" in
+all)
+  # The hub's web, job worker and scheduler in ONE container (Ray 2026-12-18: the server runs Postgres, the engine and
+  # Pulsar). serve starts first and makes or migrates the site; worker and scheduler start once it answers. If any of
+  # the three stops, the others are stopped too and the container exits, so Docker restarts all three together.
+  # The scheduler runs under a lock on the shared volume: during a deploy's switch two hub containers run side by side
+  # for a moment, and only the one holding the lock runs scheduled jobs, so nothing runs twice.
+  shift || true
+  "$0" serve "$@" &
+  web=$!
+  until python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:${PULSAR_PORT:-8000}/api/method/ping', timeout=4).status == 200 else 1)" 2>/dev/null; do
+    kill -0 "$web" 2>/dev/null || exit 1
+    sleep 3
+  done
+  # worker and scheduler run the hub's own site, as their own containers did (IGNITION_SITE).
+  IGNITION_SITE="${IGNITION_SITE:-${PULSAR_SITE:-}}" "$0" worker &
+  jobs=$!
+  IGNITION_SITE="${IGNITION_SITE:-${PULSAR_SITE:-}}" flock "$ROOT/run/scheduler.lock" "$0" scheduler &
+  sched=$!
+  trap 'kill "$web" "$jobs" "$sched" 2>/dev/null' TERM INT
+  while kill -0 "$web" 2>/dev/null && kill -0 "$jobs" 2>/dev/null && kill -0 "$sched" 2>/dev/null; do sleep 2; done
+  echo "pulsar: one of web, worker or scheduler stopped; stopping the others" >&2
+  kill "$web" "$jobs" "$sched" 2>/dev/null || true
+  wait || true
+  exit 1
+  ;;
 serve | worker | scheduler)
   shift || true
   wait_db
