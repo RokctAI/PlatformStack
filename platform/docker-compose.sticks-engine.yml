@@ -22,7 +22,11 @@ x-json-logging: &json-logging
   options: {max-size: "10m", max-file: "3"}
 
 services:
+  # The engine's old Postgres, switched off and kept as the way back since its database moved into the hub's
+  # Postgres (scripts/engine_db_move.sh, Ray 2026-12-18: one Postgres per server). Only the old-db profile starts
+  # it; deleting it or its volume needs Ray's yes.
   postgres:
+    profiles: [old-db]
     image: ${STICKS_DB_IMAGE:-ghcr.io/rokctai/occultation/rpanel-db:latest}
     logging: *json-logging
     deploy:
@@ -31,7 +35,8 @@ services:
           memory: 512M  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
     restart: unless-stopped
     environment:
-      POSTGRES_PASSWORD: ${STICKS_DB_PASSWORD:?set STICKS_DB_PASSWORD}
+      # Read only when the volume is empty; the kept volume has its own password (STICKS_OLD_DB_PASSWORD).
+      POSTGRES_PASSWORD: ${STICKS_OLD_DB_PASSWORD:-}
     volumes: [sticks-engine-db:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
@@ -54,7 +59,9 @@ services:
     # Stick job microVMs (Ray 2026-12-12): each code/file job boots its own Firecracker VM through KVM.
     devices: ["/dev/kvm:/dev/kvm", "/dev/net/tun:/dev/net/tun"]  # tun: each networked job gets its own tap
     environment:
-      STICKS_DB_HOST: postgres
+      # The hub's Postgres (platform/docker-compose.yml db, on rokct_db as platform-db); engine_db_move.sh writes
+      # STICKS_DB_HOST and STICKS_DB_PASSWORD (the hub's DB_PASSWORD) into sticks-engine.env on every deploy.
+      STICKS_DB_HOST: ${STICKS_DB_HOST:-platform-db}
       # Heap ceiling (queue 2a, Rakazo #8572: the v0.26 api heap grows with no upstream fix). Node exits cleanly at
       # 768 MB of heap (0.4 GB measured + headroom) and restart: unless-stopped brings it back in seconds, long before
       # the 2G cap would OOM-kill the container with its Stick job VMs inside.
@@ -86,10 +93,9 @@ services:
       - path: engine-hub.env
         required: false
     volumes: [sticks-engine-data:/data]
-    depends_on:
-      postgres: {condition: service_healthy}
     networks:
       default: {}
+      rokct_db: {}
       rokct_tenants:
         aliases: [sticks-engine]
 
@@ -120,6 +126,9 @@ volumes:
   sticks-engine-data:
 
 networks:
+  # Only the hub Postgres and the engine join it (made --internal by the deploy).
+  rokct_db:
+    external: true
   rokct_tenants:
     external: true
   rokct_models:

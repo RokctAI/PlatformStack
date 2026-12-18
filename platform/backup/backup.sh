@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Daily encrypted backup of the production VPS to the private repo RokctAI/platform-backups.
 # Runs ON the VPS from systemd (rokct-backup.timer, 01:30 Africa/Johannesburg). It is not a GitHub workflow.
-# Covers: every database in platform-db-1 (hub and tenants; not postgres or templates), sticks_shared in
-# sticks-engine-postgres-1, and the hub files volume (mounted at /srv/pulsar in the hub app). Each piece is
+# Covers: every database in platform-db-1 (hub and tenants; not postgres or templates; the engine's sticks_shared
+# too, since it moved there: scripts/engine_db_move.sh), sticks_shared in sticks-engine-postgres-1 while that
+# container still runs (before the move, or after a move that failed), and the hub files volume (mounted at /srv/pulsar in the hub app). Each piece is
 # encrypted with openssl (AES-256, passphrase BACKUP_PASSPHRASE) before it leaves the host, split into parts of
 # at most 90 MB, and committed under YYYY-MM-DD/ with a MANIFEST.json (sizes and sha256).
 # Retention: newest 7 dated folders plus the newest 4 Sunday folders. On Sundays the history is squashed to one
@@ -26,9 +27,10 @@ need_cmds docker git openssl python3 curl base64 df
 docker info >/dev/null 2>&1 || die "docker daemon is not reachable"
 load_secrets
 
-for c in "$HUB_DB_CONTAINER" "$ENGINE_DB_CONTAINER"; do
-  [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ] || die "container $c is not running"
-done
+[ "$(docker inspect -f '{{.State.Running}}' "$HUB_DB_CONTAINER" 2>/dev/null)" = true ] || die "container $HUB_DB_CONTAINER is not running"
+# The engine's own Postgres is switched off once its database moved into the hub Postgres (kept as the way back).
+ENGINE_DB_OWN=no
+if [ "$(docker inspect -f '{{.State.Running}}' "$ENGINE_DB_CONTAINER" 2>/dev/null)" = true ]; then ENGINE_DB_OWN=yes; fi
 HUB_APP=$(docker ps --filter "name=^${HUB_APP_PREFIX}" --format '{{.Names}}' | head -1)
 [ -n "$HUB_APP" ] || die "no running ${HUB_APP_PREFIX}* container for the hub files"
 HUB_VOLUME=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/srv/pulsar"}}{{.Name}}{{end}}{{end}}' "$HUB_APP")
@@ -53,8 +55,10 @@ while read -r db; do
   s=$(docker exec "$HUB_DB_CONTAINER" psql -U postgres -At -c "select pg_database_size('$db')") || die "size of $db"
   EST=$((EST + s))
 done <<<"$HUB_DBS"
-s=$(docker exec "$ENGINE_DB_CONTAINER" psql -U postgres -At -c "select pg_database_size('$ENGINE_DB')") || die "size of $ENGINE_DB"
-EST=$((EST + s))
+if [ "$ENGINE_DB_OWN" = yes ]; then
+  s=$(docker exec "$ENGINE_DB_CONTAINER" psql -U postgres -At -c "select pg_database_size('$ENGINE_DB')") || die "size of $ENGINE_DB"
+  EST=$((EST + s))
+fi
 VOL_BYTES=$(docker run --rm --network none -v "$HUB_VOLUME:/v:ro" "$ALPINE" du -sb /v | cut -f1) || die "cannot measure $HUB_VOLUME"
 EST=$((EST + VOL_BYTES))
 FREE=$(df -B1 --output=avail "$WORK_ROOT" | tail -1 | tr -d ' ')
@@ -73,8 +77,10 @@ while read -r db; do
   docker exec "$HUB_DB_CONTAINER" "${INNER[@]}" pg_dump -U postgres -Fc -d "$db" | encrypt "$SET/hub-db-$db.pgdump.enc"
 done <<<"$HUB_DBS"
 
-log "dumping engine database $ENGINE_DB"
-docker exec "$ENGINE_DB_CONTAINER" pg_dump -U postgres -Fc -d "$ENGINE_DB" | encrypt "$SET/engine-db-$ENGINE_DB.pgdump.enc"
+if [ "$ENGINE_DB_OWN" = yes ]; then
+  log "dumping engine database $ENGINE_DB from $ENGINE_DB_CONTAINER"
+  docker exec "$ENGINE_DB_CONTAINER" pg_dump -U postgres -Fc -d "$ENGINE_DB" | encrypt "$SET/engine-db-$ENGINE_DB.pgdump.enc"
+fi
 
 log "archiving hub files volume $HUB_VOLUME"
 docker run --rm --network none -v "$HUB_VOLUME:/v:ro" "$ALPINE" tar -C /v -cf - . | encrypt "$SET/hub-files.tar.enc"

@@ -30,10 +30,17 @@ services:
       - POSTGRES_USER=postgres
     volumes:
       - control-db-data:/var/lib/postgresql/data
+    # rokct_db: the Sticks engine's database lives here too (one Postgres per server, Ray 2026-12-18).
+    networks:
+      default: {}
+      rokct_db:
+        aliases: [platform-db]
     deploy:
       resources:
         limits:
-          memory: 768M  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
+          # 768M for the hub (stability check 2026-12-13: sized to measured use + headroom) plus the 512M the
+          # engine's own Postgres had before its database moved in.
+          memory: 1280M
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U postgres" ]
       interval: 10s
@@ -372,6 +379,9 @@ networks:
   # directories. Create once per host: `docker network create rokct_tenants`
   # (the Master VPS deploy step in .github/workflows/build.yml does this).
   rokct_tenants:
+    external: true
+  # The hub Postgres and the Sticks engine only (made --internal by the deploy).
+  rokct_db:
     external: true
   # The model gateway's network (docker-compose.sticks-engine.yml); the hub joins it only for the status check.
   rokct_models:
