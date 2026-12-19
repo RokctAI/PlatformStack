@@ -52,6 +52,8 @@ services:
       resources:
         limits:
           memory: 2G  # 0.4 GB engine (measured 2026-12-13) + 2 Stick job microVMs at 512 MiB (STICKS_VM_MAX); was 4G, see stability check
+    # Kept before websites and OCR when the server runs out of memory (order: docker-compose.yml, end).
+    oom_score_adj: -500
     restart: unless-stopped
     # The entrypoint (as root) adds the firewall rules that keep Stick commands off the private networks. The engine
     # itself runs as node, which drops every capability.
@@ -111,6 +113,7 @@ services:
       resources:
         limits:
           memory: 128M  # scale review 2026-12-11: no cap let one service push the host into OOM
+    oom_score_adj: -500
     restart: unless-stopped
     environment:
       GATEWAY_KEY: ${STICKS_GATEWAY_KEY:?set STICKS_GATEWAY_KEY}

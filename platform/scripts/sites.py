@@ -135,6 +135,9 @@ def render_compose(sites):
             "      resources:",
             "        limits:",
             f"          memory: {s.get('memory', '512m')}",
+            # Stopped first when the whole server runs out of memory, before Postgres, the hub and the engine
+            # (order: docker-compose.yml, end). Docker starts it again.
+            "    oom_score_adj: 500",
         ]
     return "\n".join(out) + "\n"
 

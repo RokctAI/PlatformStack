@@ -41,6 +41,9 @@ services:
           # 768M for the hub (stability check 2026-12-13: sized to measured use + headroom) plus the 512M the
           # engine's own Postgres had before its database moved in.
           memory: 1280M
+    # Who the kernel stops first when the whole server runs out of memory (lower = kept longer, see the note at the
+    # end of this file): Postgres last, then the hub, the engine and the front door, websites and OCR first.
+    oom_score_adj: -900
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U postgres" ]
       interval: 10s
@@ -54,7 +57,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256M
+          memory: 64M  # 1 MB in use on 12 Dec (stability check); Pulsar keeps no data in Redis (it uses pulsar_cache)
+    oom_score_adj: 500
     volumes:
       - control-redis-data:/data
 
@@ -140,6 +144,7 @@ services:
       resources:
         limits:
           memory: 1G  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
+    oom_score_adj: -500
     volumes:
       - pulsar-hub-data:/srv/pulsar
       # The server's shared engine (docker-compose.sticks-engine.yml), read-only: the entrypoint's sticks_link finds
@@ -165,7 +170,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1G  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
+          memory: 768M  # 29 MiB idle on 13 Dec; one receipt or invoice photo at a time. Was 1G (memory fit, 19 Dec)
+    oom_score_adj: 300
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8866/health')"]
       interval: 15s
@@ -183,6 +189,7 @@ services:
       resources:
         limits:
           memory: 512M  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
+    oom_score_adj: -500
     restart: unless-stopped
     env_file: *hub-conf
     command: ["worker"]
@@ -203,6 +210,7 @@ services:
       resources:
         limits:
           memory: 256M  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
+    oom_score_adj: -500
     restart: unless-stopped
     env_file: *hub-conf
     command: ["scheduler"]
@@ -226,6 +234,7 @@ services:
       resources:
         limits:
           memory: 256M  # scale review 2026-12-11: no cap let one service push the host into OOM
+    oom_score_adj: -500
     container_name: rokct-ingress
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/rokct/entrypoint.sh"]
@@ -352,9 +361,17 @@ services:
       resources:
         limits:
           memory: 256M  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
+    oom_score_adj: 500
     depends_on:
       app:
         condition: service_started
+
+# When the whole server runs out of memory (the limits above add up to more than the 7.75 GB Master server, as limits
+# do), the kernel stops the container with the highest oom_score_adj first and Docker starts it again
+# (restart: unless-stopped). Order (memory fit, 19 Dec): Postgres -900; hub web, worker, scheduler, ingress and the
+# Sticks engine -500; mail and the cert renewer 0 (mail is left as it is: recreating hub-mail takes email down);
+# OCR 300; websites, juvo-shell and Redis 500. The kept set (Postgres, hub, engine, ingress, mail, model gateway)
+# adds up to 5.6 GiB at its limits, so it always fits; tests: scripts/tests/test_memory_fit.py.
 
 volumes:
   pulsar-hub-data:
