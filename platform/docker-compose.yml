@@ -136,10 +136,13 @@ services:
       XERO_CLIENT_ID: ${XERO_CLIENT_ID:-}
       XERO_CLIENT_SECRET: ${XERO_CLIENT_SECRET:-}
       OAUTH_CALLBACK_BASE: ${OAUTH_CALLBACK_BASE:-https://platform.usesticks.com}
+    # Web, job worker and scheduler in this one container (Ray 2026-12-18: Postgres, the engine and Pulsar); they
+    # were the app-worker and app-scheduler containers (platform/pulsar/entrypoint.sh `all`).
+    command: ["all"]
     deploy:
       resources:
         limits:
-          memory: 1G  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
+          memory: 1792M  # the three containers' limits added up: 1G web + 512M worker + 256M scheduler
     volumes:
       - pulsar-hub-data:/srv/pulsar
       # The server's shared engine (docker-compose.sticks-engine.yml), read-only: the entrypoint's sticks_link finds
@@ -175,46 +178,6 @@ services:
       rokct_tenants:
         aliases:
           - rokct-ocr
-
-  app-worker:
-    image: ghcr.io/rokctai/occultation/pulsar-hub:latest
-    logging: *default-logging
-    deploy:
-      resources:
-        limits:
-          memory: 512M  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
-    restart: unless-stopped
-    env_file: *hub-conf
-    command: ["worker"]
-    healthcheck: {disable: true}
-    environment:
-      <<: *hub-env
-      IGNITION_SITE: ${SITE_NAME:-platform.usesticks.com}
-    volumes:
-      - pulsar-hub-data:/srv/pulsar
-    depends_on:
-      app:
-        condition: service_healthy
-
-  app-scheduler:
-    image: ghcr.io/rokctai/occultation/pulsar-hub:latest
-    logging: *default-logging
-    deploy:
-      resources:
-        limits:
-          memory: 256M  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
-    restart: unless-stopped
-    env_file: *hub-conf
-    command: ["scheduler"]
-    healthcheck: {disable: true}
-    environment:
-      <<: *hub-env
-      IGNITION_SITE: ${SITE_NAME:-platform.usesticks.com}
-    volumes:
-      - pulsar-hub-data:/srv/pulsar
-    depends_on:
-      app:
-        condition: service_healthy
 
   ingress:
     # The one owner of public 80/443 (platform/pulsar/ingress/entrypoint.sh). Serves the hub domain, and every
