@@ -42,7 +42,7 @@ hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
 MARK=item85-$(date -u +%s)
-echo "== item 85 read-only pass 3, marker $MARK, $(date -u +%FT%TZ) =="
+echo "== item 85 read-only pass 4, marker $MARK, $(date -u +%FT%TZ) =="
 echo "-- containers"; $D ps --format '{{.Names}}\t{{.Image}}\t{{.Status}}' | grep -iE 'stick|engine|gateway|pulsar|platform-app|postgres' | redact
 ENGINE=$($D ps --format '{{.Names}}' | grep -E '^rokct-sticks-engine$|sticks-engine$|^sticks-engine-[0-9]+$' | grep -v postgres | head -1); echo "engine=$ENGINE"
 $D ps --format '{{.Names}}' | sort | tr '\n' ' '; echo
@@ -57,30 +57,12 @@ for c in platform-db-1 rakazo-postgres-1; do
 done
 echo "engdb=$ENGDB engine_db=$EDB"
 eq() { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "$2" -At -F" | " -c "$1"' sh "$1" "$EDB" 2>&1 | cut -c1-300 | redact; }
-echo "-- runs per day (day | status | stuck-cancel | count), last 14 days"
-eq "select to_char(date_trunc('day',\"createdAt\"),'YYYY-MM-DD'), status, (status='cancelled' and coalesce(error,'')<>''), count(*) from runs where \"createdAt\" >= now()-interval '14 days' group by 1,2,3 order by 1,2"
-echo "-- since v1.15.0 went live (19 Dec 12:07 UTC): status | count"
-eq "select status, (status='cancelled' and coalesce(error,'')<>''), count(*) from runs where \"createdAt\" >= '2026-12-19 12:07:00+00' group by 1,2 order by 1"
-echo "-- top failure reasons since 19 Dec 12:07"
-eq "select count(*), left(split_part(coalesce(error,''),E'\n',1),120) from runs where status='failed' and \"createdAt\" >= '2026-12-19 12:07:00+00' group by 2 order by 1 desc limit 10"
-echo "-- stuck-cancel reasons since 19 Dec 12:07"
-eq "select count(*), left(split_part(coalesce(error,''),E'\n',1),120) from runs where status='cancelled' and coalesce(error,'')<>'' and \"createdAt\" >= '2026-12-19 12:07:00+00' group by 2 order by 1 desc limit 10"
-echo "-- top failure reasons 13 to 19 Dec 12:07 (before v1.15.0)"
-eq "select count(*), left(split_part(coalesce(error,''),E'\n',1),120) from runs where status='failed' and \"createdAt\" >= '2026-12-13' and \"createdAt\" < '2026-12-19 12:07:00+00' group by 2 order by 1 desc limit 10"
-echo "-- DNS failures, all time: created | status | where the host name sits"
-eq "select to_char(\"createdAt\",'YYYY-MM-DD HH24:MI'), status, substring(error from '(?:getaddrinfo|ENOTFOUND|EAI_AGAIN)[^\n]{0,80}') from runs where error ~* 'ENOTFOUND|EAI_AGAIN|getaddrinfo' order by 1"
-echo "-- DNS failures: text just before the DNS words (which call)"
-eq "select to_char(\"createdAt\",'MM-DD HH24:MI'), regexp_replace(substring(error from '[^\n]{0,140}(?:ENOTFOUND|EAI_AGAIN|getaddrinfo)'), '\s+', ' ', 'g') from runs where error ~* 'ENOTFOUND|EAI_AGAIN|getaddrinfo' order by 1"
-echo "-- engine starts (day | starts | jobs restored)"
-eq "select to_char(date_trunc('day',started_at),'YYYY-MM-DD'), count(*), coalesce(sum(jobs_restored),0) from sticks_engine_starts group by 1 order by 1"
-echo "-- durable jobs by state, and dead jobs by name"
-eq "select state, count(*) from sticks_jobs group by 1 order by 1"
-eq "select name, count(*), max(updated_at) from sticks_jobs where state='dead' group by 1 order by 2 desc"
-echo "-- engine log: DNS words since 19 Dec 12:00 (count by host)"
-timeout 240 nice -n 19 $D logs --since 2026-12-19T12:00:00Z $ENGINE 2>&1 | grep -oiE '(getaddrinfo )?(ENOTFOUND|EAI_AGAIN) [A-Za-z0-9._-]+' | sort | uniq -c | sort -rn | head | redact
-echo "-- engine log: model retries since 19 Dec 12:00"
-timeout 240 nice -n 19 $D logs --since 2026-12-19T12:00:00Z $ENGINE 2>&1 | grep -c 'model.retry_scheduled'
-echo "-- heap: first line of each hour since 19 Dec 12:00 (usedMb, limitMb, draining)"
-timeout 240 nice -n 19 $D logs --since 2026-12-19T12:00:00Z $ENGINE 2>&1 | grep '"kind":"heap"' | awk -F'"at":"' '{h=substr($2,1,13); if(!(h in s)){s[h]=1; print}}' | sed -E 's/.*"at":"([^"]+)".*"usedMb":([0-9]+).*"limitMb":([0-9]+).*"draining":([a-z]+).*/\1 used=\2MB limit=\3MB draining=\4/' | head -40
-echo "-- container memory now"; $D stats --no-stream --format '{{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' | grep -iE 'stick|engine|platform-app|postgres|gateway' | redact
+echo "-- runs columns"; eq "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_name='runs' and table_schema='public'"
+echo "-- tables that hold the host 9b46ca6d9354 (computer, device, machine, connection tables)"
+for t in $(eq "select table_name from information_schema.tables where table_schema='public' and table_name ~* 'computer|device|machine|connection|sandbox|helper|runtime|terminal'"); do
+  echo "  $t: $(eq "select count(*) from \"$t\" x where x::text like '%9b46ca6d9354%'") of $(eq "select count(*) from \"$t\"")"
+done
+echo "-- same host anywhere in runs (other statuses)"; eq "select status, count(*) from runs where coalesce(error,'') like '%9b46ca6d9354%' group by 1"
+echo "-- kind of run for the 4 DNS runs (non-text columns only)"
+eq "select to_char(r.\"createdAt\",'MM-DD HH24:MI'), r.status, (select string_agg(k||'='||left(v,40), ' ') from jsonb_each_text(to_jsonb(r) - 'error' - 'input' - 'output' - 'prompt' - 'messages' - 'result' - 'summary' - 'title') e(k,v) where k ~* 'adapter|runtime|kind|type|source|trigger|computer|device|model') from runs r where r.error like '%9b46ca6d9354%' order by 1"
 echo "== end $MARK =="
