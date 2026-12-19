@@ -42,15 +42,19 @@ hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
 MARK=item85-$(date -u +%s)
-echo "== item 85 read-only pass 2, marker $MARK, $(date -u +%FT%TZ) =="
+echo "== item 85 read-only pass 3, marker $MARK, $(date -u +%FT%TZ) =="
 echo "-- containers"; $D ps --format '{{.Names}}\t{{.Image}}\t{{.Status}}' | grep -iE 'stick|engine|gateway|pulsar|platform-app|postgres' | redact
 ENGINE=$($D ps --format '{{.Names}}' | grep -E '^rokct-sticks-engine$|sticks-engine$|^sticks-engine-[0-9]+$' | grep -v postgres | head -1); echo "engine=$ENGINE"
 $D ps --format '{{.Names}}' | sort | tr '\n' ' '; echo
-DBHOST=$($D exec $ENGINE sh -c 'for v in DATABASE_URL POSTGRES_URL STICKS_DATABASE_URL; do eval x=\$$v; [ -n "$x" ] && echo "$x" && break; done' 2>/dev/null | sed -E 's#^[a-z]+://([^@]*@)?([^:/?]+)(:[0-9]+)?/([^?]*).*#\2 \4#')
-echo "engine db host and name: $DBHOST"
-H=${DBHOST%% *}; EDB=${DBHOST##* }
-ENGDB=$($D ps --format '{{.Names}}' | while read n; do $D inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{range $v.Aliases}}{{.}} {{end}}{{end}} {{.Name}}' "$n" 2>/dev/null | grep -qw -- "$H" && echo "$n"; done | head -1)
-[ -z "$ENGDB" ] && ENGDB=$($D ps --format '{{.Names}}' | grep -x -- "$H" | head -1)
+$D exec $ENGINE sh -c 'env | cut -d= -f1 | grep -iE "db|database|postgres|pg" | tr "\n" " "'; echo
+ENGDB=""; EDB=""
+for c in platform-db-1 rakazo-postgres-1; do
+  for d in $($D exec -e PGOPTIONS="$RO" $c sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -At -c "select datname from pg_database where not datistemplate"' 2>/dev/null); do
+    r=$($D exec -e PGOPTIONS="$RO" $c sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "$2" -At -c "$1"' sh "select (to_regclass('public.runs') is not null)::text||'/'||(to_regclass('public.sticks_engine_starts') is not null)::text" "$d" 2>/dev/null)
+    echo "  $c $d runs/starts=$r"
+    [ "$r" = "true/true" ] && [ -z "$EDB" ] && ENGDB=$c && EDB=$d
+  done
+done
 echo "engdb=$ENGDB engine_db=$EDB"
 eq() { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "$2" -At -F" | " -c "$1"' sh "$1" "$EDB" 2>&1 | cut -c1-300 | redact; }
 echo "-- runs per day (day | status | stuck-cancel | count), last 14 days"
