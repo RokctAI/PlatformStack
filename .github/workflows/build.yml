@@ -312,12 +312,38 @@ jobs:
 
       # The engine is pinned to one sticks-server commit, so its build is cached by that commit and skipped
       # when the pin has not changed. Bump the ref in both places.
+      # Its upstream release comes from the app repo named by STICKS_APP_REPO in Occultation production.env.
+      # Neither that name nor the release is printed: the cache key carries only a keyed fingerprint of the two,
+      # so moving the release alone rebuilds the engine. Changing MONOREPO_PAT also changes the fingerprint
+      # (one rebuild). The name is handed to the build step in a runner file, not GITHUB_ENV.
+      - name: Fingerprint the engine's upstream pin
+        id: engine_pin
+        env:
+          GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
+        run: |
+          set -eu
+          owner="${GITHUB_REPOSITORY%%/*}"
+          app_repo=$(GH_TOKEN="$GIT_TOKEN" gh api "repos/$owner/Occultation/contents/.env/production.env" \
+            -H "Accept: application/vnd.github.raw" | sed -n 's/\r$//; s/^STICKS_APP_REPO=//p' | head -1)
+          test -n "$app_repo" || { echo "::error::STICKS_APP_REPO is not set in Occultation production.env"; exit 1; }
+          pin=$(GH_TOKEN="$GIT_TOKEN" gh api "repos/$owner/$app_repo/contents/version.json" \
+            -H "Accept: application/vnd.github.raw" 2>/dev/null | jq -r '.upstream // ""' 2>/dev/null || true)
+          printf '%s' "$pin" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "::error::the engine's pinned upstream release could not be read"; exit 1; }
+          echo "::add-mask::$pin"
+          umask 077
+          printf '%s' "$app_repo" >"$RUNNER_TEMP/sticks-app-repo"
+          fp=$(APP_REPO="$app_repo" PIN="$pin" python3 -c 'import hashlib, hmac, os
+          msg = (os.environ["APP_REPO"] + "\n" + os.environ["PIN"]).encode()
+          print(hmac.new(os.environ["GIT_TOKEN"].encode(), msg, hashlib.sha256).hexdigest()[:16])')
+          echo "key=$fp" >>"$GITHUB_OUTPUT"
+
       - name: Restore Sticks engine cache
         id: sticks_cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sticks-engine-out
-          key: sticks-engine-0fce7e4ea55bc41e68cf8db9a797cca7fd73878f
+          key: sticks-engine-0fce7e4ea55bc41e68cf8db9a797cca7fd73878f-${{ steps.engine_pin.outputs.key }}
 
       - name: Build Sticks engine (pinned)
         if: steps.sticks_cache.outputs.cache-hit != 'true'
@@ -334,11 +360,8 @@ jobs:
           # Only /opt/sticks is needed: a local export of the whole stage (node base image, 1.3 GB+) stalled the
           # runner for hours on 2026-11-22. Build to an image and copy that one folder out.
           # The engine stage fetches the private hub-token SDK with this BuildKit secret (sticks-server#201).
-          # The engine pins its upstream release from the app repo named by STICKS_APP_REPO in Occultation production.env
-          # (sticks-server docker/Dockerfile); only that one line is read, as sticks-server's own CI does.
-          STICKS_APP_REPO=$(GH_TOKEN="$GIT_TOKEN" gh api "repos/${GITHUB_REPOSITORY%%/*}/Occultation/contents/.env/production.env" \
-            -H "Accept: application/vnd.github.raw" | sed -n 's/\r$//; s/^STICKS_APP_REPO=//p' | head -1)
-          test -n "$STICKS_APP_REPO" || { echo "::error::STICKS_APP_REPO is not set in Occultation production.env"; exit 1; }
+          # The app repo name was read by the fingerprint step above (sticks-server docker/Dockerfile reads its pin).
+          STICKS_APP_REPO=$(cat "$RUNNER_TEMP/sticks-app-repo")
           DOCKER_BUILDKIT=1 docker build --secret id=gh_token,env=GIT_TOKEN \
             --build-arg GITHUB_REPOSITORY="$GITHUB_REPOSITORY" --build-arg STICKS_APP_REPO="$STICKS_APP_REPO" \
             -f sticks-server/docker/Dockerfile --target engine -t sticks-engine:ci sticks-server
@@ -353,7 +376,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sticks-engine-out
-          key: sticks-engine-0fce7e4ea55bc41e68cf8db9a797cca7fd73878f
+          key: sticks-engine-0fce7e4ea55bc41e68cf8db9a797cca7fd73878f-${{ steps.engine_pin.outputs.key }}
 
       # Layer cache in GitHub's cache: an image whose inputs did not change rebuilds from cache in seconds, so a
       # merge rebuilds only what changed. Needs the docker-container builder (the default driver can't export it).
