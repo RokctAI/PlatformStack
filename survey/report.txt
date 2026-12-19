@@ -1,6 +1,6 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== item 85 read-only pass 4, marker item85-1797706304, 2026-12-19T18:51:44Z ==
+== item 85 read-only pass 5, marker item85-1797706383, 2026-12-19T18:53:03Z ==
 -- containers
 platform-site-sticks-1	ghcr.io/rokctai/site-sticks:latest	Up 2 hours
 platform-app-worker-1	ghcr.<long>:latest	Up 7 hours
@@ -19,33 +19,12 @@ STICKS_DB_PASSWORD STICKS_DB_HOST
   rakazo-postgres-1 postgres runs/starts=false/false
   rakazo-postgres-1 rakazo runs/starts=true/false
 engdb=platform-db-1 engine_db=sticks_shared
--- runs columns
-id,spaceId,botId,threadId,taskId,userId,status,trigger,modelProvider,modelId,error,leaseOwner,leaseFence,leaseExpiresAt,checkpoint,clientNonce,startedAt,completedAt,createdAt,updatedAt,sourceMessageId,routineId,botOutcomeReturnedAt,messagingMirroredAt,thinkingLevel,modelPinned,retryOfRunId,wakeAt,fi
--- tables that hold the host 9b46ca6d9354 (computer, device, machine, connection tables)
-  computer_allowance_grants: 0 of 0
-  desktop_push_devices: 0 of 0
-  device_grants: 0 of 0
-  dev_sandboxes: 0 of 0
-  meeting_calendar_connections: 0 of 0
-  scim_connection_bindings: 0 of 0
-  device_invocations: 0 of 0
-  user_device_connections: 0 of 0
-  user_devices: 0 of 0
-  call_push_devices: 0 of 0
-  organization_model_connections: 0 of 0
-  computer_execution_leases: 0 of 3
-  computer_home_versions: 0 of 0
-  connections: 0 of 0
-  dev_sandbox_templates: 0 of 0
-  agent_connections: 0 of 0
-  computer_updates: 0 of 0
-  computer_runs: 0 of 0
-  computers: 0 of 2
--- same host anywhere in runs (other statuses)
-failed | 4
--- kind of run for the 4 DNS runs (non-text columns only)
-12-10 23:24 | failed | modelId=claude-sonnet-5 trigger=user modelPinned=false modelProvider=anthropic
-12-10 23:26 | failed | modelId=claude-sonnet-5 trigger=follow_up modelPinned=false modelProvider=anthropic
-12-11 05:36 | failed | modelId=claude-sonnet-5 trigger=user modelPinned=false modelProvider=anthropic
-12-11 06:26 | failed | modelId=claude-sonnet-5 trigger=user modelPinned=false modelProvider=anthropic
-== end item85-1797706304 ==
+-- the 7 failed runs of 17 to 18 Dec: when | model | error message from the provider
+12-17 07:30 | anthropic/claude-sonnet-5-5 | routine | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci6uUy9GQXXoj7yi7VLT1\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
+12-17 11:00 | anthropic/claude-sonnet-5-5 | follow_up | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci7BY9bm4XEt2BCyWzoyw\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
+12-17 11:01 | anthropic/claude-sonnet-5-5 | user | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci7BeKWyjAjzttLQ3LiPz\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
+12-17 14:19 | anthropic/claude-sonnet-5-5 | user | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci7SgfNskuS21DRb96obx\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
+12-18 07:30 | anthropic/claude-sonnet-5-5 | routine | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci8oHtQkqAqLgqobU5Ava\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
+12-18 15:00 | anthropic/claude-sonnet-5-5 | routine | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci9PcEXCPKmvDb8w1828i\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
+12-18 19:10 | anthropic/claude-sonnet-5-5 | user | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci9ih7Y743dqhUqa8B71s\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
+== end item85-1797706383 ==
