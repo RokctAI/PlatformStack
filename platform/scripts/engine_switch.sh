@@ -13,8 +13,17 @@
 #     The drain flag is kept in the engine database, so the new engine boots still draining: once it is healthy,
 #     POST /internal/resume lets work in again (without it every app write answers 503 "moving").
 #  4. If the new engine never gets healthy: put the old image back, start it again and POST /internal/resume, so
-#     the server ends where it began. The database is not restored by itself: the error names the dump and the
-#     restore command, because restoring overwrites anything written since.
+#     the server ends where it began, and the deploy fails. The new image is written down as failed
+#     (ENGINE_SWITCH_STATE, default /etc/rokct/engine-bad-image).
+#  5. If the old engine can't get healthy either (the new one may have changed the database as it booted), the
+#     engine is stopped, the database as it is now is saved to engine-after-failed-switch-<time>.pgdump (so nothing
+#     is lost), the step-2b dump is restored and the old engine starts again. Nothing restores in any other case:
+#     a healthy old engine keeps the database as it is. If the safety dump can't be made, nothing is restored and
+#     the error names the restore command.
+#  6. A later deploy that pulls the same failed image doesn't try it again for ENGINE_BAD_HOLD_HOURS (default 24):
+#     no drain, no switch, the old engine keeps running, and the step passes with an error note so the hub, ingress
+#     and backups still deploy (before this, every deploy drained the engine for up to 10 minutes and then stopped
+#     the whole deploy on the same bad image). A new pin builds a new image and is tried at once (queue item 90).
 # An older engine without the drain routes answers 404; the switch then goes ahead as before.
 set -euo pipefail
 
@@ -25,6 +34,10 @@ env_file=sticks-engine.env
 db=sticks_shared
 backups=${ENGINE_SWITCH_BACKUPS:-/var/backups/rokct}
 keep=${ENGINE_SWITCH_KEEP:-3}
+health_wait=${ENGINE_HEALTH_WAIT:-180}
+bad_file=${ENGINE_SWITCH_STATE:-/etc/rokct/engine-bad-image}
+bad_hold=${ENGINE_BAD_HOLD_HOURS:-24}
+case "$bad_hold" in "" | *[!0-9]*) bad_hold=24 ;; esac
 case "$keep" in "" | *[!0-9]* | 0) keep=1 ;; esac # never deletes the dump it just made
 dump=
 
@@ -72,6 +85,31 @@ backup_engine_db() { # pg_dump of the engine database before the switch; stops t
   echo "Engine database backed up ($(du -h "$dump" | cut -f1))"
 }
 
+restore_engine_db() { # engine stopped; save the database as it is, then put back the dump from before the switch
+  local pg now listing
+  pg=$(db_container) || return 1
+  "${compose[@]}" stop sticks-engine >/dev/null 2>&1 || true
+  now="$backups/engine-after-failed-switch-$(date -u +%Y%m%dT%H%M%SZ).pgdump"
+  echo "Saving $db as it is now to $now before restoring"
+  if ! (umask 077 && docker exec "$pg" pg_dump -U postgres -Fc -d "$db" >"$now"); then
+    echo "::error title=Engine restore::could not save $db as it is now; not restoring" >&2
+    rm -f "$now"
+    return 1
+  fi
+  listing=$(docker exec -i "$pg" pg_restore -l <"$now" 2>/dev/null || true)
+  if ! grep -q 'TABLE DATA' <<<"$listing"; then
+    echo "::error title=Engine restore::the dump of $db as it is now does not read back; not restoring" >&2
+    return 1
+  fi
+  chmod 600 "$now"
+  echo "Restoring $db from $dump"
+  docker exec -i "$pg" pg_restore -U postgres --clean --if-exists --single-transaction -d "$db" <"$dump" || {
+    echo "::error title=Engine restore::pg_restore failed; $db is as it was (one transaction)" >&2
+    return 1
+  }
+  echo "Engine database restored to before the switch ($now holds what it was)"
+}
+
 wait_healthy() { # seconds -> 0 when healthy
   local end=$((SECONDS + $1)) h
   while [ $SECONDS -lt $end ]; do
@@ -85,8 +123,19 @@ wait_healthy() { # seconds -> 0 when healthy
 old_image=$(docker inspect -f '{{.Image}}' "$name" 2>/dev/null || true)
 engine_image=$("${compose[@]}" config --images | grep -m1 sticks-engine || true)
 "${compose[@]}" pull
+new_image=$(docker image inspect -f '{{.Id}}' "$engine_image" 2>/dev/null || true)
 
-if [ -n "$old_image" ] && [ "$(docker image inspect -f '{{.Id}}' "$engine_image" 2>/dev/null)" != "$old_image" ]; then
+if [ -n "$old_image" ] && [ -n "$new_image" ] && [ "$new_image" != "$old_image" ] && [ -f "$bad_file" ] &&
+  [ "$(cut -d' ' -f1 "$bad_file")" = "$new_image" ] && [ -z "$(find "$bad_file" -mmin +$((bad_hold * 60)))" ]; then
+  # The same image failed its health check less than $bad_hold hours ago: keep the old engine, don't drain it.
+  docker tag "$old_image" "$engine_image"
+  echo "::error title=Engine pin skipped::$engine_image ($new_image) failed its health check at" \
+    "$(cut -d' ' -f2 "$bad_file"); the engine stays on $old_image. It is tried again after ${bad_hold}h, or at once" \
+    "when the pin moves to a new image (or delete $bad_file on the server)."
+  exit 0
+fi
+
+if [ -n "$old_image" ] && [ "$new_image" != "$old_image" ]; then
   if [ -n "$(engine_call POST /internal/drain)" ]; then
     echo "Engine draining; waiting up to ${max}s for running work to finish"
     end=$((SECONDS + max))
@@ -104,24 +153,39 @@ if [ -n "$old_image" ] && [ "$(docker image inspect -f '{{.Id}}' "$engine_image"
 fi
 
 "${compose[@]}" up -d
-if wait_healthy 180; then
+if wait_healthy "$health_wait"; then
   engine_call POST /internal/resume >/dev/null
+  rm -f "$bad_file"
   echo "New engine healthy and resumed"
   exit 0
 fi
 
 echo "::error title=Engine not healthy::the new engine did not become healthy; rolling back"
 docker logs --tail 80 "$name" 2>&1 | tail -80 || true
-if [ -n "$dump" ]; then
-  echo "The engine database from before this switch is in $dump. If the old engine fails on it, stop the engine and" \
-    "restore it with: docker exec -i $(db_container) pg_restore -U postgres --clean --if-exists -d $db <$dump"
+if [ -n "$new_image" ] && [ "$new_image" != "$old_image" ]; then
+  mkdir -p "$(dirname "$bad_file")" && echo "$new_image $(date -u +%FT%TZ)" >"$bad_file" || true
 fi
 if [ -n "$old_image" ] && [ -n "$engine_image" ]; then
   docker tag "$old_image" "$engine_image"
   "${compose[@]}" up -d --no-deps sticks-engine 2>/dev/null || "${compose[@]}" up -d
-  if wait_healthy 180; then
+  if wait_healthy "$health_wait"; then
     engine_call POST /internal/resume >/dev/null
     echo "Old engine restored and resumed"
+  elif [ -n "$dump" ]; then
+    echo "::error title=Old engine not healthy::the old engine did not start on the database the new one left;" \
+      "restoring the database from before the switch"
+    if restore_engine_db; then
+      "${compose[@]}" up -d --no-deps sticks-engine 2>/dev/null || "${compose[@]}" up -d
+      if wait_healthy "$health_wait"; then
+        engine_call POST /internal/resume >/dev/null
+        echo "Old engine restored on the database from before the switch, and resumed"
+      else
+        echo "::error title=Engine down::the old engine is still not healthy after the restore" >&2
+      fi
+    else
+      echo "The engine database from before this switch is in $dump. Restore it by hand with:" \
+        "docker exec -i $(db_container) pg_restore -U postgres --clean --if-exists -d $db <$dump"
+    fi
   fi
 fi
 exit 1
