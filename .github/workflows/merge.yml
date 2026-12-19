@@ -17,6 +17,8 @@ on:
 
 jobs:
   merge:
+    # A draft is not ready to merge (Ray 2026-12-19: "skip draft"): skip it instead of failing the check.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     uses: RokctAI/shared-workflows/.github/workflows/universal-merge.yml@9be21291105274550b9765b1d86d34cb774ebe4f # shared-workflows main @ 2026-12-12 (house rules gate)
     permissions: write-all
     with:
