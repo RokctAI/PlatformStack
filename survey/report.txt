@@ -1,8 +1,57 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== pass 12: public files, per site ==
-app=platform-app-56
-IGNITION_FILES_DIR= IGNITION_SITE=
-/srv/pulsar/files/platform.usesticks.com/public
-/srv/pulsar/files/platform.usesticks.com/public: 1 files, newest: built-on-rakazo-cover.png 
-1
+== item 85 read-only pass, marker item85-1797706124, 2026-12-19T18:48:44Z ==
+-- containers
+platform-site-sticks-1	ghcr.io/rokctai/site-sticks:latest	Up 2 hours
+platform-app-worker-1	ghcr.<long>:latest	Up 7 hours
+platform-app-scheduler-1	ghcr.<long>:latest	Up 7 hours
+platform-app-99	ghcr.<long>:latest	Up 7 hours (healthy)
+rokct-sticks-engine	ghcr.<long>:latest	Up 7 hours (healthy)
+platform-ocr-1	ghcr.<long>:latest	Up 4 days (healthy)
+sticks-engine-model-gateway-1	nginx:1.27-alpine	Up 4 days
+rakazo-postgres-1	postgres:16	Up 4 days (healthy)
+engine=rokct-sticks-engine
+engdb=
+ghcr.<long>:latest started 2026-12-19T12:06:50.784643583Z restarts 0
+gateway_host=model-gateway
+dbs: Error response from daemon: No such container: sh 
+engine_db=
+-- runs per day (day | status | stuck-cancel | count), last 14 days
+Error response from daemon: No such container: sh
+-- since v1.15.0 went live (19 Dec 12:07 UTC): status | count
+Error response from daemon: No such container: sh
+-- top failure reasons since 19 Dec 12:07
+Error response from daemon: No such container: sh
+-- stuck-cancel reasons since 19 Dec 12:07
+Error response from daemon: No such container: sh
+-- top failure reasons 13 to 19 Dec 12:07 (before v1.15.0)
+Error response from daemon: No such container: sh
+-- DNS failures, all time: created | status | where the host name sits
+Error response from daemon: No such container: sh
+-- DNS failures: text just before the DNS words (which call)
+Error response from daemon: No such container: sh
+-- engine starts (day | starts | jobs restored)
+Error response from daemon: No such container: sh
+-- durable jobs by state, and dead jobs by name
+Error response from daemon: No such container: sh
+Error response from daemon: No such container: sh
+-- engine log: DNS words since 19 Dec 12:00 (count by host)
+-- engine log: model retries since 19 Dec 12:00
+0
+-- heap: first line of each hour since 19 Dec 12:00 (usedMb, limitMb, draining)
+2026-12-19T12:08:03.283Z used=236MB limit=864MB draining=false
+2026-12-19T13:00:03.323Z used=240MB limit=864MB draining=false
+2026-12-19T14:00:03.352Z used=237MB limit=864MB draining=false
+2026-12-19T15:00:03.559Z used=240MB limit=864MB draining=false
+2026-12-19T16:00:03.740Z used=254MB limit=864MB draining=false
+2026-12-19T17:00:03.815Z used=246MB limit=864MB draining=false
+2026-12-19T18:00:03.979Z used=239MB limit=864MB draining=false
+-- container memory now
+platform-site-sticks-1	266MiB / 512MiB	160.78%
+platform-app-worker-1	73.52MiB / 512MiB	0.00%
+platform-app-scheduler-1	65.29MiB / 256MiB	0.00%
+platform-app-99	112.4MiB / 1GiB	0.04%
+rokct-sticks-engine	448.5MiB / 2GiB	0.00%
+sticks-engine-model-gateway-1	3.145MiB / 128MiB	0.00%
+rakazo-postgres-1	57.1MiB / 2GiB	0.26%
+== end item85-1797706124 ==
