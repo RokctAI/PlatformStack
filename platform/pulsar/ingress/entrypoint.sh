@@ -19,6 +19,11 @@
 # - This script writes 00-hub.conf for SITE_NAME -> HUB_UPSTREAM: HTTP with the ACME webroot until the hub-cert
 #   service has a certificate in /etc/letsencrypt/live/SITE_NAME, then HTTPS. It re-checks every 5 minutes and
 #   reloads nginx when the file changed, so issued and renewed certificates are picked up.
+# - With BUSINESS_BASE_DOMAIN set (e.g. usesticks.com), every business address <abbr>.<base> goes to the same hub
+#   upstream with its Host kept: one Pulsar site serves every business and picks the business from the address
+#   (Ray 2026-12-18, one site for all tenants; core pulsar/tenant_hosts.py). Exact names (SITE_NAME, the Next.js
+#   sites, the server agent's vhosts) still win over this pattern. Each business address in BUSINESS_HOSTS_FILE gets
+#   its own certificate in /etc/letsencrypt/live/<address> from hub-cert; plain HTTP is served until it exists.
 set -eu
 : "${SITE_NAME:?set SITE_NAME}"
 UPSTREAM="${HUB_UPSTREAM:-http://app:8000}"
@@ -94,6 +99,65 @@ $acme
 $proxy
 }"
   fi
+  # after the hub's blocks, so the default server for 443 stays the hub's
+  business_blocks "$acme"
+}
+
+# Every business address <abbr>.BUSINESS_BASE_DOMAIN -> the hub upstream, Host kept (see the header). Plain HTTP for
+# any business address (the label pattern is core's business key pattern, pulsar/tenancy.py); HTTPS, with its own
+# certificate named in the file, for each address in BUSINESS_HOSTS_FILE whose certificate hub-cert has issued. A
+# certificate path with a variable in it would be read by the nginx workers, which cannot read /etc/letsencrypt/live.
+business_blocks() {
+  [ -n "${BUSINESS_BASE_DOMAIN:-}" ] || return 0
+  case "$BUSINESS_BASE_DOMAIN" in
+  *[!a-z0-9.-]* | .* | *. | *..*)
+    echo "ingress: BUSINESS_BASE_DOMAIN is not a domain name; business addresses not served" >&2
+    return 0
+    ;;
+  esac
+  base_re=$(printf '%s' "$BUSINESS_BASE_DOMAIN" | sed 's/\./\\./g')
+  bproxy="    resolver 127.0.0.11 valid=1s;
+    set \$hub_up $UPSTREAM;
+    location ~ ^/api/method/(login|sign_up|register_user|verify_phone_code|verify_email_code|send_phone_verification_code)\$ {
+        limit_req zone=auth burst=20 nodelay;
+        proxy_pass \$hub_up;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        client_max_body_size 50m;
+    }
+    location / {
+        proxy_pass \$hub_up;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        client_max_body_size 50m;
+    }"
+  list="${BUSINESS_HOSTS_FILE:-/rokct/routes/businesses.list}"
+  if [ -f "$list" ]; then
+    grep -v '^#' "$list" | while read -r dom _; do
+      case "$dom" in *[!a-z0-9_.-]* | "") continue ;; esac
+      label="${dom%."$BUSINESS_BASE_DOMAIN"}"
+      [ "$label" != "$dom" ] && [ -n "$label" ] || continue
+      case "$label" in *.* | [!a-z0-9]*) continue ;; esac
+      blive="/etc/letsencrypt/live/$dom"
+      [ -f "$blive/fullchain.pem" ] && [ -f "$blive/privkey.pem" ] || continue
+      echo "server { listen 80; server_name $dom;
+$1
+    location / { return 301 https://\$host\$request_uri; } }"
+      echo "server { listen 443 ssl; server_name $dom;
+    ssl_certificate $blive/fullchain.pem;
+    ssl_certificate_key $blive/privkey.pem;
+    include /etc/nginx/security_headers.conf;
+    include /etc/nginx/hsts.conf;
+$bproxy
+}"
+    done
+  fi
+  echo "server { listen 80; server_name \"~^[a-z0-9][a-z0-9_-]{0,62}\\.$base_re\$\";
+$1
+$bproxy
+}"
 }
 
 # Next.js sites (platform/sites/routes/routes.list, "<domain> <upstream>" per line): same HTTP-then-HTTPS shape as the
