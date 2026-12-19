@@ -19,7 +19,10 @@
         "platform.juvo.app"
       ],
       "memory": "512m",
-      "app": "CUSTOMER"
+      "app": "CUSTOMER",
+      "upstream": "http://juvo-shell:3000",
+      "retired": true,
+      "_retired_note": "Served by juvo-shell (same repo, host lookup). Remove after the cutover is confirmed."
     },
     {
       "name": "hosting",
