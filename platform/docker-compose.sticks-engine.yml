@@ -123,6 +123,14 @@ services:
     volumes: [./model-gateway/default.conf.template:/etc/nginx/templates/default.conf.template:ro]
     # default: the engine. rokct_models: the hub, which reads /health for its status page only (tenants never join).
     networks: [default, rokct_models]
+    # Any answer counts (/health is 503 while no provider key is set, which is not a hang): only a hung or dead
+    # nginx is unhealthy, and rokct-heal restarts it (Ray 2026-12-19).
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -S -O /dev/null -T 5 http://127.0.0.1:8080/health 2>&1 | grep -q 'HTTP/'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
 volumes:
   sticks-engine-db:

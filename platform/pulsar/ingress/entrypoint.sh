@@ -353,6 +353,16 @@ ssl_protocols TLSv1.2 TLSv1.3;
 ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
 ssl_prefer_server_ciphers on;
 SEC
+# The container's own health check (docker-compose.yml ingress healthcheck): a quiet answer on the loopback only, so
+# a hung nginx shows as unhealthy and rokct-heal (scripts/heal_unhealthy.sh) restarts it. Not reachable from outside.
+cat >/etc/nginx/conf.d/02-health.conf <<'SEC'
+server {
+    listen 127.0.0.1:8099;
+    access_log off;
+    location = /healthz { return 200 "ok\n"; }
+    location / { return 404; }
+}
+SEC
 # Request times in the access log (stability check 2026-12-13: slow requests could not be counted). Adds rt= (whole
 # request) and urt= (upstream answer) to the image's "main" format, which every server block logs with.
 # shellcheck disable=SC2016
