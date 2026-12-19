@@ -1,6 +1,6 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== item 85 read-only pass 3, marker item85-1797706245, 2026-12-19T18:50:45Z ==
+== item 85 read-only pass 4, marker item85-1797706304, 2026-12-19T18:51:44Z ==
 -- containers
 platform-site-sticks-1	ghcr.io/rokctai/site-sticks:latest	Up 2 hours
 platform-app-worker-1	ghcr.<long>:latest	Up 7 hours
@@ -19,59 +19,33 @@ STICKS_DB_PASSWORD STICKS_DB_HOST
   rakazo-postgres-1 postgres runs/starts=false/false
   rakazo-postgres-1 rakazo runs/starts=true/false
 engdb=platform-db-1 engine_db=sticks_shared
--- runs per day (day | status | stuck-cancel | count), last 14 days
-2026-12-09 | failed | f | 4
-2026-12-10 | failed | f | 4
-2026-12-11 | completed | f | 5
-2026-12-11 | failed | f | 2
-2026-12-12 | completed | f | 3
-2026-12-12 | failed | f | 2
-2026-12-13 | completed | f | 9
-2026-12-14 | cancelled | f | 2
-2026-12-14 | completed | f | 27
-2026-12-15 | completed | f | 23
-2026-12-16 | completed | f | 19
-2026-12-17 | completed | f | 3
-2026-12-17 | failed | f | 4
-2026-12-18 | completed | f | 4
-2026-12-18 | failed | f | 3
-2026-12-19 | waiting_input | f | 6
--- since v1.15.0 went live (19 Dec 12:07 UTC): status | count
-waiting_input | f | 3
--- top failure reasons since 19 Dec 12:07
--- stuck-cancel reasons since 19 Dec 12:07
--- top failure reasons 13 to 19 Dec 12:07 (before v1.15.0)
-7 | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"messag
--- DNS failures, all time: created | status | where the host name sits
-2026-12-10 23:24 | failed | getaddrinfo ENOTFOUND 9b46ca6d9354
-2026-12-10 23:26 | failed | getaddrinfo ENOTFOUND 9b46ca6d9354
-2026-12-11 05:36 | failed | getaddrinfo ENOTFOUND 9b46ca6d9354
-2026-12-11 06:26 | failed | getaddrinfo ENOTFOUND 9b46ca6d9354
--- DNS failures: text just before the DNS words (which call)
-12-10 23:24 | getaddrinfo ENOTFOUND
-12-10 23:26 | getaddrinfo ENOTFOUND
-12-11 05:36 | getaddrinfo ENOTFOUND
-12-11 06:26 | getaddrinfo ENOTFOUND
--- engine starts (day | starts | jobs restored)
-2026-12-19 | 1 | 0
--- durable jobs by state, and dead jobs by name
--- engine log: DNS words since 19 Dec 12:00 (count by host)
--- engine log: model retries since 19 Dec 12:00
-0
--- heap: first line of each hour since 19 Dec 12:00 (usedMb, limitMb, draining)
-2026-12-19T12:08:03.283Z used=236MB limit=864MB draining=false
-2026-12-19T13:00:03.323Z used=240MB limit=864MB draining=false
-2026-12-19T14:00:03.352Z used=237MB limit=864MB draining=false
-2026-12-19T15:00:03.559Z used=240MB limit=864MB draining=false
-2026-12-19T16:00:03.740Z used=254MB limit=864MB draining=false
-2026-12-19T17:00:03.815Z used=246MB limit=864MB draining=false
-2026-12-19T18:00:03.979Z used=239MB limit=864MB draining=false
--- container memory now
-platform-site-sticks-1	269.3MiB / 512MiB	0.00%
-platform-app-worker-1	73.52MiB / 512MiB	0.00%
-platform-app-scheduler-1	65.29MiB / 256MiB	0.00%
-platform-app-99	112.4MiB / 1GiB	0.04%
-rokct-sticks-engine	448.6MiB / 2GiB	0.00%
-sticks-engine-model-gateway-1	3.145MiB / 128MiB	0.00%
-rakazo-postgres-1	59.33MiB / 2GiB	0.42%
-== end item85-1797706245 ==
+-- runs columns
+id,spaceId,botId,threadId,taskId,userId,status,trigger,modelProvider,modelId,error,leaseOwner,leaseFence,leaseExpiresAt,checkpoint,clientNonce,startedAt,completedAt,createdAt,updatedAt,sourceMessageId,routineId,botOutcomeReturnedAt,messagingMirroredAt,thinkingLevel,modelPinned,retryOfRunId,wakeAt,fi
+-- tables that hold the host 9b46ca6d9354 (computer, device, machine, connection tables)
+  computer_allowance_grants: 0 of 0
+  desktop_push_devices: 0 of 0
+  device_grants: 0 of 0
+  dev_sandboxes: 0 of 0
+  meeting_calendar_connections: 0 of 0
+  scim_connection_bindings: 0 of 0
+  device_invocations: 0 of 0
+  user_device_connections: 0 of 0
+  user_devices: 0 of 0
+  call_push_devices: 0 of 0
+  organization_model_connections: 0 of 0
+  computer_execution_leases: 0 of 3
+  computer_home_versions: 0 of 0
+  connections: 0 of 0
+  dev_sandbox_templates: 0 of 0
+  agent_connections: 0 of 0
+  computer_updates: 0 of 0
+  computer_runs: 0 of 0
+  computers: 0 of 2
+-- same host anywhere in runs (other statuses)
+failed | 4
+-- kind of run for the 4 DNS runs (non-text columns only)
+12-10 23:24 | failed | modelId=claude-sonnet-5 trigger=user modelPinned=false modelProvider=anthropic
+12-10 23:26 | failed | modelId=claude-sonnet-5 trigger=follow_up modelPinned=false modelProvider=anthropic
+12-11 05:36 | failed | modelId=claude-sonnet-5 trigger=user modelPinned=false modelProvider=anthropic
+12-11 06:26 | failed | modelId=claude-sonnet-5 trigger=user modelPinned=false modelProvider=anthropic
+== end item85-1797706304 ==
