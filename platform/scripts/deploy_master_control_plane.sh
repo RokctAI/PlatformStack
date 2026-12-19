@@ -17,6 +17,12 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
     >/etc/rokct/server-agent.env &&
   chmod 0644 /etc/rokct/server-agent.env &&
   install -m 0755 scripts/daily_clean.sh /etc/cron.daily/rokct-docker-clean &&
+  # A container that hangs keeps running and shows only "unhealthy", which Docker's restart policy never acts on:
+  # rokct-heal restarts it (scripts/heal_unhealthy.sh, Ray 2026-12-19 "auto restart"), checked every minute.
+  install -m 0755 scripts/heal_unhealthy.sh /usr/local/sbin/rokct-heal &&
+  printf '%s\n' '# managed by PlatformStack deploy-master: restart unhealthy containers (scripts/heal_unhealthy.sh)' \
+    '* * * * * root /usr/local/sbin/rokct-heal' >/etc/cron.d/rokct-heal &&
+  chmod 0644 /etc/cron.d/rokct-heal &&
   (systemctl try-restart rokct-server-agent 2>/dev/null || true) &&
   # Install or upgrade the server agent that places tenant dockers (RokctAI/hardware). Non-fatal: a failure is a
   # warning, so the hub and mail still deploy; sign-up needs it to be running (see install_server_agent.sh).

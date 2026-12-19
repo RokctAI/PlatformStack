@@ -217,6 +217,14 @@ services:
     depends_on:
       app:
         condition: service_started
+    # A hung nginx keeps running, so the restart policy alone never brings it back: this check (a loopback-only
+    # answer, 02-health.conf in the ingress script) marks it unhealthy and rokct-heal restarts it (Ray 2026-12-19).
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "-T", "5", "http://127.0.0.1:8099/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   hub-cert:
     # Let's Encrypt certificate of the hub domain (webroot through ingress), then renews twice a day. Tenant and
@@ -296,6 +304,14 @@ services:
     # trying to pull it; `up` builds it from ./juvo-shell instead.
     pull_policy: build
     restart: unless-stopped
+    # Any answer within 10s counts (a page error is the site's, not a hang): only a hung or dead Next.js server is
+    # unhealthy, and rokct-heal restarts it (Ray 2026-12-19). Same check as the generated sites (scripts/sites.py).
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/favicon.ico',{redirect:'manual',signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
     env_file:
       # Names only in juvo-shell.env.example; copy it to juvo-shell.env (gitignored)
       # and fill the values on the VPS. Optional so `docker compose config`

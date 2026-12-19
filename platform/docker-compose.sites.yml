@@ -14,6 +14,12 @@ services:
     # Pulled and started by deploy-master after the hub; a failed site never fails the hub.
     profiles: ["sites"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/favicon.ico',{redirect:'manual',signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
     env_file:
       - path: ./sites/supacharge.env
         required: false
@@ -37,6 +43,12 @@ services:
     # Pulled and started by deploy-master after the hub; a failed site never fails the hub.
     profiles: ["sites"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/favicon.ico',{redirect:'manual',signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
     env_file:
       - path: ./sites/juvo-platforms.env
         required: false
@@ -60,6 +72,12 @@ services:
     # Pulled and started by deploy-master after the hub; a failed site never fails the hub.
     profiles: ["sites"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/favicon.ico',{redirect:'manual',signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
     env_file:
       - path: ./sites/hosting.env
         required: false
@@ -83,6 +101,12 @@ services:
     # Pulled and started by deploy-master after the hub; a failed site never fails the hub.
     profiles: ["sites"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/favicon.ico',{redirect:'manual',signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
     env_file:
       - path: ./sites/telephony.env
         required: false
@@ -106,6 +130,12 @@ services:
     # Pulled and started by deploy-master after the hub; a failed site never fails the hub.
     profiles: ["sites"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/favicon.ico',{redirect:'manual',signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
     env_file:
       - path: ./sites/sticks.env
         required: false
@@ -130,6 +160,12 @@ services:
     # Pulled and started by deploy-master after the hub; a failed site never fails the hub.
     profiles: ["sites"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/favicon.ico',{redirect:'manual',signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
     env_file:
       - path: ./sites/polaris.env
         required: false
@@ -153,6 +189,12 @@ services:
     # Pulled and started by deploy-master after the hub; a failed site never fails the hub.
     profiles: ["sites"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/favicon.ico',{redirect:'manual',signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
     env_file:
       - path: ./sites/rokctai.env
         required: false
