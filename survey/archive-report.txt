@@ -1,0 +1,223 @@
+creds_source=production.env
+Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
+== archive survey 2026-12-19T18:51:39Z ==
+-- host age: root filesystem created, uptime
+Filesystem created:       Fri Oct 24 19:56:38 2025
+2026-12-15 07:08:44
+2026-06-03 /etc/hostname
+2026-12-07 /root
+2026-12-15 /var/lib/docker
+-- disk
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        72G   36G   37G  50% /
+/dev/sda13      989M  129M  794M  14% /boot
+/dev/sda15      105M  6.1M   99M   6% /boot/efi
+-- biggest top-level folders (GB-ish, du -sh), system folders included for scale
+28G	/var/lib/docker
+1.2G	/var/log
+25M	/home
+11M	/var/backups
+3.6M	/root
+40K	/var/tmp
+36K	/tmp
+16K	/opt
+4.0K	/srv
+4.0K	/mnt
+-- second level under data-like folders
+  25M	/home/frappe
+  164K	/home/ubuntu
+  28K	/home/pulsar
+  16K	/home/hello
+  12K	/opt/containerd
+  8.6M	/var/backups/rokct
+  736K	/var/backups/dpkg.status.0
+  188K	/var/backups/dpkg.status.2.gz
+  188K	/var/backups/dpkg.status.1.gz
+  180K	/var/backups/dpkg.status.3.gz
+  176K	/var/backups/dpkg.status.5.gz
+  176K	/var/backups/dpkg.status.4.gz
+  172K	/var/backups/dpkg.status.6.gz
+  40K	/var/backups/apt.extended_states.0
+  40K	/var/backups/alternatives.tar.0
+  8.0K	/var/backups/apt.extended_states.6.gz
+  8.0K	/var/backups/apt.extended_states.5.gz
+  8.0K	<long>.service-NrjIhC
+  8.0K	<long>.service-2XQ1V1
+  8.0K	<long>.service-joB6GN
+  8.0K	<long>.service-Gt4i7F
+  4.0K	/var/tmp/cloud-init
+-- files by age in data-like folders (count and size): over 365, 180, 90, 30 days, all
+  /root
+    >365d       14 files        0.0 MB
+    >180d       17 files        0.0 MB
+    >90d        17 files        0.0 MB
+    >30d        18 files        0.0 MB
+    all        877 files        0.1 MB
+  /home
+    >365d        8 files        0.0 MB
+    >180d       12 files        0.0 MB
+    >90d        12 files        0.0 MB
+    >30d        17 files        0.1 MB
+    all        621 files       23.7 MB
+  /srv
+    >365d        0 files        0.0 MB
+    >180d        0 files        0.0 MB
+    >90d         0 files        0.0 MB
+    >30d         0 files        0.0 MB
+    all          0 files        0.0 MB
+  /opt
+    >365d        0 files        0.0 MB
+    >180d        0 files        0.0 MB
+    >90d         0 files        0.0 MB
+    >30d         0 files        0.0 MB
+    all          0 files        0.0 MB
+  /var/backups
+    >365d       11 files        0.2 MB
+    >180d       32 files        1.2 MB
+    >90d        32 files        1.2 MB
+    >30d        36 files        2.0 MB
+    all         43 files       10.9 MB
+  /var/tmp
+    >365d        0 files        0.0 MB
+    >180d        0 files        0.0 MB
+    >90d         0 files        0.0 MB
+    >30d         0 files        0.0 MB
+    all          0 files        0.0 MB
+  /var/log
+    >365d        7 files       16.8 MB
+    >180d       23 files       16.8 MB
+    >90d        27 files       16.8 MB
+    >30d        46 files       17.1 MB
+    all        138 files     1264.4 MB
+  /tmp
+    >365d        0 files        0.0 MB
+    >180d        0 files        0.0 MB
+    >90d         0 files        0.0 MB
+    >30d         0 files        0.0 MB
+    all          5 files        0.0 MB
+  /mnt
+    >365d        0 files        0.0 MB
+    >180d        0 files        0.0 MB
+    >90d         0 files        0.0 MB
+    >30d         0 files        0.0 MB
+    all          0 files        0.0 MB
+-- oldest 25 files in data-like folders (date, size, path) outside docker internals
+2023-09-29        402 /root/router.<long>
+2023-09-29        472 /root/router.bak-20261207/mmm_mail4root
+2023-09-29        514 /root/router.bak-20261207/00_exim4-config_header
+2023-09-29        556 /root/router.<long>
+2023-09-29        607 /root/router.<long>
+2023-09-29        646 /root/router.<long>
+2023-09-29        878 /root/router.bak-20261207/500_exim4-config_hubuser
+2023-09-29       1594 /root/router.<long>
+2024-06-17        328 /root/router.bak-20261207/800_exim4-config_maildrop
+2024-06-17        408 /root/router.bak-20261207/700_exim4-config_procmail
+2024-06-17       2109 /root/router.<long>
+2025-02-08        900 /root/router.bak-20261207/850_exim4-config_lowuid
+2025-03-05        220 /home/pulsar/.bash_logout
+2025-03-05        220 /home/ubuntu/.bash_logout
+2025-03-05        807 /home/pulsar/.profile
+2025-03-05        807 /home/ubuntu/.profile
+2025-03-05       3771 /home/pulsar/.bashrc
+2025-03-05       3771 /home/ubuntu/.bashrc
+2025-04-09        132 /root/.profile
+2025-04-09       3106 /root/.bashrc
+2025-10-24        120 /var/backups/dpkg.statoverride.4.gz
+2025-10-24        120 /var/backups/dpkg.statoverride.5.gz
+2025-10-24        120 /var/backups/dpkg.statoverride.6.gz
+2025-10-24        294 /var/backups/dpkg.diversions.1.gz
+2025-10-24        294 /var/backups/dpkg.diversions.2.gz
+-- largest 25 files in data-like folders (size MB, date, path)
+-- /var/backups in full (date, size MB, path)
+2025-10-24       0.0 MB  /var/backups/dpkg.statoverride.4.gz
+2025-10-24       0.0 MB  /var/backups/dpkg.statoverride.5.gz
+2025-10-24       0.0 MB  /var/backups/dpkg.statoverride.6.gz
+2025-10-24       0.0 MB  /var/backups/dpkg.diversions.0
+2025-10-24       0.0 MB  /var/backups/dpkg.diversions.1.gz
+2025-10-24       0.0 MB  /var/backups/dpkg.diversions.2.gz
+2025-10-24       0.0 MB  /var/backups/dpkg.diversions.3.gz
+2025-10-24       0.0 MB  /var/backups/dpkg.diversions.4.gz
+2025-10-24       0.0 MB  /var/backups/dpkg.diversions.5.gz
+2025-10-24       0.0 MB  /var/backups/dpkg.diversions.6.gz
+2025-11-01       0.2 MB  /var/backups/dpkg.status.6.gz
+2026-04-16       0.2 MB  /var/backups/dpkg.status.5.gz
+2026-04-16       0.0 MB  /var/backups/dpkg.arch.6.gz
+2026-04-16       0.0 MB  /var/backups/alternatives.tar.0
+2026-04-16       0.0 MB  /var/backups/apt.extended_states.6.gz
+2026-04-17       0.2 MB  /var/backups/dpkg.status.4.gz
+2026-04-17       0.0 MB  /var/backups/dpkg.arch.5.gz
+2026-04-17       0.0 MB  /var/backups/apt.extended_states.5.gz
+2026-04-18       0.0 MB  /var/backups/dpkg.arch.4.gz
+2026-05-05       0.0 MB  /var/backups/dpkg.statoverride.0
+2026-05-05       0.0 MB  /var/backups/dpkg.statoverride.1.gz
+2026-05-05       0.0 MB  /var/backups/dpkg.statoverride.2.gz
+2026-05-05       0.0 MB  /var/backups/dpkg.statoverride.3.gz
+2026-05-05       0.2 MB  /var/backups/dpkg.status.3.gz
+2026-05-05       0.0 MB  /var/backups/apt.extended_states.4.gz
+2026-05-06       0.0 MB  /var/backups/dpkg.arch.3.gz
+2026-05-11       0.2 MB  /var/backups/dpkg.status.2.gz
+2026-05-11       0.0 MB  /var/backups/apt.extended_states.3.gz
+2026-05-12       0.0 MB  /var/backups/dpkg.arch.2.gz
+2026-05-13       0.2 MB  /var/backups/dpkg.status.1.gz
+2026-05-13       0.0 MB  /var/backups/apt.extended_states.2.gz
+2026-05-14       0.0 MB  /var/backups/dpkg.arch.1.gz
+2026-11-05       0.0 MB  /var/backups/apt.extended_states.0
+2026-11-05       0.0 MB  /var/backups/apt.extended_states.1.gz
+2026-11-05       0.8 MB  /var/backups/dpkg.status.0
+2026-11-06       0.0 MB  /var/backups/dpkg.arch.0
+2026-12-18       0.0 MB  <long>.pgdump.counts
+2026-12-18       0.0 MB  <long>.pgdump.counts.new
+2026-12-18       1.4 MB  <long>.pgdump
+2026-12-18       3.0 MB  <long>.pgdump
+2026-12-19       1.5 MB  <long>.pgdump
+2026-12-19       1.5 MB  <long>.pgdump
+2026-12-19       1.5 MB  <long>.pgdump
+-- docker volumes: name, size, newest and oldest file date
+  <long>  39M  oldest/newest: 2026-04-16 2026-04-16  used by: nothing
+  <long>  4.0K  oldest/newest:  used by: platform-hub-cert-1,
+  platform_control-db-data  152M  oldest/newest: 2026-12-07 2026-12-19  used by: platform-db-1,
+  platform_control-exim4-config  508K  oldest/newest: 2026-05-05 2026-12-19  used by: platform-hub-mail-1,
+  platform_control-exim4-logs  14M  oldest/newest: 2026-12-19 2026-12-19  used by: platform-hub-mail-1,
+  platform_control-exim4-mailboxes  4.0K  oldest/newest:  used by: platform-hub-mail-1,
+  platform_control-exim4-spool  2.3M  oldest/newest: 2026-12-08 2026-12-19  used by: platform-hub-mail-1,
+  platform_control-redis-data  8.0K  oldest/newest: 2026-12-12 2026-12-12  used by: platform-redis-1,
+  platform_pulsar-hub-data  200K  oldest/newest: 2026-12-07 2026-12-19  used by: platform-app-worker-1,platform-app-scheduler-1,platform-app-99,
+  rakazo_appdata  322M  oldest/newest: 2026-11-05 2026-11-27  used by: rakazo-worker-1,rakazo-api-1,rakazo-supervisor-1,
+  rakazo_pgdata  93M  oldest/newest: 2026-11-05 2026-12-19  used by: rakazo-postgres-1,
+  rakazo_webassets  39M  oldest/newest: 2026-12-15 2026-12-15  used by: rakazo-web-1,
+  sticks-engine_sticks-engine-data  176K  oldest/newest: 2026-12-07 2026-12-19  used by: platform-app-99,rokct-sticks-engine,
+  sticks-engine_sticks-engine-db  82M  oldest/newest: 2026-12-07 2026-12-18  used by: sticks-engine-postgres-1,
+-- docker disk use
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          20        19        19.02GB   18.17GB (95%)
+Containers      25        24        338.8MB   0B (0%)
+Local Volumes   14        13        771.6MB   40.46MB (5%)
+Build Cache     98        0         6.698GB   5.874GB
+-- stopped containers (name, image, status)
+sticks-engine-postgres-1	ghcr.io/rokctai/occultation/rpanel-db:latest	Exited (0) 27 hours ago
+-- cron and timers that write files
+/etc/cron.d: certbot e2scrub_all sysstat  /etc/cron.daily: apport apt-compat dpkg exim4-base logrotate man-db rokct-docker-clean sysstat  /etc/cron.weekly: man-db 
+NEXT                            LEFT LAST                              PASSED UNIT                           ACTIVATES
+Sat 2026-12-19 18:56:11 UTC 3min 59s Sat 2026-12-19 17:13:45 UTC 1h 38min ago fwupd-refresh.timer            fwupd-refresh.service
+Sat 2026-12-19 19:00:00 UTC     7min Sat 2026-12-19 18:50:04 UTC  2min 8s ago sysstat-collect.timer          sysstat-collect.service
+Sat 2026-12-19 22:09:28 UTC 3h 17min Sat 2026-12-19 10:44:32 UTC       8h ago apt-daily.timer                apt-daily.service
+Sat 2026-12-19 23:10:16 UTC 4h 18min Sat 2026-12-19 08:21:31 UTC      10h ago motd-news.timer                motd-news.service
+Sat 2026-12-19 23:53:49 UTC  5h 1min Sat 2026-12-19 06:44:20 UTC      12h ago certbot.timer                  certbot.service
+Sun 2026-12-20 00:00:00 UTC  5h 7min Sat 2026-12-19 00:00:01 UTC      18h ago dpkg-db-backup.timer           dpkg-db-backup.service
+Sun 2026-12-20 00:00:00 UTC  5h 7min Sat 2026-12-19 00:00:01 UTC      18h ago exim4-base.timer               exim4-base.service
+Sun 2026-12-20 00:00:00 UTC  5h 7min Sat 2026-12-19 00:00:01 UTC      18h ago sysstat-rotate.timer           sysstat-rotate.service
+Sun 2026-12-20 00:07:00 UTC 5h 14min Sat 2026-12-19 00:07:23 UTC      18h ago sysstat-summary.timer          sysstat-summary.service
+Sun 2026-12-20 00:25:53 UTC 5h 33min Sat 2026-12-19 00:05:21 UTC      18h ago logrotate.timer                logrotate.service
+Sun 2026-12-20 03:10:29 UTC       8h Sun 2026-12-13 03:10:22 UTC            - e2scrub_all.timer              e2scrub_all.service
+Sun 2026-12-20 06:08:07 UTC      11h Sat 2026-12-19 06:14:27 UTC      12h ago apt-daily-upgrade.timer        apt-daily-upgrade.service
+Sun 2026-12-20 07:14:50 UTC      12h Sat 2026-12-19 07:14:50 UTC      11h ago update-notifier-download.timer update-notifier-download.service
+Sun 2026-12-20 07:24:13 UTC      12h Sat 2026-12-19 07:24:13 UTC      11h ago systemd-tmpfiles-clean.timer   systemd-tmpfiles-clean.service
+Sun 2026-12-20 10:59:30 UTC      16h Sat 2026-12-19 08:21:31 UTC      10h ago man-db.timer                   man-db.service
+Mon 2026-12-21 01:33:23 UTC 1 day 6h Mon 2026-12-14 00:34:20 UTC            - fstrim.timer                   fstrim.service
+Mon 2026-12-21 01:53:03 UTC 1 day 7h Sun 2026-12-13 10:32:50 UTC            - update-notifier-motd.timer     update-notifier-motd.service
+-                                  - -                                      - apport-autoreport.timer        apport-autoreport.service
+-                                  - -                                      - snapd.snap-repair.timer        snapd.snap-repair.service
+-                                  - -                                      - ua-timer.timer                 ua-timer.service
+
+20 timers listed.
+== end ==
