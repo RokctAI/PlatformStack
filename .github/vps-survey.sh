@@ -42,7 +42,7 @@ hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
 MARK=item85-$(date -u +%s)
-echo "== item 85 read-only pass 4, marker $MARK, $(date -u +%FT%TZ) =="
+echo "== item 85 read-only pass 5, marker $MARK, $(date -u +%FT%TZ) =="
 echo "-- containers"; $D ps --format '{{.Names}}\t{{.Image}}\t{{.Status}}' | grep -iE 'stick|engine|gateway|pulsar|platform-app|postgres' | redact
 ENGINE=$($D ps --format '{{.Names}}' | grep -E '^rokct-sticks-engine$|sticks-engine$|^sticks-engine-[0-9]+$' | grep -v postgres | head -1); echo "engine=$ENGINE"
 $D ps --format '{{.Names}}' | sort | tr '\n' ' '; echo
@@ -56,13 +56,7 @@ for c in platform-db-1 rakazo-postgres-1; do
   done
 done
 echo "engdb=$ENGDB engine_db=$EDB"
-eq() { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "$2" -At -F" | " -c "$1"' sh "$1" "$EDB" 2>&1 | cut -c1-300 | redact; }
-echo "-- runs columns"; eq "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_name='runs' and table_schema='public'"
-echo "-- tables that hold the host 9b46ca6d9354 (computer, device, machine, connection tables)"
-for t in $(eq "select table_name from information_schema.tables where table_schema='public' and table_name ~* 'computer|device|machine|connection|sandbox|helper|runtime|terminal'"); do
-  echo "  $t: $(eq "select count(*) from \"$t\" x where x::text like '%9b46ca6d9354%'") of $(eq "select count(*) from \"$t\"")"
-done
-echo "-- same host anywhere in runs (other statuses)"; eq "select status, count(*) from runs where coalesce(error,'') like '%9b46ca6d9354%' group by 1"
-echo "-- kind of run for the 4 DNS runs (non-text columns only)"
-eq "select to_char(r.\"createdAt\",'MM-DD HH24:MI'), r.status, (select string_agg(k||'='||left(v,40), ' ') from jsonb_each_text(to_jsonb(r) - 'error' - 'input' - 'output' - 'prompt' - 'messages' - 'result' - 'summary' - 'title') e(k,v) where k ~* 'adapter|runtime|kind|type|source|trigger|computer|device|model') from runs r where r.error like '%9b46ca6d9354%' order by 1"
+eq() { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "$2" -At -F" | " -c "$1"' sh "$1" "$EDB" 2>&1 | cut -c1-700 | redact; }
+echo "-- the 7 failed runs of 17 to 18 Dec: when | model | error message from the provider"
+eq "select to_char(\"createdAt\",'MM-DD HH24:MI'), \"modelProvider\"||'/'||\"modelId\", trigger, left(regexp_replace(coalesce(error,''), '\s+', ' ', 'g'), 600) from runs where status='failed' and \"createdAt\" >= '2026-12-17' order by 1" | cut -c1-700
 echo "== end $MARK =="
