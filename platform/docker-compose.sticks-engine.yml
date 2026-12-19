@@ -83,6 +83,9 @@ services:
       # Claude first (one model overloaded), Groq last (all of Anthropic down; off until the gateway has a Groq key).
       STICKS_BACKUP_MODELS: ${STICKS_BACKUP_MODELS:-anthropic/claude-opus-5-5,anthropic/claude-sonnet-5-5,anthropic/claude-haiku-5-5,groq/openai/gpt-oss-120b}
       STICKS_GATEWAY_KEY: ${STICKS_GATEWAY_KEY:?set STICKS_GATEWAY_KEY}
+      # The hub's own team space (sticks-server #373, v1.14.0): the hub owner's next sign-in makes the "Sticks hub"
+      # space with its senior chief of staff and the Reliability engineer, and archives the old one. On (Ray, 2026-12-19).
+      STICKS_HUB_TEAM_SPACE: ${STICKS_HUB_TEAM_SPACE:-1}
     # The Sticks GitHub App (optional; GitHub tools stay hidden without it): GITHUB_APP_ID, GITHUB_APP_SLUG,
     # GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, GITHUB_APP_PRIVATE_KEY_B64. The deploy writes this file from
     # occultation production.env (STICKS_GITHUB_APP_*); the entrypoint turns them into secrets files.
