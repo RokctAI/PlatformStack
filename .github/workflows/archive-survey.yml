@@ -1,0 +1,48 @@
+name: Archive survey (read-only, temporary)
+# Temporary: lists what the Master VPS holds and how old it is, for the year-old archive sweep.
+# Removed from the branch before its PR merges. Same read-only login pattern as vps-survey.yml.
+on:
+  push:
+    branches: [ claude/project-thread-iwbyp9 ]
+    paths: [ '.github/workflows/archive-survey.yml' ]
+permissions:
+  contents: write
+concurrency:
+  group: archive-survey
+  cancel-in-progress: false
+jobs:
+  survey:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        continue-on-error: true
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT || github.token }}
+      - name: Survey
+        env:
+          S_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          S_USER: ${{ secrets.MASTER_VPS_USER }}
+          S_PASS: ${{ secrets.MASTER_VPS_PASSWORD }}
+        run: |
+          H="$S_HOST"; U="${S_USER:-root}"; P="$S_PASS"; SRC=secrets
+          F=overrides/occultation/.env/production.env
+          if [ -z "$H$P" ] && [ -f "$F" ]; then
+            H=$(grep -E '^MASTER_VPS_HOST=' "$F" | head -1 | cut -d= -f2- | tr -d "'\"\r ")
+            U=$(grep -E '^MASTER_VPS_USER=' "$F" | head -1 | cut -d= -f2- | tr -d "'\"\r "); U=${U:-root}
+            P=$(grep -E '^MASTER_VPS_PASSWORD=' "$F" | head -1 | cut -d= -f2- | sed "s/\r$//; s/^'\(.*\)'$/\1/; s/^\"\(.*\)\"$/\1/")
+            SRC=production.env
+          fi
+          echo "::add-mask::$H"; echo "::add-mask::$P"
+          mkdir -p survey; OUT=survey/archive-report.txt
+          echo "creds_source=$SRC" > $OUT
+          sudo apt-get install -y -qq sshpass >/dev/null
+          export SSHPASS="$P"
+          sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o PubkeyAuthentication=no "$U@$H" 'bash -s' < .github/archive-survey/survey.sh >> $OUT 2>&1 || echo "SSH_EXIT=$?" >> $OUT
+          sed -i "s/$(printf '%s' "$H" | sed 's/[.[\*^$/]/\\&/g')/<HOST>/g" $OUT || true
+          git config user.name "archive-survey"; git config user.email "actions@github.com"
+          git add survey && git commit -qm "Archive survey result"
+          for i in 1 2 3; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && break; sleep 3; done
+# run 1
