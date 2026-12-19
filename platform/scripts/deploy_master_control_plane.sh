@@ -80,6 +80,9 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   (test -s sticks-engine.env || printf 'STICKS_DB_PASSWORD=%s\n' $(openssl rand -hex 24) >sticks-engine.env) &&
   chmod 600 sticks-engine.env &&
   (grep -q '^STICKS_GATEWAY_KEY=' sticks-engine.env || printf 'STICKS_GATEWAY_KEY=%s\n' $(openssl rand -hex 32) >>sticks-engine.env) &&
+  # Every hub database backed up and read back before anything changes (scripts/hub_db_backup.sh).
+  echo "Containers running before this deploy: $(docker ps -q | wc -l)" &&
+  bash scripts/hub_db_backup.sh &&
   # One Postgres per server (Ray 2026-12-18): the engine's database moves into the hub Postgres once, backed up
   # and checked table by table first; every deploy keeps the engine on the hub password (scripts/engine_db_move.sh).
   DBPW="$DBPW" bash scripts/engine_db_move.sh &&
@@ -133,4 +136,7 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   # VPS backup timers (platform/backup): warns and carries on, so a backup problem never blocks a hub deploy.
   (bash backup/install.sh .env || echo '::warning title=VPS backups::backup install failed; see the step log') &&
   echo 'Restarting rokct-ingress so it reads the shipped ingress script and the new container addresses' &&
-  docker compose restart ingress
+  docker compose restart ingress &&
+  # What runs on the server after this deploy (Ray 2026-12-19 "Count them live").
+  echo "Containers running now: $(docker ps -q | wc -l) (stopped and kept: $(docker ps -aq --filter status=exited | wc -l))" &&
+  docker ps --format '{{.Names}}\t{{.Status}}' | sort
