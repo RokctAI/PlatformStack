@@ -195,6 +195,8 @@ services:
     environment:
       SITE_NAME: ${SITE_NAME:-platform.usesticks.com}
       HUB_UPSTREAM: http://app:8000
+      # One Pulsar site for every business (<abbr>.usesticks.com). Empty: no business addresses are served.
+      BUSINESS_BASE_DOMAIN: ${BUSINESS_BASE_DOMAIN:-}
     volumes:
       - ./pulsar/ingress/entrypoint.sh:/rokct/entrypoint.sh:ro
       - ./pulsar/ingress/status:/rokct/status:ro
@@ -231,6 +233,7 @@ services:
       SITE_NAME: ${SITE_NAME:-platform.usesticks.com}
       MAIL_HOSTNAME: ${SMTP_SERVER:-mail.rokct.ai}
       LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-}
+      BUSINESS_BASE_DOMAIN: ${BUSINESS_BASE_DOMAIN:-}
     volumes:
       - ./pulsar/ingress/hub-cert.sh:/rokct/hub-cert.sh:ro
       - ./sites/routes:/rokct/routes:ro

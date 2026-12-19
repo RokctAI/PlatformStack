@@ -27,7 +27,8 @@ from pathlib import Path
 PLATFORM = Path(__file__).resolve().parents[1]
 ENTRYPOINT = PLATFORM / "pulsar" / "ingress" / "entrypoint.sh"
 NGINX_IMAGE = "nginx:1.30.9-alpine"
-DOMAINS = ("hub.test", "shop.test", "app.test")
+DOMAINS = ("hub.test", "shop.test", "app.test", "acm.biz.test")
+# one business address on the one Pulsar site (BUSINESS_BASE_DOMAIN), with a certificate when tls
 
 
 def build(tls):
@@ -44,6 +45,7 @@ def build(tls):
                             "-subj", f"/CN={d}", "-keyout", str(live / "privkey.pem"),
                             "-out", str(live / "fullchain.pem")], check=True, capture_output=True)
     (work / "routes.list").write_text("shop.test static:shop\napp.test http://app2:8000\n")
+    (work / "businesses.list").write_text("acm.biz.test\n")
     src = ENTRYPOINT.read_text().split("rm -f /etc/nginx/conf.d/default.conf")[0]
     for old, new in (("/etc/nginx", work / "nginx"), ("/etc/letsencrypt", work / "le"),
                      ("/var/cache/nginx", work / "cache"), ("/var/www/acme", work / "www"),
@@ -51,7 +53,8 @@ def build(tls):
         src = src.replace(old, str(new))
     script = work / "render.sh"
     script.write_text(src + "\nwrite || true\n")
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "SITE_NAME": "hub.test"}
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "SITE_NAME": "hub.test",
+           "BUSINESS_BASE_DOMAIN": "biz.test", "BUSINESS_HOSTS_FILE": str(work / "businesses.list")}
     subprocess.run(["sh", str(script)], env=env, check=True, capture_output=True)
     (work / "nginx.conf").write_text(
         "events {}\nhttp {\n    include /etc/nginx/mime.types;\n    include %s/nginx/conf.d/*.conf;\n}\n" % work)
