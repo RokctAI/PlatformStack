@@ -1,0 +1,14 @@
+name: Archive and backup check
+on:
+  pull_request:
+    paths: ["platform/archive/**", "platform/backup/**", "platform/scripts/tests/test_archive.py", "platform/scripts/tests/test_backup.py"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: python3 platform/scripts/tests/test_archive.py
+      - run: python3 platform/scripts/tests/test_backup.py
+      - run: bash -n platform/archive/archive.sh && bash -n platform/archive/install.sh

@@ -45,4 +45,4 @@ jobs:
           git config user.name "archive-survey"; git config user.email "actions@github.com"
           git add survey && git commit -qm "Archive survey result"
           for i in 1 2 3; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && break; sleep 3; done
-# run 1
+# run 2 dry run

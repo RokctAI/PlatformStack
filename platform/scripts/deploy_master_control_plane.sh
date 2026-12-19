@@ -110,5 +110,7 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   docker compose up -d &&
   # VPS backup timers (platform/backup): warns and carries on, so a backup problem never blocks a hub deploy.
   (bash backup/install.sh .env || echo '::warning title=VPS backups::backup install failed; see the step log') &&
+  # Monthly archive sweep (platform/archive): OFF unless ARCHIVE_ENABLED=yes; never blocks a hub deploy.
+  (bash archive/install.sh .env || echo '::warning title=Archive sweep::archive install failed; see the step log') &&
   echo 'Restarting rokct-ingress so it reads the shipped ingress script and the new container addresses' &&
   docker compose restart ingress
