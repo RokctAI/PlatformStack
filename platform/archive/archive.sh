@@ -8,13 +8,19 @@ set -Eeuo pipefail
 umask 077
 LIB_DIR=${ROKCT_ARCHIVE_LIB:-/usr/local/lib/rokct-archive}
 ENV_FILE=${ROKCT_ARCHIVE_ENV:-/etc/rokct/archive.env}
-die() { printf 'rokct-archive: FAILED: %s\n' "$*" >&2; exit 1; }
+die() {
+  printf 'rokct-archive: FAILED: %s\n' "$*" >&2
+  exit 1
+}
 env_value() { grep -m1 "^$1=" "$ENV_FILE" 2>/dev/null | cut -d= -f2- | tr -d '\r' || true; }
 
 [ -r "$ENV_FILE" ] || die "$ENV_FILE is missing; install.sh writes it"
-TARGET=$(env_value ARCHIVE_TARGET); TARGET=${TARGET:-github:RokctAI/platform-archive}
-AGE=$(env_value ARCHIVE_AGE_DAYS); AGE=${AGE:-365}
-FOLDERS=$(env_value ARCHIVE_FOLDERS); FOLDERS=${FOLDERS:-/var/backups/rokct}
+TARGET=$(env_value ARCHIVE_TARGET)
+TARGET=${TARGET:-github:RokctAI/platform-archive}
+AGE=$(env_value ARCHIVE_AGE_DAYS)
+AGE=${AGE:-365}
+FOLDERS=$(env_value ARCHIVE_FOLDERS)
+FOLDERS=${FOLDERS:-/var/backups/rokct}
 ARCHIVE_PASSPHRASE=$(env_value BACKUP_PASSPHRASE)
 GITHUB_TOKEN=$(env_value MONOREPO_PAT)
 [ -n "$ARCHIVE_PASSPHRASE" ] || die "BACKUP_PASSPHRASE is empty in $ENV_FILE"
