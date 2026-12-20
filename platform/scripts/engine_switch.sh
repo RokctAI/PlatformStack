@@ -130,7 +130,10 @@ wait_healthy() { # seconds -> 0 when healthy
 watch_engine() { # seconds, restart count before it took work -> 0 when the engine stays up that long: no restart,
   # still running, not unhealthy (prints why it failed on stdout, progress on stderr)
   local end=$((SECONDS + $1)) first=$2 now restarts running health
-  [ "$first" = gone ] && { echo "the engine container is gone"; return 1; }
+  if [ "$first" = gone ]; then
+    echo "the engine container is gone"
+    return 1
+  fi
   echo "Watching the new engine for $1s after it took work" >&2
   while :; do
     now=$(docker inspect -f '{{.RestartCount}} {{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' \
