@@ -53,7 +53,7 @@
       "app": "STICKS",
       "signup": true,
       "env": {
-        "ROKCT_BASE_URL": "https://platform.usesticks.com"
+        "ROKCT_BASE_URL": "https://sp.usesticks.com"
       }
     },
     {
