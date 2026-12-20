@@ -49,6 +49,9 @@ for id in $(docker ps -q --filter health=unhealthy); do
   else
     log "$name was unhealthy: restart failed"
   fi
-  { [ -n "$kept" ] && printf '%s\n' "$kept"; echo "$now"; } >"$hist"
+  {
+    [ -n "$kept" ] && printf '%s\n' "$kept"
+    echo "$now"
+  } >"$hist"
 done
 exit 0
