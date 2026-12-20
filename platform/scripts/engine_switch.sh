@@ -12,7 +12,12 @@
 #  3. Start the new image and wait for its health check.
 #     The drain flag is kept in the engine database, so the new engine boots still draining: once it is healthy,
 #     POST /internal/resume lets work in again (without it every app write answers 503 "moving").
-#  4. If the new engine never gets healthy: put the old image back, start it again and POST /internal/resume, so
+#  3b. Watch the new engine for ENGINE_WATCH seconds (default 60; 0 turns the watch off) after it takes work: an engine
+#     that passes its health check and then crashes on its first routine or app call would otherwise stay live and
+#     restart in a loop. If in that time the container restarts, stops or turns unhealthy, work is drained again and
+#     the switch is undone as in step 4. Work done in that minute stays in the database: the old engine starts on it as
+#     it is, and step 5 saves it to engine-after-failed-switch-<time>.pgdump before any restore (queue item 199).
+#  4. If the new engine never gets healthy, or fails the watch: put the old image back, start it again and POST /internal/resume, so
 #     the server ends where it began, and the deploy fails. The new image is written down as failed
 #     (ENGINE_SWITCH_STATE, default /etc/rokct/engine-bad-image).
 #  5. If the old engine can't get healthy either (the new one may have changed the database as it booted), the
@@ -35,6 +40,8 @@ db=sticks_shared
 backups=${ENGINE_SWITCH_BACKUPS:-/var/backups/rokct}
 keep=${ENGINE_SWITCH_KEEP:-3}
 health_wait=${ENGINE_HEALTH_WAIT:-180}
+watch=${ENGINE_WATCH:-60}
+case "$watch" in "" | *[!0-9]*) watch=60 ;; esac
 bad_file=${ENGINE_SWITCH_STATE:-/etc/rokct/engine-bad-image}
 bad_hold=${ENGINE_BAD_HOLD_HOURS:-24}
 case "$bad_hold" in "" | *[!0-9]*) bad_hold=24 ;; esac
@@ -120,6 +127,36 @@ wait_healthy() { # seconds -> 0 when healthy
   return 1
 }
 
+watch_engine() { # seconds, restart count before it took work -> 0 when the engine stays up that long: no restart,
+  # still running, not unhealthy (prints why it failed on stdout, progress on stderr)
+  local end=$((SECONDS + $1)) first=$2 now restarts running health
+  if [ "$first" = gone ]; then
+    echo "the engine container is gone"
+    return 1
+  fi
+  echo "Watching the new engine for $1s after it took work" >&2
+  while :; do
+    now=$(docker inspect -f '{{.RestartCount}} {{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' \
+      "$name" 2>/dev/null || echo gone)
+    read -r restarts running health <<<"$now"
+    if [ "$restarts" = gone ]; then
+      echo "the engine container is gone"
+      return 1
+    elif [ "$restarts" != "$first" ]; then
+      echo "the engine restarted ($((restarts - first)) times) after it took work"
+      return 1
+    elif [ "$running" != true ]; then
+      echo "the engine stopped after it took work"
+      return 1
+    elif [ "$health" = unhealthy ]; then
+      echo "the engine turned unhealthy after it took work"
+      return 1
+    fi
+    [ $SECONDS -ge $end ] && return 0
+    sleep 3
+  done
+}
+
 old_image=$(docker inspect -f '{{.Image}}' "$name" 2>/dev/null || true)
 engine_image=$("${compose[@]}" config --images | grep -m1 sticks-engine || true)
 "${compose[@]}" pull
@@ -127,9 +164,9 @@ new_image=$(docker image inspect -f '{{.Id}}' "$engine_image" 2>/dev/null || tru
 
 if [ -n "$old_image" ] && [ -n "$new_image" ] && [ "$new_image" != "$old_image" ] && [ -f "$bad_file" ] &&
   [ "$(cut -d' ' -f1 "$bad_file")" = "$new_image" ] && [ -z "$(find "$bad_file" -mmin +$((bad_hold * 60)))" ]; then
-  # The same image failed its health check less than $bad_hold hours ago: keep the old engine, don't drain it.
+  # The same image failed its switch (health check or watch) less than $bad_hold hours ago: keep the old engine, don't drain it.
   docker tag "$old_image" "$engine_image"
-  echo "::error title=Engine pin skipped::$engine_image ($new_image) failed its health check at" \
+  echo "::error title=Engine pin skipped::$engine_image ($new_image) failed its switch at" \
     "$(cut -d' ' -f2 "$bad_file"); the engine stays on $old_image. It is tried again after ${bad_hold}h, or at once" \
     "when the pin moves to a new image (or delete $bad_file on the server)."
   exit 0
@@ -154,13 +191,19 @@ fi
 
 "${compose[@]}" up -d
 if wait_healthy "$health_wait"; then
+  restarts_before=$(docker inspect -f '{{.RestartCount}}' "$name" 2>/dev/null || echo gone) # read before it takes work
   engine_call POST /internal/resume >/dev/null
-  rm -f "$bad_file"
-  echo "New engine healthy and resumed"
-  exit 0
+  # Watched only after a real switch: with no old image (first start) or the same image there is nothing to go back to.
+  if [ -z "$old_image" ] || [ "$new_image" = "$old_image" ] || [ "$watch" = 0 ] || why=$(watch_engine "$watch" "$restarts_before"); then
+    rm -f "$bad_file"
+    echo "New engine healthy and resumed"
+    exit 0
+  fi
+  echo "::error title=Engine failed after taking work::$why; draining again and rolling back"
+  engine_call POST /internal/drain >/dev/null
+else
+  echo "::error title=Engine not healthy::the new engine did not become healthy; rolling back"
 fi
-
-echo "::error title=Engine not healthy::the new engine did not become healthy; rolling back"
 docker logs --tail 80 "$name" 2>&1 | tail -80 || true
 if [ -n "$new_image" ] && [ "$new_image" != "$old_image" ]; then
   mkdir -p "$(dirname "$bad_file")" && echo "$new_image $(date -u +%FT%TZ)" >"$bad_file" || true

@@ -19,7 +19,10 @@ stops, the old engine is resumed and the deploy fails. Older dumps beyond the ke
 
 Queue item 90: a new image that never gets healthy is rolled back and written down as failed; later deploys that
 pull the same image keep the old engine without draining it (for a day), and a new pin is tried at once. The database
-is restored only when the old engine can't start on it either, and only after the database as it is has been saved."""
+is restored only when the old engine can't start on it either, and only after the database as it is has been saved.
+
+Queue item 199: after the new engine takes work it is watched for a minute; one that then restarts, stops or turns
+unhealthy is drained again and rolled back the same way, and written down as failed."""
 import os
 import pathlib
 import subprocess
@@ -34,6 +37,8 @@ FAKE_DOCKER = r"""#!/usr/bin/env bash
 # Stand-in for docker. State lives in $FAKE; every call is logged to $FAKE/calls.log.
 #   tag: the image id the engine's tag points at; running: the image id the engine container runs.
 #   bad-<id>: that image never gets healthy; old-needs-restore: the old image is unhealthy until a restore.
+#   crash-<id> (restart, stopped or unhealthy): that image is healthy until it takes work (/internal/resume), then
+#   restarts, stops or turns unhealthy.
 set -euo pipefail
 echo "$*" >>"$FAKE/calls.log"
 cmd=$1; shift
@@ -51,6 +56,13 @@ inspect)
   if [ "$1" = -f ]; then fmt=$2; shift 2; fi
   case "$1:$fmt" in
   rokct-sticks-engine:*.Image*) cat "$FAKE/running" ;;
+  rokct-sticks-engine:*RestartCount*)
+    id=$(cat "$FAKE/running")
+    mode=; [ -f "$FAKE/crash-$id" ] && [ -f "$FAKE/resumed-$id" ] && mode=$(cat "$FAKE/crash-$id")
+    restarts=0 running=true health=healthy
+    case "$mode" in restart) restarts=2 ;; stopped) running=false ;; unhealthy) health=unhealthy ;; esac
+    case "$fmt" in *Running*) echo "$restarts $running $health" ;; *) echo "$restarts" ;; esac
+    ;;
   rokct-sticks-engine:*Health*)
     id=$(cat "$FAKE/running")
     if [ -f "$FAKE/bad-$id" ] || { [ "$id" = sha256:old ] && [ -f "$FAKE/old-needs-restore" ] && [ ! -f "$FAKE/restored" ]; }; then
@@ -73,7 +85,8 @@ exec)
   rokct-sticks-engine)
     case "$*" in
     *"/internal/idle"*) echo '{"idle": true}' ;;
-    *) echo '{}'; echo "${@: -1}" >>"$FAKE/engine-calls.log" ;;
+    *) echo '{}'; echo "${@: -1}" >>"$FAKE/engine-calls.log"
+       case "$*" in *"/internal/resume"*) touch "$FAKE/resumed-$(cat "$FAKE/running")" ;; esac ;;
     esac
     ;;
   *)
@@ -122,6 +135,15 @@ class Setup(unittest.TestCase):
         # The database as it is now is saved before anything is restored, in one transaction.
         self.assertLess(fn.index("pg_dump"), fn.index("--single-transaction"))
 
+    def test_the_watch_starts_after_the_engine_takes_work(self):
+        script = SWITCH.read_text()
+        body = script[script.index('"${compose[@]}" up -d\nif wait_healthy'):]
+        self.assertLess(body.index("POST /internal/resume"), body.index("watch_engine"))
+        self.assertLess(body.index("watch_engine"), body.index("New engine healthy and resumed"))
+        # A failed watch drains again before the rollback.
+        self.assertLess(body.index("Engine failed after taking work"), body.index("POST /internal/drain"))
+        self.assertLess(body.index("POST /internal/drain"), body.index('docker tag "$old_image"'))
+
 
 class Fixture(unittest.TestCase):
     def setUp(self):
@@ -148,6 +170,7 @@ class Fixture(unittest.TestCase):
             "ENGINE_DRAIN_MAX": "5",
             "ENGINE_HEALTH_WAIT": "2",
             "ENGINE_SWITCH_STATE": str(self.bad_file),
+            "ENGINE_WATCH": "1",
         }
 
     def run_switch(self, **env):
@@ -294,6 +317,77 @@ class Rollback(Fixture):
         self.assertIn("not restoring", r.stderr)
         self.assertIn("Restore it by hand", r.stdout)
         self.assertEqual(list(self.backups.glob("engine-after-failed-switch-*.pgdump")), [])
+
+
+class Watch(Fixture):
+    """Queue item 199: the new engine is watched after it takes work."""
+
+    def running(self):
+        return (self.fake / "running").read_text().strip()
+
+    def assert_rolled_back(self, r, why):
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("Engine failed after taking work", r.stdout)
+        self.assertIn(why, r.stdout)
+        self.assertEqual(self.running(), "sha256:old")
+        self.assertEqual(self.bad_file.read_text().split()[0], "sha256:new")
+        # Drained, resumed (new engine), drained again, resumed (old engine back).
+        self.assertEqual(self.engine_calls(), ["/internal/drain", "/internal/resume", "/internal/drain", "/internal/resume"])
+        self.assertIn("Old engine restored and resumed", r.stdout)
+        self.assertFalse((self.fake / "restored").exists(), "work done in that minute stays in the database")
+
+    def test_an_engine_that_restarts_after_taking_work_is_rolled_back(self):
+        (self.fake / "crash-sha256:new").write_text("restart")
+        self.assert_rolled_back(self.run_switch(), "the engine restarted (2 times)")
+
+    def test_an_engine_that_stops_after_taking_work_is_rolled_back(self):
+        (self.fake / "crash-sha256:new").write_text("stopped")
+        self.assert_rolled_back(self.run_switch(), "the engine stopped")
+
+    def test_an_engine_that_turns_unhealthy_after_taking_work_is_rolled_back(self):
+        (self.fake / "crash-sha256:new").write_text("unhealthy")
+        self.assert_rolled_back(self.run_switch(), "the engine turned unhealthy")
+
+    def test_the_failed_image_is_skipped_on_the_next_deploy(self):
+        (self.fake / "crash-sha256:new").write_text("restart")
+        self.run_switch()
+        (self.fake / "engine-calls.log").unlink()
+        r = self.run_switch()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Engine pin skipped", r.stdout + r.stderr)
+        self.assertEqual(self.engine_calls(), [])
+        self.assertEqual(self.running(), "sha256:old")
+
+    def test_restores_the_database_when_the_old_engine_cant_start_after_a_failed_watch(self):
+        (self.fake / "crash-sha256:new").write_text("restart")
+        (self.fake / "old-needs-restore").touch()
+        r = self.run_switch()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        saved = list(self.backups.glob("engine-after-failed-switch-*.pgdump"))
+        self.assertEqual(len(saved), 1, "the minute's work is saved before the restore")
+        self.assertTrue((self.fake / "restored").exists())
+        self.assertEqual(self.running(), "sha256:old")
+
+    def test_a_healthy_engine_passes_the_watch(self):
+        r = self.run_switch()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Watching the new engine for 1s", r.stderr)
+        self.assertEqual(self.running(), "sha256:new")
+        self.assertEqual(self.engine_calls(), ["/internal/drain", "/internal/resume"])
+
+    def test_no_watch_without_a_switch(self):
+        (self.fake / "pulled").write_text("sha256:old\n")
+        (self.fake / "crash-sha256:old").write_text("restart")
+        r = self.run_switch()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("Watching", r.stderr)
+
+    def test_the_watch_can_be_turned_off(self):
+        (self.fake / "crash-sha256:new").write_text("restart")
+        r = self.run_switch(ENGINE_WATCH="0")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("Watching", r.stderr)
+        self.assertEqual(self.running(), "sha256:new")
 
 
 if __name__ == "__main__":
