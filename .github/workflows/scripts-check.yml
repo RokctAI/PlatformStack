@@ -1,0 +1,30 @@
+name: Deployment script tests
+
+# Every test of the scripts that deploy, back up, move and heal the server, on every pull request. Before this, 4 of the
+# 21 test files ran, and only when a few named files changed (agent queue item 534).
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # The tests start a real Postgres and a real nginx where they find one. The runner brings Postgres.
+      - run: sudo apt-get install -qq -y nginx-light python3-yaml > /dev/null
+      - name: Run every test file, each in a process of its own
+        run: |
+          failed=0
+          for f in platform/scripts/tests/test_*.py; do
+            echo "::group::$f"
+            /usr/bin/python3 "$f" || { failed=1; bad="$bad $f"; }
+            echo "::endgroup::"
+          done
+          [ "$failed" = 0 ] || { echo "Failed:$bad"; exit 1; }
