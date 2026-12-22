@@ -239,6 +239,8 @@ check() {
     ok "the hub can make a platform administrator" || no "the hub is too old: it cannot make a platform administrator"
   docker exec "$app" python -c 'from pulsar.platform_workspaces import own_admin' >/dev/null 2>&1 &&
     ok "the hub keeps the owner's own Sticks account" || no "the hub is too old: after the switch the owner would be a new person to their Sticks (queue item 379)"
+  docker exec "$app" python -c 'from pulsar.two_factor_login import main' >/dev/null 2>&1 &&
+    ok "the two-factor setup can be opened again" || no "the hub is too old: closing the two-factor setup page would lock the owner out (queue item 380)"
   docker exec "$app" grep -q PULSAR_MULTI_TENANT /usr/local/bin/pulsar-entrypoint 2>/dev/null &&
     ok "the hub's start-up knows business mode" || no "the hub is too old: its start-up does not know business mode"
   compose config 2>/dev/null | grep -q '^ *PULSAR_MULTI_TENANT:' && ok "the compose file passes the business-mode settings" ||

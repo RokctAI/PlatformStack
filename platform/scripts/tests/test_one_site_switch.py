@@ -117,6 +117,7 @@ if args[0] == "exec":
     if prog[0] == "grep": sys.exit(1 if server.get("old_image") else 0)
     if prog[0] == "python":
         if "own_admin" in line: sys.exit(1 if server.get("no_own_admin") else 0)
+        if "two_factor_login" in line: sys.exit(1 if server.get("no_reset") else 0)
         if "register-all" in prog: out(json.dumps({"sticks-platforms": {"organization": "org-1"}}))
         out("HTTP 200")
     if prog[0] == "psql":
@@ -236,7 +237,8 @@ class Switch(unittest.TestCase):
 
     def test_what_is_not_ready_stops_the_switch_before_it_changes_anything(self):
         cases = [("PayFast", dict(payfast=2)), ("already been moved", dict(moved=True)), ("the hub is unhealthy", dict(health="unhealthy")),
-                 ("too old", dict(old_image=True)), ("a new person to their Sticks", dict(no_own_admin=True)), ("does not pass", dict(old_compose=True)), ("newer hub image", dict(newest="sha256:two")),
+                 ("too old", dict(old_image=True)), ("a new person to their Sticks", dict(no_own_admin=True)),
+                 ("lock the owner out", dict(no_reset=True)), ("does not pass", dict(old_compose=True)), ("newer hub image", dict(newest="sha256:two")),
                  ("not the hub", dict(name="hub other.example")), ("refuses the rename", dict(name="acme platform.usesticks.com"))]
         for said, change in cases:
             (self.fake / "server").write_text(json.dumps(dict(self.fine, **change)))
