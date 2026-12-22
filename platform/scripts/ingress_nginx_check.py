@@ -43,7 +43,7 @@ def build(tls):
         live.mkdir(parents=True, exist_ok=True)
         if tls:
             subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                            "-subj", f"/CN={d}", "-keyout", str(live / "privkey.pem"),
+                            "-subj", f"/CN={d[:64]}", "-keyout", str(live / "privkey.pem"),
                             "-out", str(live / "fullchain.pem")], check=True, capture_output=True)
     (work / "routes.list").write_text("shop.test static:shop\napp.test http://app2:8000\n")
     (work / "businesses.list").write_text("acm.biz.test\n%s\n" % LONG)
