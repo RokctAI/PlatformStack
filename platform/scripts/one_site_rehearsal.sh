@@ -133,6 +133,20 @@ walk(data, "")
 print("\n".join(out[:80]) + ("\n  ... %d more" % (len(out) - 80) if len(out) > 80 else ""))
 '
 }
+# One line on why a step failed, from its stderr: the last error line, with email addresses and the values Postgres
+# quotes in key errors ("Key (email)=(...)") taken out, at most 200 characters. The rest stays in the server-side log.
+reason() {
+  python3 -c '
+import re, sys
+lines = [l.strip() for l in open(sys.argv[1], errors="replace") if l.strip()]
+errs = [l for l in lines if re.search(r"(Error|Exception|error|refuse)", l)]
+line = (errs or lines or ["(nothing on stderr)"])[-1]
+line = re.sub(r"=\([^)]*\)", "=(...)", line)
+line = re.sub(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", "(email)", line)
+line = re.sub(r"DETAIL.*", "", line)
+print("".join(c for c in line if c.isprintable())[:200])
+' "$1"
+}
 live_sql() { docker exec -i "$LIVE_PG" psql -X -q -At -v ON_ERROR_STOP=1 -U postgres "$@"; }
 spare_sql() { docker exec -i "$R-pg" psql -X -q -At -v ON_ERROR_STOP=1 -U postgres "$@"; }
 
@@ -233,19 +247,33 @@ say "tables match: hub $live_hub_tables, engine $live_engine_tables"
 mark "engine: rename tenant hub to sticks-platforms on the copy"
 printf '%s\n' "$pg_pw" >"$work/secrets/db_password"
 chmod 755 "$work/secrets" && chmod 644 "$work/secrets/db_password" && chmod 777 "$work/out"
+# The engine command's own refusal (its last stderr line, a fixed sentence such as "drain the engine first") is the
+# one line it prints on failure (to stderr: stdout goes to counts); everything else stays in the server-side log.
 org() {
+  local err=$work/org.err rc=0
   docker run --rm --label "$LABEL=$R" --network "$R-net" --memory "$ENGINE_MEM" --cpus 1 \
     -e "STICKS_DATABASE_URL=postgresql://postgres@rehearsal-db:5432/$ENGINE_DB" -e STICKS_SECRETS_DIR=/secrets \
-    -v "$work/secrets:/secrets:ro" -v "$work/out:/out" --entrypoint node "$engine_image" "$ORG_CLI" rename-tenant "$@" 2>>"$log"
+    -v "$work/secrets:/secrets:ro" -v "$work/out:/out" --entrypoint node "$engine_image" "$ORG_CLI" rename-tenant "$@" 2>"$err" || rc=$?
+  cat "$err" >>"$log"
+  [ "$rc" -eq 0 ] || say "engine said: $(reason "$err")" >&2
+  return "$rc"
+}
+# Switch day drains the engine (POST /internal/drain) before the rename and resumes it after; the rename refuses an
+# engine that is not drained. On the copy no engine runs, so the drain mark is set and cleared in the copy itself.
+drain_copy() {
+  printf "CREATE TABLE IF NOT EXISTS sticks_drain (id smallint PRIMARY KEY CHECK (id = 1), draining boolean NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());\nINSERT INTO sticks_drain (id, draining) VALUES (1, %s) ON CONFLICT (id) DO UPDATE SET draining = EXCLUDED.draining, updated_at = now();\n" "$1" |
+    spare_sql -d "$ENGINE_DB" >>"$log" 2>&1
 }
 say "check (changes nothing):"
 org hub sticks-platforms "sp.$BASE_DOMAIN" --check | counts || fail "the engine rename check failed"
+drain_copy true || fail "could not mark the engine copy as drained"
 say "rename:"
 org hub sticks-platforms "sp.$BASE_DOMAIN" --backup /out/rename.json | counts || fail "the engine rename failed"
 say "way back:"
 org sticks-platforms hub "platform.$BASE_DOMAIN" --backup /out/back.json | counts || fail "the engine way back failed"
 say "rename again (the switched state):"
 org hub sticks-platforms "sp.$BASE_DOMAIN" --backup /out/rename2.json | counts || fail "the second engine rename failed"
+drain_copy false || fail "could not clear the engine copy's drain mark"
 rm -rf "$work/out" "$work/secrets"
 
 mark "hub: move the copy into business mode"
@@ -283,8 +311,12 @@ EOF
 )
 chown -R 999:999 "$work/root"
 hub() {
+  local err=$work/hub.err rc=0
   docker run --rm --label "$LABEL=$R" --network "$R-net" --memory "$HUB_MEM" --cpus 1 --user 999:999 \
-    --env-file "$work/hub.env" -v "$work/root:/srv/pulsar" --entrypoint python "$hub_image" "$@" 2>>"$log"
+    --env-file "$work/hub.env" -v "$work/root:/srv/pulsar" --entrypoint python "$hub_image" "$@" 2>"$err" || rc=$?
+  cat "$err" >>"$log"
+  [ "$rc" -eq 0 ] || say "hub said: $(reason "$err")" >&2
+  return "$rc"
 }
 say "dry run:"
 hub -m pulsar.business_mode_move | counts || fail "the move's dry run failed"
@@ -333,5 +365,10 @@ print("Administrator sign-in at sp.%s: HTTP %s" % (base, login))
 sys.exit(0 if sp == 200 and 400 <= none < 500 else 1)
 PY
 )
-docker exec -e "BASE=$BASE_DOMAIN" "$R-hub" python -c "$probe" || fail "the hub on the copy did not answer as expected"
+if ! docker exec -e "BASE=$BASE_DOMAIN" "$R-hub" python -c "$probe"; then
+  docker logs "$R-hub" >"$work/serve.err" 2>&1 || true
+  cat "$work/serve.err" >>"$log"
+  say "hub said: $(reason "$work/serve.err")" >&2
+  fail "the hub on the copy did not answer as expected"
+fi
 mark "done"
