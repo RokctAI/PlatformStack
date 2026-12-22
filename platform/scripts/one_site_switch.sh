@@ -70,7 +70,7 @@ NEED_MEM_MB=1280 # the spare Postgres and 512 MB margin; the hub's own memory is
 ENV_FILE=.env
 ENGINE_ENV_FILE=engine-hub.env # written whole by each deploy, which keeps Sticks Platforms' address (pulsar-deploy-run)
 HOSTS_FILE=sites/routes/businesses.list
-OUR_KEYS="PULSAR_MULTI_TENANT PULSAR_TENANT_BASE_DOMAIN BUSINESS_BASE_DOMAIN HUB_PUBLIC_URL"
+OUR_KEYS="PULSAR_MULTI_TENANT PULSAR_TENANT_BASE_DOMAIN BUSINESS_BASE_DOMAIN"
 
 say() { echo "one-site: $*"; }
 fail() {
@@ -241,6 +241,8 @@ check() {
     ok "the hub keeps the owner's own Sticks account" || no "the hub is too old: after the switch the owner would be a new person to their Sticks (queue item 379)"
   docker exec "$app" python -c 'from pulsar.two_factor_login import main' >/dev/null 2>&1 &&
     ok "the two-factor setup can be opened again" || no "the hub is too old: closing the two-factor setup page would lock the owner out (queue item 380)"
+  docker exec "$app" python -c 'from pulsar.http_api import App; App._at_home' >/dev/null 2>&1 &&
+    ok "sign-up, the prices and PayFast's notices keep answering at $site" || no "the hub is too old: after the switch sign-up and PayFast's notices would find nobody at $site (queue item 259)"
   docker exec "$app" grep -q PULSAR_MULTI_TENANT /usr/local/bin/pulsar-entrypoint 2>/dev/null &&
     ok "the hub's start-up knows business mode" || no "the hub is too old: its start-up does not know business mode"
   compose config 2>/dev/null | grep -q '^ *PULSAR_MULTI_TENANT:' && ok "the compose file passes the business-mode settings" ||
@@ -255,9 +257,6 @@ check() {
     ok "the engine can make the rename; rows it would change:"
     counts <"$work/check.json" | grep changes || true
   else no "the engine refuses the rename"; fi
-  # PayFast sends a subscription's notices to the address it was made with, which stops answering after the switch.
-  n=$(hub_docs "SELECT count(*) FROM \"tabPulsar Document\" WHERE doctype = 'PayFast Signup' AND coalesce(data::jsonb ->> 'payfast_token', '') <> '' AND coalesce(data::jsonb ->> 'state', '') NOT IN ('Cancelled', 'Failed')")
-  [ "$n" = 0 ] && ok "no PayFast subscription uses the old address" || no "$n PayFast subscriptions send their notices to the old address: move them first (queue item 129)"
   n=$(hub_docs "SELECT count(*) FROM \"tabPulsar Document\" WHERE doctype = 'Docker Instance' AND coalesce(data::jsonb ->> 'state', '') IN ('Running', 'Active')")
   [ "$n" = 0 ] || say "note: $n tenant dockers call the hub at its old address (queue item 259, after the switch)"
   hub_size=$(size_of "$hub_db")
@@ -532,8 +531,7 @@ moved || fail "the hub's records carry no business key"
 mark "9 of 12: business mode"
 set_env PULSAR_MULTI_TENANT 1
 set_env PULSAR_TENANT_BASE_DOMAIN "$base"
-set_env HUB_PUBLIC_URL "https://sp.$base"
-# The engine reads this at its next start, which is the deploy that follows (the website change).
+# The engine reads this at its next start, the next deploy.
 [ ! -f "$ENGINE_ENV_FILE" ] || set_env STICKS_HUB_SITE "sp.$base" "$ENGINE_ENV_FILE"
 hub -m pulsar.ignition --root /srv/pulsar migrate "$site" --engine pulsar >>"$log" || fail "the business-mode migrate failed"
 hub -m pulsar.engine_spaces platform --no-engine >>"$log" || fail "making Sticks Platforms failed"
@@ -582,4 +580,4 @@ finished=1
 set_state switched
 say "the hub was down for $(($(date +%s) - down_at))s"
 say "RESULT: switched. Backup kept on the server: $(basename "$backup")"
-say "next: merge the website change (PlatformStack #679), then sign in at $site with the two-factor code"
+say "next: sign in at $site with the two-factor code"

@@ -152,14 +152,15 @@ leftovers() {
 
 # Run inside a hub in business mode (BASE = the base domain): waits up to WAIT seconds for it to answer, then asks the
 # addresses and prints one line each. Exits 1 unless Sticks Platforms and the platform address answer, an address no
-# business has is refused, and the platform address names Sticks Platforms' own. It never signs in as the platform
-# administrator: the first sign-in there shows the two-factor setup code once, and that belongs to the person.
+# business has is refused, the platform address names Sticks Platforms' own, and it still lists the plans and takes
+# PayFast's notices, as usesticks.com and PayFast ask there. It never signs in as the platform administrator: the
+# two-factor setup belongs to the person.
 HUB_PROBE=$(
   cat <<'PY'
 import json, os, sys, time, urllib.request, urllib.error
 base = os.environ["BASE"]
 def call(host, path, body=None):
-    req = urllib.request.Request("http://127.0.0.1:8000" + path, json.dumps(body).encode() if body else None,
+    req = urllib.request.Request("http://127.0.0.1:8000" + path, None if body is None else json.dumps(body).encode(),
                                  {"Host": host, "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -180,13 +181,24 @@ try:
     named = out.get("site") == "https://sp." + base
 except (ValueError, AttributeError):
     named = False
+# What usesticks.com and PayFast ask for without a sign-in, at the platform address as before the switch (queue item 259).
+status, text = call("platform." + base, "/api/v1/method/rokct.platform.api", {"cmd": "control:get_subscription_plans", "payload": {}})
+try:
+    out = json.loads(text)
+    out = out.get("message") or out.get("data") or []
+    plans = len(out) if isinstance(out, list) else 0
+except (ValueError, AttributeError):
+    plans = 0
+notice = call("platform." + base, "/api/method/control:payfast_itn", {})[0]  # not signed, so the hub only logs it
 stranger = call("platform." + base, "/api/method/login", {"usr": "nobody-here@example.com", "pwd": "wrong"})[0]
 print("sp.%s ping: HTTP %s" % (base, sp))
 print("platform.%s ping: HTTP %s" % (base, plat))
 print("unknown address ping: HTTP %s" % none)
 print("platform address names Sticks Platforms' address: %s" % ("yes" if named else "no (HTTP %s)" % status))
+print("plans listed at the platform address: %s" % (plans or "none (HTTP %s)" % status))
+print("a PayFast notice at the platform address: HTTP %s" % notice)
 print("a stranger's sign-in at the platform address: HTTP %s" % stranger)
-sys.exit(0 if sp == 200 and plat == 200 and 400 <= none < 500 and named and stranger == 401 else 1)
+sys.exit(0 if sp == 200 and plat == 200 and 400 <= none < 500 and named and plans and notice == 200 and stranger == 401 else 1)
 PY
 )
 # Run inside the hub container: calls its engine listener (port 8001) as the engine does, for Sticks Platforms' address.

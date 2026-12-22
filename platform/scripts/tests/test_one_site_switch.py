@@ -34,7 +34,7 @@ WORKFLOWS = ROOT / ".github/workflows"
 TODAY = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
 SWITCH, BACK = "switch " + TODAY, "go back " + TODAY
 SECRET = "admin-password-not-for-logs"
-ENV = "DB_PASSWORD=db-password-not-for-logs\nADMIN_EMAIL=owner@example.org\nADMIN_PASSWORD=%s\nHUB_PUBLIC_URL=https://old.example\n" % SECRET
+ENV = "DB_PASSWORD=db-password-not-for-logs\nADMIN_EMAIL=owner@example.org\nADMIN_PASSWORD=%s\n" % SECRET
 ENGINE_ENV = "HUB_ADMIN_EMAIL=owner@example.org\nSTICKS_HUB_SITE=platform.usesticks.com\n"
 
 FAKE_DOCKER = r"""#!/usr/bin/env -S python3 -SE
@@ -117,6 +117,7 @@ if args[0] == "exec":
     if prog[0] == "grep": sys.exit(1 if server.get("old_image") else 0)
     if prog[0] == "python":
         if "own_admin" in line: sys.exit(1 if server.get("no_own_admin") else 0)
+        if "_at_home" in line: sys.exit(1 if server.get("no_home") else 0)
         if "two_factor_login" in line: sys.exit(1 if server.get("no_reset") else 0)
         if "register-all" in prog: out(json.dumps({"sticks-platforms": {"organization": "org-1"}}))
         out("HTTP 200")
@@ -131,7 +132,6 @@ if args[0] == "exec":
         elif 'FROM "user" u' in sql: print(1)
         elif "org_id" in sql: print("org-1")
         elif "column_name = 'tenant'" in sql: print(1 if server["moved"] else 0)
-        elif "PayFast Signup" in sql: print(server.get("payfast", 0))
         elif "Docker Instance" in sql: print(0)
         elif "doctype = 'Business'" in sql: print(server.get("businesses", 0))
         elif "pg_roles" in sql: print("p_hub_1")
@@ -236,7 +236,7 @@ class Switch(unittest.TestCase):
         self.assertIsNone(self.phase())
 
     def test_what_is_not_ready_stops_the_switch_before_it_changes_anything(self):
-        cases = [("PayFast", dict(payfast=2)), ("already been moved", dict(moved=True)), ("the hub is unhealthy", dict(health="unhealthy")),
+        cases = [("PayFast's notices would find nobody", dict(no_home=True)), ("already been moved", dict(moved=True)), ("the hub is unhealthy", dict(health="unhealthy")),
                  ("too old", dict(old_image=True)), ("a new person to their Sticks", dict(no_own_admin=True)),
                  ("lock the owner out", dict(no_reset=True)), ("does not pass", dict(old_compose=True)), ("newer hub image", dict(newest="sha256:two")),
                  ("not the hub", dict(name="hub other.example")), ("refuses the rename", dict(name="acme platform.usesticks.com"))]
@@ -277,8 +277,11 @@ class Switch(unittest.TestCase):
                          ("sticks-platforms sp.usesticks.com", True, True, True, False, 0))
         env = self.env_now()
         for want in ("PULSAR_MULTI_TENANT=1", "PULSAR_TENANT_BASE_DOMAIN=usesticks.com", "BUSINESS_BASE_DOMAIN=usesticks.com",
-                     "HUB_PUBLIC_URL=https://sp.usesticks.com", "ADMIN_PASSWORD=" + SECRET):
+                     "ADMIN_PASSWORD=" + SECRET):
             self.assertIn(want, env)
+        # Sign-up and PayFast keep the platform's address (queue item 259): no other one is set, and no website change follows.
+        self.assertNotIn("HUB_PUBLIC_URL", str(env))
+        self.assertNotIn("679", self.out)
         self.assertIn("STICKS_HUB_SITE=sp.usesticks.com\n", (self.platform / "engine-hub.env").read_text())
         self.assertEqual((self.platform / "sites/routes/businesses.list").read_text(), "sp.usesticks.com\n")
         self.assertEqual(self.phase(), "switched")
@@ -394,6 +397,55 @@ class Switch(unittest.TestCase):
         self.assertIn("phase: switched", self.out)
 
 
+class HubProbe(unittest.TestCase):
+    """The questions asked of the hub in business mode (one_site_lib.sh), against a stand-in hub."""
+
+    def ask(self, **change):
+        import http.server
+        import threading
+        answers = {("sp", "ping"): (200, {}), ("platform", "ping"): (200, {}),
+                   ("platform", "api.platform.hub"): (200, {"message": {"site": "https://sp.usesticks.com"}}),
+                   ("platform", "login"): (401, {}), ("platform", "control:payfast_itn"): (200, {}),
+                   ("platform", "rokct.platform.api"): (200, {"message": [{"name": "Pro"}, {"name": "Team"}]})}
+        answers.update({("platform", k): v for k, v in change.items()})
+
+        class Hub(http.server.BaseHTTPRequestHandler):
+            def answer(self):
+                size = int(self.headers.get("Content-Length") or 0)
+                self.rfile.read(size)
+                cmd = self.path.rsplit("/", 1)[-1]
+                status, body = answers.get((self.headers["Host"].split(".")[0], cmd), (404, {}))
+                if cmd == "control:payfast_itn" and self.command != "POST":
+                    status = 405
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(json.dumps(body).encode())
+            do_GET = do_POST = answer
+
+            def log_message(self, *args):
+                pass
+        hub = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+        threading.Thread(target=hub.serve_forever, daemon=True).start()
+        self.addCleanup(hub.server_close)
+        self.addCleanup(hub.shutdown)
+        lib = ROOT / "platform/scripts/one_site_lib.sh"
+        probe = subprocess.run(["bash", "-c", '. "$1"; printf %s "$HUB_PROBE"', "_", str(lib)], capture_output=True, text=True, check=True).stdout
+        r = subprocess.run(["python3", "-c", probe.replace("127.0.0.1:8000", "127.0.0.1:%d" % hub.server_port)], capture_output=True,
+                           text=True, env={"PATH": os.environ["PATH"], "BASE": "usesticks.com", "WAIT": "1", "no_proxy": "*"})
+        return r.returncode, r.stdout + r.stderr
+
+    def test_a_good_hub_passes(self):
+        code, out = self.ask()
+        self.assertEqual(code, 0, out)
+        self.assertIn("plans listed at the platform address: 2", out)
+
+    def test_the_public_calls_at_the_platform_address_must_answer(self):
+        for change in ({"rokct.platform.api": (404, {})}, {"rokct.platform.api": (200, {"message": []})},
+                       {"control:payfast_itn": (404, {})}, {"api.platform.hub": (404, {})}, {"login": (200, {})}):
+            code, out = self.ask(**change)
+            self.assertEqual(code, 1, (change, out))
+
+
 class Wrapper(unittest.TestCase):
     """The root entry point: its paths and root check are pointed at a made-up server."""
 
@@ -470,7 +522,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_hub_gets_the_business_mode_settings_and_they_are_off_by_default(self):
         compose = (ROOT / "platform/docker-compose.yml").read_text()
-        for key in ("PULSAR_MULTI_TENANT", "PULSAR_TENANT_BASE_DOMAIN", "HUB_PUBLIC_URL"):
+        for key in ("PULSAR_MULTI_TENANT", "PULSAR_TENANT_BASE_DOMAIN"):
             self.assertIn("%s: ${%s:-}" % (key, key), compose)
 
     def test_the_hub_is_asked_by_its_own_name(self):
