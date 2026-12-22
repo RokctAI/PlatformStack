@@ -44,6 +44,8 @@ finish() {
   [ -f "$T/clean.sh" ] && sh "$T/clean.sh"
   kill -- "-$BACK" 2>/dev/null
   say "after: $(avail) MB memory free, unhealthy containers $(unhealthy), leftovers $(docker ps -aq --filter label=searchcheck=yes | wc -l)"
+  say "leftover networks $(docker network ls -q --filter label=searchcheck=yes | wc -l)"
+  say "live services: $(docker ps --format '{{.Names}} ({{.Status}})' | grep -E '^(platform-app|platform-db|rokct-sticks-engine|rokct-ingress|platform-site-sticks)' | sort | paste -sd, -)"
   if [ "$BEFORE" = "$(others)" ]; then say "the other containers are the same ones as before"; else say "NOTE: the other containers changed while this ran"; fi
 }
 BEFORE=$(others)
@@ -115,19 +117,26 @@ def ddg(q):
     return {"n": len(top), "bad": [["page", "refused (HTTP %d)" % code]] if refused else [], "top": top[:5]}
 
 
-T = [("DDG", ddg), ("SX", tool("http://sx:8080/search")), ("RX", tool("http://rx:29483/search")), ("RXON", tool("http://rxon:29483/search"))]
+# DuckDuckGo's own page goes last, so a refusal there can't affect the others.
+T = [("SX", tool("http://sx:8080/search")), ("RX", tool("http://rx:29483/search")), ("RXON", tool("http://rxon:29483/search"))]
 todo = [(k, q) for k, qs in Q.items() for q in qs]
 if os.environ.get("ONLY"):
     todo = todo[:int(os.environ["ONLY"])]
+def go(i, k, q, name, ask):
+    t = time.time()
+    try:
+        o = ask(q)
+    except Exception as e:
+        o = {"err": repr(e)[:160]}
+    print("ROW " + json.dumps({"i": i, "k": k, "q": q, "t": name, "ms": round((time.time() - t) * 1000), **o}, ensure_ascii=False), flush=True)
+    time.sleep(GAP)
+
+
 for i, (k, q) in enumerate(todo):
-    for name, ask in T[i % 4:] + T[:i % 4]:
-        t = time.time()
-        try:
-            o = ask(q)
-        except Exception as e:
-            o = {"err": repr(e)[:160]}
-        print("ROW " + json.dumps({"i": i, "k": k, "q": q, "t": name, "ms": round((time.time() - t) * 1000), **o}, ensure_ascii=False), flush=True)
-        time.sleep(GAP)
+    for name, ask in T[i % 3:] + T[:i % 3]:
+        go(i, k, q, name, ask)
+for i, (k, q) in enumerate(todo):
+    go(i, k, q, "DDG", ddg)
 PY
 say "searches ended with code $?"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' "$L-sx" "$L-rx" "$L-rxon"
