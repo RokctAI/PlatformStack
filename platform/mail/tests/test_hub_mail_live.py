@@ -234,7 +234,7 @@ class HubMail(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertLess(m["at"] - sent, 10)
         self.assertEqual(m["from"], USER)
-        self.assertIn("d=juvo.app", m["mail"])
+        self.assertIn("d=juvo.app", m["mail"], "our own mail must carry our signature")
 
     def test_2_a_code_put_off_twice_arrives_within_five_minutes_and_takes_no_forward_along(self):
         self.assertIsNone(outside("news@spf-ok.test", "forward off=99"))
@@ -278,6 +278,7 @@ class HubMail(unittest.TestCase):
     def test_5_the_log_can_be_counted(self):
         log = sh("docker", "exec", "hubmail-t", "cat", "/var/log/exim4/mainlog")
         self.assertNotIn("retry time not reached", log)
+        self.assertNotIn("unable to open file", log)
         here = __file__.rsplit("/", 3)[0]
         out = sh("python3", here + "/scripts/mail_diag.py", input=log)
         print(out, file=sys.stderr)

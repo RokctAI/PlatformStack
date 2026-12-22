@@ -368,6 +368,10 @@ done_ok
 step "Generating DKIM keys"
 
 mkdir -p "${DKIM_BASE}"
+# umask 077 above makes this folder root's alone, and Exim, which signs as ${EXIM_USER}, then can't reach the keys in it:
+# it sends the mail unsigned and only notes it in its log (found by platform/mail/tests, queue item 542).
+chown root:"${EXIM_USER}" "${DKIM_BASE}"
+chmod 750 "${DKIM_BASE}"
 
 for domain in ${MAIL_DOMAINS}; do
   DOMAIN_DIR="${DKIM_BASE}/${domain}"
@@ -464,12 +468,12 @@ done_ok
 step "Configuring retry times"
 
 # A sign-up or reset code works for 15 minutes, and Debian's rule tries again after 15 at the earliest, so a code put
-# off once always came too late (queue item 542). Our own mail is tried again after 1 minute, then every 3, then less
+# off once always came too late (queue item 542). Our own mail is tried again within 2 minutes, then every 3, then less
 # often for four days as before. Mail that is only passed on is tried far less than before: 8,134 tries for 99
 # delivered mails is itself what Gmail calls an unusual rate. The first rule that fits is used; Debian's stays last.
 OWN_SENDERS="*@$(echo "${MAIL_DOMAINS}" | sed 's/ /:*@/g')"
 cat >/etc/exim4/conf.d/retry/10_exim4-config_own_and_forwarded <<EOF
-*  *  senders=${OWN_SENDERS}  F,3m,1m; F,24m,3m; F,2h,15m; G,16h,1h,1.5; F,4d,6h
+*  *  senders=${OWN_SENDERS}  F,3m,45s; F,24m,3m; F,2h,15m; G,16h,1h,1.5; F,4d,6h
 *  *  F,6h,1h; G,2d,2h,1.5; F,4d,8h
 EOF
 

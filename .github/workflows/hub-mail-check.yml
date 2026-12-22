@@ -42,7 +42,3 @@ jobs:
       # On the live server /etc/exim4 is a volume that an older version filled, so start from that.
       - name: Test it, on volumes set up by the version on main
         run: sudo python3 platform/mail/tests/test_hub_mail_live.py --upgrade-from hub-mail:old --show-log
-
-      - name: TEMPORARY, the version on main for comparison
-        if: always()
-        run: sudo python3 platform/mail/tests/test_hub_mail_live.py --image hub-mail:old --show-log || true

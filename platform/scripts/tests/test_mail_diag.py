@@ -13,7 +13,9 @@ import mail_diag  # noqa: E402
 OFF = ("%s 1tA%s == %s R=dnslookup T=remote_smtp_dkim defer (-46) H=gmail-smtp-in.l.google.com [142.250.1.27]: SMTP error "
        "from remote mail server after end of data: 421-4.7.28 Gmail has detected an unusual rate of unsolicited mail\\n"
        "421-4.7.28 originating from your %s. To protect our users\\n421 4.7.28 from spam x-20 - gsmtp")
-LOG = """2026-12-22 10:00:00 1tAaaa-000000001-AAAA <= hello@juvo.app H=(hub) [172.18.0.5] P=esmtpsa X=TLS A=plain_server:hello@juvo.app S=900 id=a
+LOG = """2026-12-22 10:00:01 1tAaaa-000000001-AAAA unable to open file for reading: /etc/exim4/dkim/juvo.app/mail.private
+2026-12-22 10:30:01 1tAaaa-000000001-AAAA unable to open file for reading: /etc/exim4/dkim/juvo.app/mail.private
+2026-12-22 10:00:00 1tAaaa-000000001-AAAA <= hello@juvo.app H=(hub) [172.18.0.5] P=esmtpsa X=TLS A=plain_server:hello@juvo.app S=900 id=a
 {own_off}
 2026-12-22 10:32:10 1tAaaa-000000001-AAAA => secret.person@gmail.com R=dnslookup T=remote_smtp_dkim H=gmail-smtp-in.l.google.com [142.250.1.27] C="250 ok"
 2026-12-22 10:32:10 1tAaaa-000000001-AAAA Completed
@@ -44,6 +46,9 @@ class MailDiag(unittest.TestCase):
     def test_mail_we_pass_on(self):
         self.assertIn("mail we pass on to Gmail: 1 mails, 0 delivered, 1 put off at least once, 2 tries put off, 0 refused, 1 waiting", self.out)
         self.assertIn("mail we pass on, Gmail's reason: our domain, SPF juvo.app, 2 times", self.out)
+
+    def test_unsigned_mails_are_counted_once_each(self):
+        self.assertIn("mails sent without our signature, key not readable: 1\n", self.out)
 
     def test_nothing_private_is_printed(self):
         for word in ("@", "secret", "company", "spammy", "57.129", "google.com", "1tA"):

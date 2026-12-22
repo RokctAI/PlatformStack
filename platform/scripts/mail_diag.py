@@ -61,6 +61,11 @@ def read(lines):
     return mails
 
 
+def unsigned(lines):
+    """Mails that went out without our signature because Exim could not read the key (its log says only this)."""
+    return len({line.split(" ")[2] for line in lines if "unable to open file for reading: /etc/exim4/dkim/" in line})
+
+
 def report(mails):
     out = []
     for own, name in ((True, "our own mail"), (False, "mail we pass on")):
@@ -83,5 +88,5 @@ def report(mails):
 
 
 if __name__ == "__main__":
-    print("\n".join(report(read(line.rstrip("\n") for line in
-                                open(sys.stdin.fileno(), encoding="utf-8", errors="replace", closefd=False)))))
+    log = open(sys.stdin.fileno(), encoding="utf-8", errors="replace", closefd=False).read().split("\n")
+    print("\n".join(report(read(log)) + ["mails sent without our signature, key not readable: %d" % unsigned(log)]))
