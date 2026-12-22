@@ -76,6 +76,10 @@ if cmd == "run":
     if "-d" in args:
         print("containerid"); sys.exit(0)
     if "rename-tenant" in args:
+        sql = "".join(f.read_text() for f in fake.glob("sql-*-pg"))
+        if "--check" not in args and sql.rfind("VALUES (1, true)") <= sql.rfind("VALUES (1, false)"):
+            sys.stderr.write("Error: drain the engine first (POST /internal/drain), so no Stick is mid-step during the rename\n")
+            sys.exit(1)
         print(json.dumps({"check": "--check" in args, "tenant": args[args.index("rename-tenant") + 1],
                           "rows": {"sticks_tenants": 1, "chats": 12}})); sys.exit(0)
     if "pulsar.business_mode_move" in args:
@@ -213,6 +217,26 @@ class Rehearsal(unittest.TestCase):
         self.assertNotIn("PASSWORD", out.upper().replace("PASSWORD_", ""))
         for c in self.calls():
             self.assertNotIn(LIVE_SECRET, " ".join(c), "a live secret on a command line")
+
+    def test_the_engine_copy_is_drained_for_the_rename_and_resumed_after(self):
+        r = self.run_it()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        sql = "".join(f.read_text() for f in self.fake.glob("sql-*-pg"))
+        self.assertLess(sql.index("VALUES (1, true)"), sql.index("VALUES (1, false)"))
+        flat = [" ".join(c) for c in self.calls()]
+        check = next(i for i, c in enumerate(flat) if "--check" in c)
+        rename = next(i for i, c in enumerate(flat) if "rename-tenant" in c and "--backup" in c)
+        drain = next(i for i, c in enumerate(flat) if "psql" in c and "-pg" in c and i > check)
+        self.assertLess(check, drain)
+        self.assertLess(drain, rename)
+
+    def test_an_engine_refusal_is_named_in_the_log(self):
+        slow = self.tmp / "bin" / "docker"
+        slow.write_text(FAKE_DOCKER.replace('"VALUES (1, true)") <=', '"VALUES (1, never)") <='))
+        r = self.run_it()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("engine said: Error: drain the engine first", r.stdout + r.stderr)
+        self.assertEqual(self.left_behind(), [])
 
     def test_short_disk_stops_before_anything_is_made(self):
         r = self.run_it(DB_SIZE=str(10 ** 15))

@@ -233,19 +233,33 @@ say "tables match: hub $live_hub_tables, engine $live_engine_tables"
 mark "engine: rename tenant hub to sticks-platforms on the copy"
 printf '%s\n' "$pg_pw" >"$work/secrets/db_password"
 chmod 755 "$work/secrets" && chmod 644 "$work/secrets/db_password" && chmod 777 "$work/out"
+# The engine command's own refusal (its last stderr line, a fixed sentence such as "drain the engine first") is the
+# one line it prints on failure (to stderr: stdout goes to counts); everything else stays in the server-side log.
 org() {
+  local err=$work/org.err rc=0
   docker run --rm --label "$LABEL=$R" --network "$R-net" --memory "$ENGINE_MEM" --cpus 1 \
     -e "STICKS_DATABASE_URL=postgresql://postgres@rehearsal-db:5432/$ENGINE_DB" -e STICKS_SECRETS_DIR=/secrets \
-    -v "$work/secrets:/secrets:ro" -v "$work/out:/out" --entrypoint node "$engine_image" "$ORG_CLI" rename-tenant "$@" 2>>"$log"
+    -v "$work/secrets:/secrets:ro" -v "$work/out:/out" --entrypoint node "$engine_image" "$ORG_CLI" rename-tenant "$@" 2>"$err" || rc=$?
+  cat "$err" >>"$log"
+  [ "$rc" -eq 0 ] || say "engine said: $(tail -n 1 "$err" | tr -cd '[:print:]' | cut -c1-200)" >&2
+  return "$rc"
+}
+# Switch day drains the engine (POST /internal/drain) before the rename and resumes it after; the rename refuses an
+# engine that is not drained. On the copy no engine runs, so the drain mark is set and cleared in the copy itself.
+drain_copy() {
+  printf "CREATE TABLE IF NOT EXISTS sticks_drain (id smallint PRIMARY KEY CHECK (id = 1), draining boolean NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());\nINSERT INTO sticks_drain (id, draining) VALUES (1, %s) ON CONFLICT (id) DO UPDATE SET draining = EXCLUDED.draining, updated_at = now();\n" "$1" |
+    spare_sql -d "$ENGINE_DB" >>"$log" 2>&1
 }
 say "check (changes nothing):"
 org hub sticks-platforms "sp.$BASE_DOMAIN" --check | counts || fail "the engine rename check failed"
+drain_copy true || fail "could not mark the engine copy as drained"
 say "rename:"
 org hub sticks-platforms "sp.$BASE_DOMAIN" --backup /out/rename.json | counts || fail "the engine rename failed"
 say "way back:"
 org sticks-platforms hub "platform.$BASE_DOMAIN" --backup /out/back.json | counts || fail "the engine way back failed"
 say "rename again (the switched state):"
 org hub sticks-platforms "sp.$BASE_DOMAIN" --backup /out/rename2.json | counts || fail "the second engine rename failed"
+drain_copy false || fail "could not clear the engine copy's drain mark"
 rm -rf "$work/out" "$work/secrets"
 
 mark "hub: move the copy into business mode"
