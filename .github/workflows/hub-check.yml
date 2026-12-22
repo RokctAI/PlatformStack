@@ -1,0 +1,79 @@
+name: Hub check
+
+# A read-only look inside the live hub (platform/scripts/pulsar_deploy_run.sh hub-check, agent queue item 543): do the
+# timed jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in.
+#  - live: only by hand (write access needed), never for a pull request, so forks never get the key. build.yml also
+#    runs it after each hub deploy. The repo is public and so are its run logs: yes/no and counts only.
+#  - code: the check on a made-up hub with the hub's own code from main, for pull requests that change it.
+on:
+  pull_request:
+    paths: [".github/workflows/hub-check.yml", ".github/workflows/build.yml", "platform/scripts/pulsar_deploy_run.sh",
+            "platform/scripts/tests/test_hub_check.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: admin
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check out the hub's code
+        env:
+          GH_TOKEN: ${{ secrets.MONOREPO_PAT }}
+        run: |
+          auth="http.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          for r in core control pay corporate zones agent hardware productivity commerce designer Users; do
+            git -c "$auth" clone -q --depth 1 "https://github.com/RokctAI/$r" "$RUNNER_TEMP/src/$r"
+          done
+      - run: python3 -m pip install -q pypika "psycopg[binary]" jinja2 babel cryptography
+      - name: The check on a made-up hub
+        env:
+          HUB_CHECK_PG_PORT: "5432"
+          HUB_CHECK_PG_PASSWORD: admin
+        run: PULSAR_SRC="$RUNNER_TEMP/src" python3 platform/scripts/tests/test_hub_check.py -v
+
+  live:
+    if: github.repository == 'RokctAI/PlatformStack' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout Occultation for VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Look inside the hub
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+        run: |
+          . platform/scripts/vps_ssh.sh
+          RUN hub-check

@@ -199,6 +199,262 @@ except Exception as e:
     print("capacity: could not read (%s%s)" % (type(e).__name__, (" HTTP %s" % e.code) if hasattr(e, "code") else ""))
 PY
   ;;
+# Read-only look inside the hub for the hub-check workflow and after each deploy (agent queue item 543): do the timed
+# jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in. This
+# repo is public, so its run logs are too: yes/no and counts only, never a name, address, record or error text. The
+# database itself refuses any write on this connection. "wait" gives a hub that just started up to 200 seconds to
+# finish its first timed job (some run every minute; a silent line longer than 4 minutes is cut on the way). Exits 1 when something needs a look now.
+hub-check)
+  { [ $# -eq 0 ] || [ "$*" = wait ]; } || die "hub-check takes nothing, or wait"
+  cd "$ROOT_DIR" || die "no platform dir"
+  docker compose exec -T -u pulsar app python - "$@" <<'PY' 2>/dev/null
+import contextlib, os, sys, time
+from datetime import datetime, timedelta
+
+GRACE = timedelta(minutes=10)  # a timed job may start this much after its minute
+FMT = "%Y-%m-%d %H:%M:%S"
+bad = []
+
+
+def yes(value):
+    return "yes" if value else "no"
+
+
+def running(role, proc="/proc"):
+    """When the hub's own process of this role started (UTC), or None. The scheduler's appears only once it is the one that runs jobs."""
+    boot = next(int(line.split()[1]) for line in open(proc + "/stat") if line.startswith("btime "))
+    for pid in filter(str.isdigit, os.listdir(proc)):
+        with contextlib.suppress(OSError):
+            argv = open("%s/%s/cmdline" % (proc, pid)).read().split("\0")
+            if "pulsar.ignition" in argv and role in argv and "python" in os.path.basename(argv[0]):
+                ticks = int(open("%s/%s/stat" % (proc, pid)).read().rpartition(")")[2].split()[19])
+                return datetime(1970, 1, 1) + timedelta(seconds=boot + ticks // os.sysconf("SC_CLK_TCK"))
+    return None
+
+
+def connect():
+    from pulsar import db
+    from pulsar.ignition import pulsar_api
+    env = dict(os.environ, IGNITION_SITE=os.environ.get("IGNITION_SITE") or os.environ.get("PULSAR_SITE", ""))
+    url = pulsar_api.db_url(os.environ.get("IGNITION_ROOT", "/srv/pulsar"), env)
+    if not url.startswith("postgres"):
+        raise RuntimeError("no site")
+    database = db.connect(url + ("&" if "?" in url else "?") + "options=-c%20default_transaction_read_only%3Don%20-c%20statement_timeout%3D20000")
+    database.ddl = lambda sql: None  # the store makes its tables when it opens; here nothing is made
+    return database
+
+
+def businesses(store):
+    """Whose rows to read: [None] on today's hub, every business on the one site."""
+    from pulsar import platform_workspaces, tenancy, tenant_hosts
+    if not tenancy.enabled():
+        return [None]
+    home = platform_workspaces.home()
+    return [home] + [k for k in tenant_hosts.businesses(store) if k != home]
+
+
+def as_business(key):
+    from pulsar import tenancy
+    return tenancy.use(key) if key else contextlib.nullcontext()
+
+
+def how_often(spec):
+    minute, hour, day, month, weekday = spec.split()
+    if day != "*" or month != "*":
+        return "monthly or yearly"
+    if weekday != "*":
+        return "weekly"
+    if hour != "*":
+        return "daily"
+    return "hourly" if minute.isdigit() else "every few minutes"
+
+
+def entries_of(store, key, entries):
+    """The timed jobs this business has; the platform's own are left to the platform's turn."""
+    if key is None:
+        return entries
+    from pulsar import sdk_access, tenancy, tenant_hosts
+    if key == tenancy.PLATFORM:
+        return tenant_hosts.platform_entries(entries)
+    hosts = tenant_hosts.hosts_for_store(store)
+    return [e for e in entries if e[0] not in tenant_hosts.PLATFORM_ONLY_JOBS and sdk_access.job_allowed(hosts, e[0])]
+
+
+def first_job_done(database, since, seconds):
+    """Has a timed job finished since the scheduler started? Asks again for up to `seconds`."""
+    end = time.monotonic() + seconds
+    while True:
+        if database.one("SELECT 1 AS x FROM pulsar_queue q WHERE q.status = 'done' AND q.locked_at >= %s AND EXISTS "
+                        "(SELECT 1 FROM pulsar_cron c WHERE c.method = q.method) LIMIT 1", [since.strftime(FMT)]):
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(min(15, max(0, end - time.monotonic())))
+
+
+def timed_jobs(database, store, keys, wait):
+    from pulsar import queue, tenancy
+    from pulsar.ignition import pulsar_api
+    worker, scheduler = running("worker"), running("scheduler")
+    print("job worker running: %s, scheduler running: %s" % (yes(worker), yes(scheduler)))
+    if not (worker and scheduler):
+        bad.append("the timed jobs are not running")
+    if scheduler:
+        done = first_job_done(database, scheduler, 200 if wait else 0)
+        up = queue.utcnow() - scheduler
+        print("a timed job finished since the hub started: %s (started %d minutes ago)" % (yes(done), up.total_seconds() // 60))
+        if not done and (wait or up > GRACE):
+            bad.append("no timed job has finished since the hub started")
+    now = queue.utcnow()
+    entries = pulsar_api.scheduler_entries(os.environ)
+    total, new, late = 0, 0, {}
+    for key in keys + ([tenancy.PLATFORM] if keys != [None] else []):
+        with as_business(key):
+            mine = entries_of(store, key, entries)
+        rows = database.all("SELECT method, spec, last_slot FROM pulsar_cron" + (" WHERE tenant = %s" if key else ""), [key] if key else [])
+        seen = {(r["method"], r["spec"]): r["last_slot"] for r in rows}
+        for method, spec, _queue in mine:
+            total += 1
+            slot = queue.last_slot(spec, now - GRACE)
+            if (method, spec) not in seen:
+                new += 1
+            elif slot and seen[method, spec] < slot.strftime(FMT):
+                late[how_often(spec)] = late.get(how_often(spec), 0) + 1
+    print("timed jobs: %d, never seen by the scheduler: %d, late: %d%s" % (
+        total, new, sum(late.values()), "".join(", %s %d" % kv for kv in sorted(late.items()))))
+    if late:
+        bad.append("some timed jobs are late")
+    if new and scheduler and now - scheduler > GRACE:
+        bad.append("the scheduler does not know some timed jobs")
+    day, soon = (now - timedelta(days=1)).strftime(FMT), (now - GRACE).strftime(FMT)
+    row = database.one(
+        "SELECT COUNT(*) FILTER (WHERE status = 'done' AND locked_at >= %s) AS done, "
+        "COUNT(*) FILTER (WHERE status = 'failed' AND locked_at >= %s) AS failed, "
+        "COUNT(*) FILTER (WHERE status = 'queued' AND run_at < %s) AS waiting, "
+        "COUNT(*) FILTER (WHERE status = 'queued' AND last_error IS NOT NULL) AS again, "
+        "COUNT(*) FILTER (WHERE status = 'running' AND locked_at < %s) AS long FROM pulsar_queue", [day, day, soon, soon])
+    print("jobs in the last 24 hours: %(done)d finished, %(failed)d given up after every try" % row)
+    print("jobs now: %(waiting)d waiting more than 10 minutes, %(again)d to be tried again, %(long)d running more than 10 minutes" % row)
+    if row["waiting"]:
+        bad.append("jobs wait longer than they should")
+
+
+def last_update(database, keys):
+    from pulsar import migrations, sql_store
+    tables = ("pulsar_queue", "pulsar_cron", "pulsar_cache", "pulsar_migrations", sql_store.TABLE)
+    missing = sum(1 for t in tables if not sql_store._columns(database, t))
+    print("tables missing: %d of %d" % (missing, len(tables)))
+    names = {p[0] for p in migrations._data_patches()}
+    left = 0
+    for key in keys:
+        sdk = migrations.DATA_SDK + (":" + key if key else "")
+        left += len(names - {r["name"] for r in database.all("SELECT name FROM pulsar_migrations WHERE sdk = %s", [sdk])})
+    print("steps of the last update not done: %d of %d" % (left, len(names) * len(keys)))
+    if missing or left:
+        bad.append("the last update did not finish")
+
+
+def mail(store, keys):
+    from pulsar import email_queue as eq
+    now = datetime.now()  # the clock the mail queue itself uses
+    count = dict.fromkeys(("waiting", "due", "old", "unread", "stuck", "gave_up", "sent"), 0)
+    oldest = None
+    for key in keys:
+        with as_business(key):
+            waiting, sending = (store.rows_where("Email Queue", {"status": s}) for s in (eq.STATUS_NOT_SENT, eq.STATUS_SENDING))
+            errors, sent = (store.rows_where("Email Queue", {"status": s}) for s in (eq.STATUS_ERROR, eq.STATUS_SENT))
+        for row in waiting:
+            count["waiting"] += 1
+            try:  # what the sender reads of every waiting mail before it sends the first one
+                ready, made = eq._due(row, now - GRACE), eq._ts(row["creation"])
+                int(row.get("priority") or 0)
+            except Exception:
+                count["unread"] += 1
+                continue
+            oldest = min(oldest or made, made)
+            count["old"] += made < now - timedelta(days=3)
+            count["due"] += ready and made < now - GRACE
+
+        def recent(rows, age):
+            n = 0
+            for r in rows:
+                with contextlib.suppress(Exception):
+                    n += (now - eq._ts(r.get("modified") or r["creation"]) < timedelta(days=1)) if age else (
+                        now - eq._ts(r.get("modified") or r["creation"]) > timedelta(minutes=30))
+            return n
+        count["stuck"] += recent(sending, False)
+        count["gave_up"] += recent(errors, True)
+        count["sent"] += recent(sent, True)
+    print("mail server set: %s" % yes(os.environ.get("IGNITION_SMTP_HOST")))
+    print("mail waiting in the hub: %(waiting)d, should have gone by now: %(due)d, older than three days: %(old)d" % count
+          + (", oldest %d hours" % ((now - oldest).total_seconds() // 3600) if oldest else ""))
+    print("waiting mail with a record nobody can read, which holds up the rest: %(unread)d, stuck while sending: %(stuck)d" % count)
+    print("queued mail in the last 24 hours: %(sent)d sent, %(gave_up)d given up" % count)
+    if count["due"] or count["unread"] or count["stuck"]:
+        bad.append("mail waits in the hub")
+
+
+def automations(store, keys):
+    from pulsar import automation_engine, ready_automations as ready
+    on = flows = others = waiting = sent = 0
+    for key in keys:
+        with as_business(key):
+            on += sum(1 for r in store.own_rows_of(ready.SWITCH) if r.get("on"))
+            for r in store.own_rows_of(automation_engine.FLOW):
+                if r.get("enabled"):
+                    flows, others = flows + bool(r.get("ready_automation")), others + (not r.get("ready_automation"))
+            messages = [r.get("status") for r in store.own_rows_of(ready.MESSAGE)]
+        waiting, sent = waiting + messages.count(ready.WAITING), sent + messages.count(ready.SENT)
+    print("every ready-made automation off: %s (on: %d)" % (yes(not (on or flows)), max(on, flows)))
+    print("messages to customers: %d waiting, %d sent; other automations on: %d" % (waiting, sent, others))
+
+
+def phone_host(store, keys):
+    from pulsar import phone_host as phone
+    with as_business(keys[0]):
+        row = store.get(phone.SETTINGS, phone.SETTINGS) or {}
+    print("our phone host filled in: %s" % yes(phone.clean(row.get("sip_domain"))))
+    if not phone.clean(row.get("sip_domain")):
+        bad.append("our phone host is not filled in")
+
+
+def part(name, fn, *args):
+    try:
+        fn(*args)
+    except Exception as e:  # the kind of error only: its text can hold a record
+        print("%s: could not read (%s)" % (name, type(e).__name__))
+        bad.append("%s could not be read" % name)
+
+
+def main(wait):
+    os.environ.pop("PULSAR_STATUS_FILE", None)  # the hub's own note of its last start is not ours to touch
+    try:
+        with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
+            from pulsar.sql_store import SqlStore
+            database = connect()
+            store = SqlStore(database)
+            keys = businesses(store)
+    except Exception as e:
+        print("the hub's records: could not open (%s)" % type(e).__name__)
+        return 1
+    if keys != [None]:
+        print("businesses: %d" % len(keys))
+    part("timed jobs", timed_jobs, database, store, keys, wait)
+    part("last update", last_update, database, keys)
+    part("mail", mail, store, keys)
+    part("automations", automations, store, keys)
+    part("phone host", phone_host, store, keys)
+    print("needs a look: %s" % ("; ".join(bad) or "nothing"))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main("wait" in sys.argv[1:]))
+PY
+  rc=$?
+  [ "$rc" -le 1 ] || echo "hub check: could not run"
+  exit "$rc"
+  ;;
 # The server agent's registry token, in its own file it can read (not the hub's whole .env). Token on stdin.
 write-ghcr-env)
   mkdir -p /etc/rokct && (umask 077 && sed -n '1s/^/MONOREPO_PAT=/p' >/etc/rokct/ghcr.env) &&
