@@ -125,6 +125,9 @@ services:
       PORTABILLING_URL: ${PORTABILLING_URL:-}
       PORTABILLING_USERNAME: ${PORTABILLING_USERNAME:-}
       PORTABILLING_PASSWORD: ${PORTABILLING_PASSWORD:-}
+      # "Continue with Google" in the apps (agent queue item 540): the app's web client id at Google, the same line of
+      # production.env the app build reads. Not a secret. Empty: the server refuses every Google sign-in.
+      GOOGLE_CLIENT_IDS: ${GOOGLE_SERVER_CLIENT_ID:-}
       # Plugin sign-ins (core #1930/#1931): OAuth apps for Google, Microsoft Graph, QuickBooks and Xero. Empty
       # until Ray adds them to production.env; a provider with no client id is simply not offered.
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
