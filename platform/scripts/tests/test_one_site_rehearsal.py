@@ -31,7 +31,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "platform/scripts/one_site_rehearsal.sh"
 WRAPPER = (ROOT / "platform/scripts/pulsar_deploy_run.sh").read_text()
 WORKFLOW = (ROOT / ".github/workflows/one-site-rehearsal.yml").read_text()
-LIVE_SECRET = "live-db-password-not-for-logs"
+LIVE_SECRET = "live-db-password-not-for-logs"  # compliance-ignore: py-hardcoded-secret (canary: tests assert it never reaches logs)
 
 # Answers like the Master VPS. State (what exists, what was moved) lives in $FAKE.
 FAKE_DOCKER = r"""#!/usr/bin/env python3
