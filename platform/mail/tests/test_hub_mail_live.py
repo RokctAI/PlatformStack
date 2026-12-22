@@ -12,7 +12,6 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-import importlib.util
 """The real hub-mail image against a pretend Gmail and a pretend DNS, on this machine only: nothing leaves it.
 
     docker build -f platform/mail/Dockerfile -t hub-mail:test platform

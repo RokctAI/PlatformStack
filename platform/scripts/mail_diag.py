@@ -12,7 +12,6 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-import importlib.util
 """How our mail to Gmail fares, from Exim's main log on stdin (the "Mail check" workflow, action diag).
 
 The workflow's logs are public, so this prints counts, seconds, Gmail's reason in a fixed word, and our own domains'

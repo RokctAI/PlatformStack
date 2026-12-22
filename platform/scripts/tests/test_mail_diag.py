@@ -11,7 +11,6 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-import importlib.util
 """mail_diag.py: counts our own mail apart from mail we pass on, names Gmail's reason, and prints nothing private."""
 import pathlib
 import subprocess
