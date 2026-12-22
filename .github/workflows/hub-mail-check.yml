@@ -1,0 +1,48 @@
+name: Hub mail check
+
+# The real hub-mail image against a pretend Gmail (platform/mail/tests), before any merge that touches it: a sign-up
+# code that Gmail puts off must still arrive in time, and junk must be refused (queue item 542). Nothing leaves the runner.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'platform/mail/**'
+      - 'platform/scripts/exim4_bootstrap.sh'
+      - 'platform/scripts/mail_diag.py'
+      - 'platform/scripts/tests/test_mail_diag.py'
+      - 'platform/scripts/tests/test_hub_mail_kept.py'
+      - '.github/workflows/hub-mail-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  hub-mail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Unit tests
+        run: |
+          python3 platform/scripts/tests/test_mail_diag.py
+          python3 platform/scripts/tests/test_hub_mail_kept.py
+
+      - name: Build today's hub-mail and the one on main
+        run: |
+          docker build -q -f platform/mail/Dockerfile -t hub-mail:test platform
+          git worktree add -q /tmp/main origin/main
+          docker build -q -f /tmp/main/platform/mail/Dockerfile -t hub-mail:old /tmp/main/platform
+          docker run --rm --entrypoint exim hub-mail:test -bV | grep '^Support for'
+
+      # On the live server /etc/exim4 is a volume that an older version filled, so start from that.
+      - name: Test it, on volumes set up by the version on main
+        run: sudo python3 platform/mail/tests/test_hub_mail_live.py --upgrade-from hub-mail:old --show-log
+
+      - name: TEMPORARY, the version on main for comparison
+        if: always()
+        run: sudo python3 platform/mail/tests/test_hub_mail_live.py --image hub-mail:old --show-log || true
