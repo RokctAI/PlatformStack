@@ -65,8 +65,10 @@ USER root
 WORKDIR /srv/pulsar
 VOLUME ["/srv/pulsar"]
 EXPOSE 8000
+# Asked by the site's own name when there is one: on the one site for every business (PULSAR_MULTI_TENANT) 127.0.0.1 is
+# nobody's address and answers 404, which would mark a good hub unhealthy.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
-    CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/method/ping', timeout=4).status == 200 else 1)"]
+    CMD ["python", "-c", "import os,sys,urllib.request as u; h=os.environ.get('PULSAR_SITE'); sys.exit(0 if u.urlopen(u.Request('http://127.0.0.1:8000/api/method/ping', headers={'Host': h} if h else {}), timeout=4).status == 200 else 1)"]
 ENTRYPOINT ["pulsar-entrypoint"]
 CMD ["serve"]
 

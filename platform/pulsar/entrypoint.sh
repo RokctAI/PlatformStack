@@ -141,6 +141,16 @@ sticks_link() {
   export STICKS_ENGINE_SECRET_FILE STICKS_ENGINE_URL STICKS_PULSAR_LISTEN
 }
 
+# One site for every business (PULSAR_MULTI_TENANT, core pulsar.tenancy): serve runs PULSAR_SITE itself instead of
+# picking a site by the Host header, because every business address is this one site. By Host the web still answered, but
+# the Sticks engine's calls for a business address (<abbr>.<base>) found no site of that name and were refused.
+case "$(printf %s "${PULSAR_MULTI_TENANT:-}" | tr 'A-Z' 'a-z')" in
+1 | true | yes)
+  IGNITION_SITE="${IGNITION_SITE:-${PULSAR_SITE:-}}"
+  export IGNITION_SITE
+  ;;
+esac
+
 cmd="${1:-serve}"
 case "$cmd" in
 all)
@@ -152,7 +162,8 @@ all)
   shift || true
   "$0" serve "$@" &
   web=$!
-  until python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:${PULSAR_PORT:-8000}/api/method/ping', timeout=4).status == 200 else 1)" 2>/dev/null; do
+  # Asked by the site's own name: with one site for every business, 127.0.0.1 is nobody's address and answers 404.
+  until python -c "import os,sys,urllib.request as u; h=os.environ.get('PULSAR_SITE'); sys.exit(0 if u.urlopen(u.Request('http://127.0.0.1:${PULSAR_PORT:-8000}/api/method/ping', headers={'Host': h} if h else {}), timeout=4).status == 200 else 1)" 2>/dev/null; do
     kill -0 "$web" 2>/dev/null || exit 1
     sleep 3
   done
