@@ -298,5 +298,14 @@ mail-dkim)
     if [ -n "$k" ]; then echo "dkim._domainkey.$d TXT v=DKIM1; k=rsa; p=$k"; else echo "dkim._domainkey.$d: no key yet"; fi
   done
   ;;
+# The one-site practice run on copies (scripts/one_site_rehearsal.sh, one-site-rehearsal workflow): reads the live
+# hub, engine and Postgres, then works only in throwaway containers that it removes. At most 50 minutes; TERM at the
+# limit lets it clean up. one-site-rehearsal-clean only removes what an earlier run left behind.
+one-site-rehearsal)
+  cd "$ROOT_DIR" && timeout --signal=TERM --kill-after=120 3000 bash scripts/one_site_rehearsal.sh
+  ;;
+one-site-rehearsal-clean)
+  cd "$ROOT_DIR" && bash scripts/one_site_rehearsal.sh --clean-only
+  ;;
 *) die "unknown action: ${action:-(none)}" ;;
 esac
