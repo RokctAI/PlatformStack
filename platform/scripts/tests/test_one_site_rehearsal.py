@@ -46,7 +46,7 @@ def save():
     state.write_text("\n".join(sorted(made)))
 def fail_if(word):
     if os.environ.get("FAIL_AT") and os.environ["FAIL_AT"] in " ".join(args):
-        sys.stderr.write("fake docker: failing on purpose\n"); sys.exit(1)
+        sys.stderr.write(os.environ.get("FAIL_MSG", "fake docker: failing on purpose") + "\n"); sys.exit(1)
 fail_if("")
 cmd = args[0]
 if cmd == "compose":
@@ -261,6 +261,14 @@ class Rehearsal(unittest.TestCase):
         kept = list(self.logs.glob("rokct-rehearsal-*.log"))
         self.assertEqual(len(kept), 1)
         self.assertEqual(kept[0].stat().st_mode & 0o077, 0, "the kept log is root only")
+
+    def test_a_hub_failure_says_why_without_addresses_or_values(self):
+        r = self.run_it(FAIL_AT="--apply", FAIL_MSG='psycopg.errors.UniqueViolation: duplicate key DETAIL: Key (email)=(ray@example.com) '
+                                                   'for owner@example.com')
+        out = r.stdout + r.stderr
+        self.assertIn("hub said: psycopg.errors.UniqueViolation: duplicate key", out)
+        self.assertNotIn("example.com", out)
+        self.assertEqual(self.left_behind(), [])
 
     def test_a_second_move_that_changes_something_fails(self):
         r = self.run_it(NEVER_ALREADY="1")
