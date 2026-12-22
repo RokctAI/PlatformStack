@@ -14,8 +14,9 @@ services:
     environment:
       IGNITION_API_TOKEN: ${PLATFORM_TEST_HUB_TOKEN:?set PLATFORM_TEST_HUB_TOKEN}
       STICKS_ENGINE_SECRET_FILE: /run/secrets/engine_secret
-      PLAY_CREDIT_PACKS: '{"credits_500": 500}'
-      PAYFAST_CREDIT_PACK_PRICES: '{"credits_500": "49.00"}'
+      # As the deploy passes them (platform/site-conf.env): the entrypoint puts them into the hub's site config.
+      PULSAR_CONF_PLAY_CREDIT_PACKS: '{"credits_500": 500}'
+      PULSAR_CONF_PAYFAST_CREDIT_PACK_PRICES: '{"credits_500": "49.00"}'
       PAYFAST_MERCHANT_ID: "10000100"
       PAYFAST_MERCHANT_KEY: platform-test-key
       PAYFAST_PASS_PHRASE: platform-test-phrase
