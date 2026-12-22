@@ -78,8 +78,10 @@ R=rokct-rehearsal-$(date -u +%Y%m%dT%H%M%SZ)
 work=$WORK_BASE/$R
 step=start
 log=""
+exec 5>&1 6>&2
 finish() {
   code=$?
+  exec 1>&5 2>&6 # stopped inside a step whose output goes to the detailed log, the result would land there too
   set +e
   if [ "$code" -ne 0 ] && [ -n "$log" ] && [ -s "$log" ]; then
     mkdir -p "$LOG_DIR" && chmod 700 "$LOG_DIR" && (umask 077 && cp "$log" "$LOG_DIR/$R.log") &&

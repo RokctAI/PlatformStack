@@ -187,7 +187,10 @@ https_code() { # address path -> the HTTP code through the front door of this se
 }
 set_env() { # KEY VALUE [file, or platform/.env], in one move, still root only; an empty VALUE takes the key out
   local file=${3:-$ENV_FILE}
-  (umask 077 && { grep -v "^$1=" "$file" || true; [ -z "$2" ] || printf '%s=%s\n' "$1" "$2"; } >"$file.one-site") &&
+  (umask 077 && {
+    grep -v "^$1=" "$file" || true
+    [ -z "$2" ] || printf '%s=%s\n' "$1" "$2"
+  } >"$file.one-site") &&
     chmod 600 "$file.one-site" && mv "$file.one-site" "$file"
 }
 
@@ -322,16 +325,28 @@ undo() {
   stop_hub || return 1
   name=$(engine_name) || return 1
   if [ "$name" != "hub $site" ]; then
-    drain || { say "the engine does not answer"; return 1; }
+    drain || {
+      say "the engine does not answer"
+      return 1
+    }
     file=/tmp/rename-back-$stamp.json
     org "$HOME_BUSINESS" hub "$site" --backup "$file" >/dev/null || return 1
     say "engine: the space is named hub again"
   fi
   if ! db_exists "$hub_db" || moved; then
-    [ -s "$from/$hub_db.pgdump" ] || { say "the backup is missing"; return 1; }
-    put_back "$hub_db" "$from/$hub_db.pgdump" || { say "the hub's database could not be put back; the backup and the moved database are both kept"; return 1; }
+    [ -s "$from/$hub_db.pgdump" ] || {
+      say "the backup is missing"
+      return 1
+    }
+    put_back "$hub_db" "$from/$hub_db.pgdump" || {
+      say "the hub's database could not be put back; the backup and the moved database are both kept"
+      return 1
+    }
     rows_in live_sql "$hub_db" >"$work/back.rows" || return 1
-    cmp -s "$from/hub.rows" "$work/back.rows" || { say "the hub's database came back with other row counts"; return 1; }
+    cmp -s "$from/hub.rows" "$work/back.rows" || {
+      say "the hub's database came back with other row counts"
+      return 1
+    }
     say "hub: the database is as it was before the switch, $(wc -l <"$from/hub.rows") tables compared"
   fi
   # The copy of the files made for Sticks Platforms is set aside too (the hub's own folder was never changed).
@@ -346,20 +361,31 @@ undo() {
   if [ -f "$from/businesses.list" ]; then cp "$from/businesses.list" "$HOSTS_FILE" || return 1; else rm -f "$HOSTS_FILE" || return 1; fi
   [ ! -f "$from/engine-hub.env" ] || cp -p "$from/engine-hub.env" "$ENGINE_ENV_FILE" || return 1
   compose up -d --no-deps app >>"$log" 2>&1 || return 1
-  wait_hub 180 "$site" || { say "the hub does not answer"; return 1; }
+  wait_hub 180 "$site" || {
+    say "the hub does not answer"
+    return 1
+  }
   compose up -d --no-deps ingress hub-cert >>"$log" 2>&1 || return 1
   say "the hub is up as before"
-  [ -n "$(engine_call POST /internal/resume)" ] || { say "the engine did not resume"; return 1; }
+  [ -n "$(engine_call POST /internal/resume)" ] || {
+    say "the engine did not resume"
+    return 1
+  }
   say "the engine works again"
 }
+exec 5>&1 6>&2
 finish() {
   code=$?
+  exec 1>&5 2>&6 # stopped inside a step whose output goes to the detailed log, the result would land there too
   trap - ERR
   trap '' INT TERM HUP
   set +e
   if [ -n "$touched" ] && [ -z "$finished" ]; then
     say "STOPPED at step $step"
-    if (set -e; undo "$backup"); then
+    if (
+      set -e
+      undo "$backup"
+    ); then
       set_state back
       say "RESULT: the switch did not go through; everything is as it was"
       [ -z "$down_at" ] || say "the hub was down for $(($(date +%s) - down_at))s"

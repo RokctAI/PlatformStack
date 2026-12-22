@@ -56,6 +56,8 @@ if broken:
     how = os.environ.get("FAIL_HOW", "before")
     if how == "before":
         sys.stderr.write("RuntimeError: broken on purpose for owner@example.org\n"); sys.exit(1)
+    if how == "stop":  # somebody ends it: the script gets TERM and the step still finishes
+        os.kill(os.getsid(0), signal.SIGTERM)  # the worker leads its own session
     if how == "cut":  # the whole run dies, as when the server restarts
         os.killpg(os.getpgid(os.getppid()), signal.SIGKILL)
 import atexit
@@ -332,6 +334,14 @@ class Switch(unittest.TestCase):
         self.assertIn("Sticks are still working", self.out)
         self.assertNotIn("hub was down", self.out)
         self.as_before()
+
+    def test_stopping_it_halfway_puts_everything_back_and_says_so(self):
+        for word in ("--apply", " migrate", "/internal/resume"):
+            with self.subTest(word=word):
+                self.fresh()
+                self.assertEqual(self.run_it("switch", SWITCH, FAIL_AT=word, FAIL_HOW="stop"), 143, self.out)
+                self.assertIn("RESULT: the switch did not go through; everything is as it was", self.out)
+                self.as_before()
 
     def test_a_switch_cut_off_halfway_refuses_a_new_one_and_the_way_back_finishes_it(self):
         for word in ("--backup", "--apply", "platform-admin$", "register-all"):

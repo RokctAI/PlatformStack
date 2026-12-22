@@ -20,7 +20,7 @@
 # This repo is public and so are its run logs: what is printed here is counts, sizes, timings, HTTP codes and fixed text.
 
 ORG_CLI=/opt/sticks/build/up/apps/sticks-engine/dist/sticks-org.mjs # the engine's own command (sticks-server)
-HOME_BUSINESS=sticks-platforms                                       # core platform_workspaces.DEFAULT_HOME
+HOME_BUSINESS=sticks-platforms                                      # core platform_workspaces.DEFAULT_HOME
 rand() { openssl rand -hex 24; }
 # The numbers of a JSON report, one "path: n" line each (no names of people, no addresses, no ids).
 counts() {
