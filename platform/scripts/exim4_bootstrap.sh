@@ -434,8 +434,8 @@ remote_smtp_dkim:
   connection_max_messages = 5
 
 # Mail that is only passed on (the catch-all) and bounces. A transport of its own, because Exim keeps the list of
-# mails waiting for a host per transport: after each mail it delivers, it sends the others that wait there over the
-# same connection. With one shared transport every sign-up code took waiting junk along to Gmail (queue item 542).
+# mails waiting for a host per transport and may send them over a connection that is already open. This way a
+# sign-up code never shares its connection to Gmail with junk (queue item 542).
 remote_smtp_forward:
   driver = smtp
   max_rcpt = 1
