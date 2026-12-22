@@ -145,6 +145,8 @@ nginx() { if [ "$1" = -t ]; then t=$((${t:-0} + 1)); [ $t -ge 3 ]; else echo rel
                 subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
                                 "-subj", "/CN=acm.usesticks.com", "-keyout", str(live / "privkey.pem"),
                                 "-out", str(live / "fullchain.pem")], check=True, capture_output=True)
+            for conf in (work / "nginx/conf.d").glob("*.conf"):  # nginx -t opens the ports, and only root may open 80 and 443
+                conf.write_text(re.sub(r"listen (80|443)\b", r"listen 18\g<1>", conf.read_text()))
             (work / "nginx.conf").write_text(
                 "pid %s/nginx.pid; error_log stderr; events {} http { access_log off; include %s/nginx/conf.d/*.conf; }"
                 % (work, work))
