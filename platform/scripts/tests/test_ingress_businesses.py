@@ -118,54 +118,164 @@ class BusinessAddresses(unittest.TestCase):
             self.assertNotIn("~^[a-z0-9]", conf, bad)
             self.assertIn("not a domain name", err)
 
+    def test_a_long_business_address_does_not_break_the_config(self):
+        # nginx's own 64 refuses the whole config once an address is over about 47 characters
+        self.assertIn("server_names_hash_bucket_size 128;", ENTRYPOINT.read_text())
+
+    def test_a_config_nginx_refused_is_tried_again(self):
+        loop = ENTRYPOINT.read_text().split("write || true\n(")[1].split(") &")[0]
+        work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work, True)
+        # the config changes once; nginx refuses it twice, then takes it
+        (work / "run.sh").write_text("""n=0; r=0
+sleep() { r=$((r + 1)); [ $r -le 6 ]; }
+write() { [ $r = 1 ]; }
+nginx() { if [ "$1" = -t ]; then t=$((${t:-0} + 1)); [ $t -ge 3 ]; else echo reload $r; fi; }
+""" + loop)
+        r = subprocess.run(["sh", str(work / "run.sh")], capture_output=True, text=True)
+        self.assertEqual(r.stdout, "reload 3\n", r.stderr)
+
     @unittest.skipUnless(shutil.which("nginx"), "needs the nginx binary")
     def test_nginx_accepts_the_rendered_config(self):
         result = {}
 
         def check(work):
-            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                            "-subj", "/CN=acm.usesticks.com", "-keyout", str(work / "le/live/acm.usesticks.com/privkey.pem"),
-                            "-out", str(work / "le/live/acm.usesticks.com/fullchain.pem")], check=True, capture_output=True)
+            for host in hosts:
+                live = work / "le/live" / host
+                subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                                "-subj", "/CN=acm.usesticks.com", "-keyout", str(live / "privkey.pem"),
+                                "-out", str(live / "fullchain.pem")], check=True, capture_output=True)
             (work / "nginx.conf").write_text(
                 "pid %s/nginx.pid; error_log stderr; events {} http { access_log off; include %s/nginx/conf.d/*.conf; }"
                 % (work, work))
             r = subprocess.run(["nginx", "-t", "-q", "-p", str(work), "-c", str(work / "nginx.conf")],
                                capture_output=True, text=True)
             result.update(code=r.returncode, err=r.stderr)
-        render("usesticks.com", listed=["acm.usesticks.com"], certs=["acm.usesticks.com"], keep=check)
+        hosts = ["acm.usesticks.com", "l" * 63 + ".usesticks.com"]
+        render("usesticks.com", listed=hosts, certs=hosts, keep=check)
         self.assertEqual(result["code"], 0, result["err"])
 
 
 class BusinessCertificates(unittest.TestCase):
-    def run_certs(self, lines, base="usesticks.com"):
-        work = Path(tempfile.mkdtemp())
-        try:
-            (work / "bin").mkdir()
-            (work / "le/live/have.usesticks.com").mkdir(parents=True)
-            (work / "le/live/have.usesticks.com/fullchain.pem").write_text("x")
-            (work / "businesses.list").write_text("\n".join(lines) + "\n")
-            log = work / "certbot.log"
-            (work / "bin/certbot").write_text('#!/bin/sh\nfor a; do case "$a" in -d) n=1;; *) [ -n "$n" ] && echo "$a" >> %s; n=;; esac; done\n' % log)
-            (work / "bin/certbot").chmod(0o755)
-            src = HUB_CERT.read_text()
-            body = src[src.index("business_certs() {"):src.index("n=0\nwhile :; do")]
-            body = body.replace("/etc/letsencrypt", str(work / "le"))
-            script = work / "run.sh"
-            script.write_text('who=""\n' + body + "\nbusiness_certs\n")
-            env = {"PATH": "%s:%s" % (work / "bin", os.environ.get("PATH", "/usr/bin:/bin")),
-                   "BUSINESS_BASE_DOMAIN": base, "BUSINESS_HOSTS_FILE": str(work / "businesses.list")}
-            subprocess.run(["sh", str(script)], env=env, check=True, capture_output=True)
-            return log.read_text().split() if log.exists() else []
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
+    """hub-cert's business_certs, with a certbot, a wget and a clock that do as the test says."""
+
+    def setUp(self):
+        self.work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.work, True)
+        for d in ("bin", "le/live/have.usesticks.com", "www"):
+            (self.work / d).mkdir(parents=True)
+        (self.work / "le/live/have.usesticks.com/fullchain.pem").write_text("x")
+        self.tool("certbot", """for a; do case "$n" in 1) d=$a; n= ;; esac; [ "$a" != -d ] || n=1; done
+echo "$d" >>%(w)s/asked
+answer=$(cat %(w)s/answer 2>/dev/null || true)
+if [ -n "$answer" ]; then echo "$answer"; exit 1; fi
+mkdir -p "%(w)s/le/live/$d"; echo x >"%(w)s/le/live/$d/fullchain.pem"
+""")
+        # reads the file back from the webroot, unless the address is listed as not reaching this server
+        self.tool("wget", """for a; do u=$a; done
+echo "$u" >>%(w)s/read
+h=${u#http://}; h=${h%%%%/*}
+! grep -qxF "$h" %(w)s/lost 2>/dev/null || exit 1
+cat "%(w)s/www/${u#http://*/}"
+""")
+        self.tool("timeout", 'shift; exec "$@"\n')
+        self.tool("date", 'cat %(w)s/now\n')
+        self.now = 1_800_000_000
+
+    def tool(self, name, body):
+        path = self.work / "bin" / name
+        path.write_text("#!/bin/sh\n" + body % {"w": self.work} if "%(w)s" in body else "#!/bin/sh\n" + body)
+        path.chmod(0o755)
+
+    def lines(self, name):
+        path = self.work / name
+        return path.read_text().split("\n")[:-1] if path.exists() else []
+
+    def run_certs(self, listed, base="usesticks.com", after=0, **env):
+        """One round, `after` seconds later. Returns (the addresses asked for in it, what it printed)."""
+        self.now += after
+        (self.work / "now").write_text("%d\n" % self.now)
+        (self.work / "businesses.list").write_text("\n".join(listed) + "\n")
+        before = len(self.lines("asked"))
+        src = HUB_CERT.read_text()
+        body = src[src.index("CERT_STATE=/etc/letsencrypt"):src.index("# So a restart waits")]
+        body = body.replace("/etc/letsencrypt", str(self.work / "le")).replace("/var/www/acme", str(self.work / "www"))
+        script = self.work / "run.sh"
+        script.write_text('set -eu\nwho=""\n' + body + "\nbusiness_certs\necho done\n")
+        full = {"PATH": "%s:%s" % (self.work / "bin", os.environ.get("PATH", "/usr/bin:/bin")),
+                "BUSINESS_BASE_DOMAIN": base, "BUSINESS_HOSTS_FILE": str(self.work / "businesses.list"), **env}
+        r = subprocess.run(["sh", str(script)], env=full, capture_output=True, text=True)
+        self.assertTrue(r.stdout.endswith("done\n"), r.stdout + r.stderr)  # it never ends the certificate service
+        return self.lines("asked")[before:], r.stdout
 
     def test_only_business_addresses_under_the_base_get_a_certificate(self):
-        asked = self.run_certs(["acm.usesticks.com", "# a note", "have.usesticks.com", "evil.example",
-                                "a.b.usesticks.com", "usesticks.com", "x;rm.usesticks.com", "globex.usesticks.com"])
+        asked, _ = self.run_certs(["acm.usesticks.com", "# a note", "have.usesticks.com", "evil.example", "a_b.usesticks.com",
+                                   "a.b.usesticks.com", "usesticks.com", "x;rm.usesticks.com", "-x.usesticks.com",
+                                   "x-.usesticks.com", "globex.usesticks.com"])
         self.assertEqual(asked, ["acm.usesticks.com", "globex.usesticks.com"])
+        self.assertEqual(self.run_certs(["acm.usesticks.com", "globex.usesticks.com"], after=60)[0], [])  # once each
 
-    def test_nothing_without_the_base_domain(self):
-        self.assertEqual(self.run_certs(["acm.usesticks.com"], base=""), [])
+    def test_nothing_without_the_base_domain_or_the_list(self):
+        self.assertEqual(self.run_certs(["acm.usesticks.com"], base="")[0], [])
+        self.assertEqual(self.run_certs(["acm.usesticks.com"], BUSINESS_HOSTS_FILE="/nowhere")[0], [])
+
+    def test_an_address_that_does_not_reach_this_server_is_not_asked_for(self):
+        (self.work / "lost").write_text("acm.usesticks.com\n")
+        asked, out = self.run_certs(["acm.usesticks.com", "glx.usesticks.com"])
+        self.assertEqual(asked, ["glx.usesticks.com"])
+        self.assertIn("does not reach this server yet", out)
+        self.assertEqual(self.run_certs(["acm.usesticks.com"], after=30), ([], "done\n"))
+        self.assertEqual(len([u for u in self.lines("read") if "//acm." in u]), 1)  # looked at once a minute
+        (self.work / "lost").write_text("")
+        self.assertEqual(self.run_certs(["acm.usesticks.com"], after=31)[0], ["acm.usesticks.com"])
+        self.assertEqual(list((self.work / "www/.well-known/acme-challenge").iterdir()), [])  # nothing left behind
+
+    def test_after_an_hour_of_misses_it_is_asked_for_all_the_same(self):
+        (self.work / "lost").write_text("acm.usesticks.com\n")
+        for _ in range(60):
+            self.assertEqual(self.run_certs(["acm.usesticks.com"], after=60)[0], [])
+        self.assertEqual(self.run_certs(["acm.usesticks.com"], after=60)[0], ["acm.usesticks.com"])
+
+    def test_a_refused_address_is_never_asked_for_more_than_three_times_in_an_hour(self):
+        (self.work / "answer").write_text("  Type:   unauthorized\n  Detail: no\n")
+        times = []
+        for _ in range(24 * 12):
+            asked, out = self.run_certs(["acm.usesticks.com"], after=300)
+            times += [self.now] * len(asked)
+            if asked:
+                self.assertIn("Detail: no", out)
+        most = max(len([t for t in times if s <= t < s + 3600]) for s in times)
+        self.assertLessEqual(most, 3)
+        self.assertGreaterEqual(len(times), 6)  # and it keeps trying
+
+    def test_the_week_has_a_limit_that_leaves_room_for_the_rest(self):
+        names = ["b%d.usesticks.com" % i for i in range(9)]
+        got, warned = [], 0
+        for _ in range(4):
+            asked, out = self.run_certs(names, after=10, BUSINESS_CERTS_PER_WEEK="7")
+            got += asked
+            warned += "WARNING" in out
+        self.assertEqual(got, names[:7])
+        self.assertTrue(warned)
+        self.assertEqual(self.run_certs(names, after=7 * 86400, BUSINESS_CERTS_PER_WEEK="7")[0], names[7:])
+        self.assertIn('"${BUSINESS_CERTS_PER_WEEK:-40}"', HUB_CERT.read_text())  # of the authority's 50
+
+    def test_a_few_at_a_time(self):
+        self.assertEqual(len(self.run_certs(["b%d.usesticks.com" % i for i in range(20)])[0]), 5)
+
+    def test_when_the_authority_says_too_much_nobody_asks_for_an_hour(self):
+        (self.work / "answer").write_text("An unexpected error: urn:ietf:params:acme:error:rateLimited :: too many certificates\n")
+        names = ["b%d.usesticks.com" % i for i in range(3)]
+        self.assertEqual(self.run_certs(names)[0], names[:1])
+        (self.work / "answer").write_text("")
+        self.assertEqual(self.run_certs(names, after=3500)[0], [])
+        self.assertEqual(self.run_certs(names, after=101)[0], names)
+
+    def test_a_busy_certbot_is_not_a_refusal(self):
+        (self.work / "answer").write_text("Another instance of Certbot is already running.\n")
+        self.run_certs(["acm.usesticks.com"])
+        (self.work / "answer").write_text("")
+        self.assertEqual(self.run_certs(["acm.usesticks.com"], after=30)[0], ["acm.usesticks.com"])
 
 
 class Compose(unittest.TestCase):

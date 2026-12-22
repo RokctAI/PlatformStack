@@ -27,8 +27,9 @@ from pathlib import Path
 PLATFORM = Path(__file__).resolve().parents[1]
 ENTRYPOINT = PLATFORM / "pulsar" / "ingress" / "entrypoint.sh"
 NGINX_IMAGE = "nginx:1.30.9-alpine"
-DOMAINS = ("hub.test", "shop.test", "app.test", "acm.biz.test")
-# one business address on the one Pulsar site (BUSINESS_BASE_DOMAIN), with a certificate when tls
+LONG = "l" * 63 + ".biz.test"
+DOMAINS = ("hub.test", "shop.test", "app.test", "acm.biz.test", LONG)
+# two business addresses on the one Pulsar site (BUSINESS_BASE_DOMAIN), one as long as they get, with a certificate when tls
 
 
 def build(tls):
@@ -45,7 +46,7 @@ def build(tls):
                             "-subj", f"/CN={d}", "-keyout", str(live / "privkey.pem"),
                             "-out", str(live / "fullchain.pem")], check=True, capture_output=True)
     (work / "routes.list").write_text("shop.test static:shop\napp.test http://app2:8000\n")
-    (work / "businesses.list").write_text("acm.biz.test\n")
+    (work / "businesses.list").write_text("acm.biz.test\n%s\n" % LONG)
     src = ENTRYPOINT.read_text().split("rm -f /etc/nginx/conf.d/default.conf")[0]
     for old, new in (("/etc/nginx", work / "nginx"), ("/etc/letsencrypt", work / "le"),
                      ("/var/cache/nginx", work / "cache"), ("/var/www/acme", work / "www"),

@@ -23,6 +23,12 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   printf '%s\n' '# managed by PlatformStack deploy-master: restart unhealthy containers (scripts/heal_unhealthy.sh)' \
     '* * * * * root /usr/local/sbin/rokct-heal' >/etc/cron.d/rokct-heal &&
   chmod 0644 /etc/cron.d/rokct-heal &&
+  # A new business's address on the one site gets its certificate by itself: the list of addresses follows the hub's
+  # businesses (scripts/business_addresses.sh). Does nothing until the one-site switch has been made.
+  install -m 0755 scripts/business_addresses.sh /usr/local/sbin/rokct-business-addresses &&
+  printf '%s\n' '# managed by PlatformStack deploy-master: business addresses for certificates (scripts/business_addresses.sh)' \
+    '* * * * * root /usr/local/sbin/rokct-business-addresses' >/etc/cron.d/rokct-business-addresses &&
+  chmod 0644 /etc/cron.d/rokct-business-addresses &&
   (systemctl try-restart rokct-server-agent 2>/dev/null || true) &&
   # Install or upgrade the server agent that places tenant dockers (RokctAI/hardware). Non-fatal: a failure is a
   # warning, so the hub and mail still deploy; sign-up needs it to be running (see install_server_agent.sh).
@@ -143,6 +149,8 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   (bash backup/install.sh .env || echo '::warning title=VPS backups::backup install failed; see the step log') &&
   echo 'Restarting rokct-ingress so it reads the shipped ingress script and the new container addresses' &&
   docker compose restart ingress &&
+  # hub-cert's script is mounted too, and a running shell keeps the old one. It ends by itself once it is not asking.
+  docker compose restart -t 60 hub-cert &&
   # What runs on the server after this deploy (Ray 2026-12-19 "Count them live").
   echo "Containers running now: $(docker ps -q | wc -l) (stopped and kept: $(docker ps -aq --filter status=exited | wc -l))" &&
   docker ps --format '{{.Names}}\t{{.Status}}' | sort
