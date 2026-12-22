@@ -31,12 +31,20 @@ class PluginOAuthEnv(unittest.TestCase):
         self.assertIn("OAUTH_CALLBACK_BASE: ${OAUTH_CALLBACK_BASE:-https://platform.usesticks.com}", hub)
         self.assertIn("- OAUTH_CALLBACK_BASE=${OAUTH_CALLBACK_BASE:-https://platform.usesticks.com}", tenant)
 
+    def test_the_apps_google_client_id_reaches_the_hub_and_every_tenant(self):
+        """"Continue with Google" (queue item 540): the line the app build reads is the id the server checks for, and
+        core reads it as GOOGLE_CLIENT_IDS (pulsar/google_sign_in.py)."""
+        hub = (ROOT / "platform/docker-compose.yml").read_text()
+        tenant = (ROOT / "platform/docker-compose.tenant.yml").read_text()
+        self.assertIn("GOOGLE_CLIENT_IDS: ${GOOGLE_SERVER_CLIENT_ID:-}", hub)
+        self.assertIn("- GOOGLE_CLIENT_IDS=${GOOGLE_CLIENT_IDS:-}", tenant)
+
     def test_deploy_copies_them_from_production_env(self):
         build = (ROOT / ".github/workflows/build.yml").read_text()
         hub_keys = re.search(r"HUB_ENV_KEYS='([^']+)'", build).group(1)
         allowed = (ROOT / "platform/scripts/pulsar_deploy_run.sh").read_text()
         allowed = re.search(r"allowed = re.compile\(r'([^']+)'\)", allowed).group(1)
-        for k in KEYS + ["OAUTH_CALLBACK_BASE"]:
+        for k in KEYS + ["OAUTH_CALLBACK_BASE", "GOOGLE_SERVER_CLIENT_ID"]:
             self.assertRegex(k + "=x", hub_keys)
             self.assertRegex(k, allowed)
 

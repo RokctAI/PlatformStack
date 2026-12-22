@@ -59,6 +59,8 @@ services:
       - PULSAR_PROVISION_SECRET=${PULSAR_PROVISION_SECRET:?set PULSAR_PROVISION_SECRET}
       - INSTALL_APPS=${INSTALL_APPS}
       - EMAIL_ENCRYPTION_KEY=${EMAIL_ENCRYPTION_KEY}
+      # "Continue with Google" in the apps (agent queue item 540): the hub passes on its own (control lib/commands.py).
+      - GOOGLE_CLIENT_IDS=${GOOGLE_CLIENT_IDS:-}
       # Plugin sign-ins (core #1930/#1931), the same OAuth apps as the hub; empty values are fine.
       - GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID:-}
       - GOOGLE_OAUTH_CLIENT_SECRET=${GOOGLE_OAUTH_CLIENT_SECRET:-}
