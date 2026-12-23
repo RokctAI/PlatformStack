@@ -48,6 +48,7 @@ render() {
     set \$hub_up $UPSTREAM;
     set \$engine_up $ENGINE_UPSTREAM;
     location /sticks-engine/ {
+        include /etc/nginx/limits_engine.conf;
         rewrite ^/sticks-engine/(.*)\$ /\$1 break;
         proxy_pass \$engine_up;
         proxy_set_header Host \$host;
@@ -64,6 +65,8 @@ render() {
     # Sign-in and sign-up: rate limited per client address (zone auth, 01-security.conf).
     location ~ ^/api/method/(login|sign_up|register_user|verify_phone_code|verify_email_code|send_phone_verification_code)\$ {
         limit_req zone=auth burst=20 nodelay;
+        limit_req zone=sign_in burst=60 nodelay;
+        include /etc/nginx/limits_hub.conf;
         proxy_pass \$hub_up;
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
@@ -71,6 +74,7 @@ render() {
         client_max_body_size 50m;
     }
     location / {
+        include /etc/nginx/limits_hub.conf;
         proxy_pass \$hub_up;
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
@@ -121,6 +125,8 @@ business_blocks() {
     set \$hub_up $UPSTREAM;
     location ~ ^/api/method/(login|sign_up|register_user|verify_phone_code|verify_email_code|send_phone_verification_code)\$ {
         limit_req zone=auth burst=20 nodelay;
+        limit_req zone=sign_in burst=60 nodelay;
+        include /etc/nginx/limits_hub.conf;
         proxy_pass \$hub_up;
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
@@ -128,6 +134,7 @@ business_blocks() {
         client_max_body_size 50m;
     }
     location / {
+        include /etc/nginx/limits_hub.conf;
         proxy_pass \$hub_up;
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
@@ -181,13 +188,14 @@ render_sites() {
   # bytes, cache result and user agent. The format string has no backslashes: nginx reads the quotes as they are.
   echo "log_format sitelog '\$remote_addr \"\$request_method \$uri\" \$status \$body_bytes_sent \"\$upstream_cache_status\" \"\$http_user_agent\"';"
   # Rate limit per client address for the Sites: 20 requests a second, burst 100 served at once. Over the limit: 429
-  # (limit_req_status is set in 01-security.conf). /api/ is not limited, so app and sign-in calls are never held back.
+  # (limit_req_status is set in 01-security.conf). /api/ has the wide limit of 01-security.conf (zone sites_calls).
   echo "limit_req_zone \$binary_remote_addr zone=sites_rl:10m rate=20r/s;"
   grep -v '^#' "$ROUTES" | while read -r dom up; do
     [ -n "$dom" ] && [ -n "$up" ] || continue
     live="/etc/letsencrypt/live/$dom"
     hsts=""
     if [ -f "$live/fullchain.pem" ] && [ -f "$live/privkey.pem" ]; then hsts="include /etc/nginx/hsts.conf;"; fi
+    # A site is told the address it was asked at in both headers a Next.js server reads it from (agent queue item 797).
     # Docker DNS at request time, so a stopped or missing site never stops nginx from starting.
     case "$up" in
     static:*)
@@ -199,9 +207,11 @@ render_sites() {
       proxy="    resolver 127.0.0.11 valid=1s;
     set \$site_up $up;
     location /api/ {
+        include /etc/nginx/limits_sites.conf;
         proxy_pass \$site_up;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_buffering off;
@@ -217,6 +227,7 @@ render_sites() {
         proxy_pass \$site_up;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_cache sites;
@@ -240,6 +251,7 @@ render_sites() {
         proxy_pass \$site_up;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_cache sites;
@@ -309,6 +321,17 @@ SEC
 cat >/etc/nginx/hsts.conf <<'SEC'
 add_header Strict-Transport-Security "max-age=31536000" always;
 SEC
+# What one visitor address may do at the hub, the engine and the sites' /api/ (the zones are in 01-security.conf).
+for zone in hub engine sites; do
+  cat >/etc/nginx/limits_$zone.conf <<SEC
+limit_req zone=${zone}_calls burst=400 nodelay;
+limit_req zone=ours burst=4000 nodelay;
+limit_req zone=big burst=40 nodelay;
+limit_conn conns 600;
+limit_conn ours_conns 4000;
+limit_conn big_conns 20;
+SEC
+done
 cat >/etc/nginx/conf.d/01-security.conf <<'SEC'
 server_tokens off;
 # Room for many business addresses and long ones: with nginx's own 64 one address over about 50 characters makes the
@@ -352,8 +375,35 @@ set_real_ip_from 2405:8100::/32;
 set_real_ip_from 2a06:98c0::/29;
 set_real_ip_from 2c0f:f248::/32;
 real_ip_header CF-Connecting-IP;
-limit_req_zone $binary_remote_addr zone=auth:10m rate=20r/m;
+# One visitor address (agent queue item 593: a fair share for everybody, whoever else is calling at
+# the same moment). Wide enough for an office, a school or a phone network that shares one address: 60 people who sign
+# in at one moment pass. Our own containers (the sites' servers, who ask for all their visitors at once, and visitors
+# Docker shows us under its own address) have a much wider limit. Signing in has its own, slower one; the hub itself holds
+# up whoever guesses passwords (core pulsar/sign_in_tries.py), so that one only keeps the checking of them cheap.
+# What a location counts is in /etc/nginx/limits_<hub|engine|sites>.conf.
+geo $our_own { default 0; 127.0.0.0/8 1; 10.0.0.0/8 1; 172.16.0.0/12 1; 192.168.0.0/16 1; }
+map $our_own $visitor { 0 $binary_remote_addr; default ""; }
+map $our_own $ours { 1 $binary_remote_addr; default ""; }
+# Sends a megabyte or more, or doesn't say how much.
+map "$content_length:$http_transfer_encoding" $big_visitor { "~^\d{7,}:" $visitor; "~:.+" $visitor; default ""; }
+limit_req_zone $visitor zone=hub_calls:10m rate=50r/s;
+limit_req_zone $visitor zone=engine_calls:10m rate=50r/s;
+limit_req_zone $visitor zone=sites_calls:10m rate=50r/s;
+limit_req_zone $ours zone=ours:1m rate=1000r/s;
+limit_req_zone $big_visitor zone=big:10m rate=5r/s;
+limit_conn_zone $visitor zone=conns:10m;
+limit_conn_zone $ours zone=ours_conns:1m;
+limit_conn_zone $big_visitor zone=big_conns:10m;
+# Signing in: 60 people of one office at one moment. Signing up and codes (each may send a message) stay at 20 a minute.
+map $uri $signs_in { /api/method/login $binary_remote_addr; default ""; }
+map $uri $signs_up { /api/method/login ""; default $binary_remote_addr; }
+limit_req_zone $signs_in zone=sign_in:10m rate=120r/m;
+limit_req_zone $signs_up zone=auth:10m rate=20r/m;
 limit_req_status 429;
+limit_conn_status 429;
+# Who connects and then says nothing is let go after 15 seconds (nginx's own: 60).
+client_header_timeout 15s;
+reset_timedout_connection on;
 ssl_protocols TLSv1.2 TLSv1.3;
 ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
 ssl_prefer_server_ciphers on;
@@ -377,6 +427,10 @@ elif grep -q '"\$http_x_forwarded_for"'"'"';' /etc/nginx/nginx.conf; then
   sed -i 's/"\$http_x_forwarded_for"'"'"';/"$http_x_forwarded_for" rt=$request_time urt=$upstream_response_time'"'"';/' /etc/nginx/nginx.conf
 else
   echo "ingress: nginx.conf main log format not found; request times not logged" >&2
+fi
+# Connections the front door holds at once: nginx's own 1,024 a process are few for a busy day (item 593).
+if grep -q 'worker_connections  *1024;' /etc/nginx/nginx.conf; then
+  sed -i 's/worker_connections  *1024;/worker_connections 8192;/; s/^events {/worker_rlimit_nofile 20000;\n\nevents {/' /etc/nginx/nginx.conf
 fi
 rm -f /etc/nginx/conf.d/default.conf
 write || true

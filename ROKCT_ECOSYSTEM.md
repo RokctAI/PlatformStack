@@ -8,8 +8,8 @@ This document serves as the absolute Source of Truth for all active repositories
 
 ### 1.1 [PlatformStack](https://github.com/RokctAI/PlatformStack.git)
 *   **Active Branch**: `main`
-*   **Role**: Docker orchestrations, base images baking (`pulsar-hub`, `pulsar-tenant`, `drone-brain`, `rpanel-db`), global database migrations, and the authoritative `build_ecosystem.sh` pipeline.
-*   **Key Path**: [platform/Dockerfile](file:///C:/Users/sinya/Desktop/RokctAI/PlatformStack/platform/Dockerfile)
+*   **Role**: Docker orchestrations, base images baking (`pulsar-hub`, `pulsar-tenant`, `drone-brain`, `rpanel-db`), and the one build, `platform/scripts/build_ecosystem.sh`: it puts the apps together from the templates in The-Rokct-Protocol, adds their private code and builds every image for Pulsar (see the README).
+*   **Key Path**: [platform/pulsar/Dockerfile](platform/pulsar/Dockerfile)
 
 ### 1.2 [Control Plane App (`control`)](https://github.com/RokctAI/control.git)
 *   **Active Branch**: `main`
@@ -34,6 +34,8 @@ This document serves as the absolute Source of Truth for all active repositories
 ---
 
 ## 2. Frappe Application Stack (Tracked in `major_versions.json`)
+
+> Kept as a record. The images run on Pulsar and hold no Frappe (since 2026-11-27).
 
 These standard and customized Frappe applications are dynamically fetched and updated by `install_stack.py` and the Golden Build pipeline to form our backend system:
 

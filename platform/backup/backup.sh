@@ -31,6 +31,11 @@ need_cmds docker git openssl python3 curl base64 df tar
 docker info >/dev/null 2>&1 || die "docker daemon is not reachable"
 load_secrets
 
+# Not beside an update (agent queue item 707): one that replaces the database or the hub in the middle of the copy spoils
+# it. Ends when the copy is made, before the upload.
+turn_take "the nightly backup"
+trap turn_end EXIT
+
 [ "$(docker inspect -f '{{.State.Running}}' "$HUB_DB_CONTAINER" 2>/dev/null)" = true ] || die "container $HUB_DB_CONTAINER is not running"
 # The engine's own Postgres is switched off once its database moved into the hub Postgres (kept as the way back).
 ENGINE_DB_OWN=no
@@ -47,7 +52,7 @@ DATE=$(TZ=$BACKUP_TZ date +%F)
 DOW=$(TZ=$BACKUP_TZ date +%u)
 mkdir -p "$WORK_ROOT"
 WORK=$(mktemp -d "$WORK_ROOT/run.XXXXXX")
-trap 'rm -rf "${WORK:?}"' EXIT
+trap 'turn_end; rm -rf "${WORK:?}"' EXIT
 SET="$WORK/set"
 REPO="$WORK/repo"
 mkdir -p "$SET"
@@ -124,6 +129,7 @@ python3 "$KIT" manifest "$SET" "$DATE" >/dev/null
 python3 "$KIT" verify "$SET" >/dev/null || die "the new set does not verify against its own manifest"
 log "encrypted set ready: $(find "$SET" -type f | wc -l) entries"
 
+turn_end
 ensure_private_repo
 clone_backup_repo "$REPO"
 mkdir -p "$REPO/$DATE"

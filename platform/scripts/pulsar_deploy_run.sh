@@ -62,6 +62,153 @@ ghcr_compose() {
 }
 export -f ghcr_compose
 
+# --- One update at a time (agent queue item 707) ---
+# Each website's own repository starts its update, and so does the hub's: two at the same moment used to trip over each
+# other's containers. So every action that changes the server takes its turn (turn_of); the others wait, and the log of
+# the one that waits says for whom.
+#  - The lock is the kernel's (flock on LOCK, which the nightly backup, the daily clean-up and the one-site switch take
+#    too). The process that does the work holds it, so it is free when that ends, however it ends, a restart included.
+#  - The work doesn't hang on the connection from GitHub: a run that is cancelled leaves a finished update, never half of
+#    one. A run that is cancelled while it waits gives up its place.
+#  - An update has a time limit. One that hangs is stopped there and the next one goes.
+#  - What comes on stdin is read whole before the turn is asked for, so a slow line holds nobody up.
+LOCK=/run/rokct-deploy.lock
+# now: whose turn it is; hub-files-in: the hub update's files are here, it follows at once
+TURNS=/run/rokct-turns
+UPDATE_LOG=/var/log/rokct-updates.log
+# in seconds: how long to wait (longer than the longest limit below), how long the hub may take to follow its files, and
+# the time between two lines of the one that waits (a silent line is cut on the way)
+WAIT_MAX=${ROKCT_WAIT_MAX:-5400}
+HUB_FOLLOWS=${ROKCT_HUB_FOLLOWS:-900}
+WAIT_SAYS=${ROKCT_WAIT_SAYS:-30}
+
+turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin; 1 for an action that changes nothing here
+  local name=${2:-}
+  name=${name//[^a-z0-9-]/}
+  case "$1" in
+  control-plane) who="the hub update" limit=3600 takes=line ;;
+  sites-up) who="the update of all websites" limit=2700 takes=line ;;
+  site-up) who="the update of website $name" limit=900 takes=line ;;
+  static-install) who="the update of website $name" limit=300 takes=archive ;;
+  extract-platform | extract-sites-env) who="the hub update (its files)" limit=300 takes=archive ;;
+  write-env | merge-hub-env) who="the hub update (its settings)" limit=300 takes=all ;;
+  auth-secrets | signup-token | site-mail) who="the hub update (its settings)" limit=300 takes=nothing ;;
+  mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
+  *) return 1 ;;
+  esac
+  limit=${ROKCT_TURN_LIMIT:-$limit}
+}
+
+whose_turn() { # who has the lock now, for the log of the one that waits
+  local name start max
+  [ -s "$TURNS/now" ] || sleep 0.5 # it has only just got it
+  if IFS='|' read -r name start max 2>/dev/null <"$TURNS/now" && [[ "$start" =~ ^[0-9]+$ && "$max" =~ ^[0-9]+$ ]]; then
+    echo "$name, at work for $((($(date +%s) - start) / 60)) minutes (stopped after $((max / 60)))"
+  else
+    echo "another update"
+  fi
+}
+
+hub_follows() { # the hub update has sent its files and restarts the hub next: a website in between would start on half of it
+  local at
+  at=$(cat "$TURNS/hub-files-in" 2>/dev/null) && [[ "$at" =~ ^[0-9]+$ ]] && [ $(($(date +%s) - at)) -lt "$HUB_FOLLOWS" ]
+}
+
+# Runs apart from the connection, in a session of its own, and holds the lock (fd 8, which the work itself doesn't get).
+work_turn() { # <dir> <who> <limit> <command> <action> [args]
+  local dir=$1 who=$2 limit=$3 start rc pid i
+  shift 3
+  start=$(date +%s)
+  echo "$who|$start|$limit" >"$TURNS/now"
+  exec 7<"$dir/in"
+  rm -f "$dir/in" # it can hold a token
+  ROKCT_TURN=held timeout --kill-after=60 "$limit" "$@" <&7 7<&- 8>&- &
+  pid=$!
+  exec 7<&-
+  wait "$pid"
+  rc=$?
+  if [ $(($(date +%s) - start)) -ge "$limit" ] && { [ $rc -eq 124 ] || [ $rc -eq 137 ]; }; then
+    # what it started may still be ending (the engine is told to take work again): a minute, then it goes too
+    for ((i = 0; i < 60; i++)); do
+      kill -0 -- "-$pid" 2>/dev/null || break
+      sleep 1
+    done
+    kill -KILL -- "-$pid" 2>/dev/null
+    echo "::error title=Update stopped::$who took longer than $((limit / 60)) minutes and was stopped, so that the next one can go. Run it again."
+    rc=124
+  fi
+  case "$2:$rc" in
+  extract-platform:0) date +%s >"$TURNS/hub-files-in" ;;
+  control-plane:*) rm -f "$TURNS/hub-files-in" ;;
+  esac
+  rm -f "$TURNS/now"
+  echo "$(date -u +%FT%TZ) $who: $([ $rc -eq 0 ] && echo done || echo "failed ($rc)") after $(($(date +%s) - start)) seconds" >>"$UPDATE_LOG"
+  echo $rc >"$dir/rc.new" && mv "$dir/rc.new" "$dir/rc"
+}
+
+take_turn() { # <action> [args]: waits for its turn, has it done and passes on what it says and how it ended
+  local who limit takes dir asked=$SECONDS said=-1 pause=0 reason line worker pos=0 size over quiet
+  turn_of "$@"
+  mkdir -p -m 0700 "$TURNS" || die "cannot make $TURNS"
+  find "$TURNS" -mindepth 1 -maxdepth 1 -type d -mmin +1440 -exec rm -rf {} + # left by a run that was cut off
+  dir=$(mktemp -d "$TURNS/run.XXXXXX") || die "cannot make a folder in $TURNS"
+  # shellcheck disable=SC2064 # the folder of now
+  trap "rm -rf '$dir'" EXIT
+  case "$takes" in
+  line)
+    IFS= read -r line || true
+    (umask 077 && printf '%s\n' "$line" >"$dir/in")
+    ;;
+  nothing) : >"$dir/in" ;;
+  *) (umask 077 && cat >"$dir/in") || die "could not read what $who brings; nothing changed" ;;
+  esac
+  [ "$takes" != archive ] || gzip -t <"$dir/in" 2>/dev/null || die "the files for $who did not arrive whole; nothing changed"
+
+  exec 8>>"$LOCK"
+  while :; do
+    # at once the first time, so that the log says straight away for whom it waits
+    if flock -w "$pause" 8; then
+      [ "$1" = site-up ] && hub_follows || break
+      flock -u 8
+      reason="the hub update, which has sent its files and starts in a moment"
+      sleep 2
+    else
+      reason=$(whose_turn)
+    fi
+    [ $((SECONDS - asked)) -lt "$WAIT_MAX" ] || die "$who waited $((WAIT_MAX / 60)) minutes for $reason; nothing changed. Run it again."
+    if [ $said -lt 0 ] || [ $((SECONDS - said)) -ge "$WAIT_SAYS" ]; then
+      # a line that nobody reads any more ends the wait: the run was cancelled
+      echo "One update at a time: $who waits for $reason" || exit 1
+      said=$SECONDS
+    fi
+    pause=2
+  done
+  [ $said -lt 0 ] || echo "One update at a time: $who has its turn after $((SECONDS - asked)) seconds" || exit 1
+
+  setsid bash -c "$(declare -f work_turn); TURNS=$TURNS UPDATE_LOG=$UPDATE_LOG; work_turn \"\$@\"" work-turn \
+    "$dir" "$who" "$limit" "$0" "$@" </dev/null >"$dir/out" 2>&1 &
+  worker=$!
+  exec 8>&-
+  quiet=$SECONDS
+  while :; do
+    over=
+    if [ -e "$dir/rc" ] || ! kill -0 "$worker" 2>/dev/null; then over=1; fi
+    size=$(stat -c %s "$dir/out")
+    if [ "$size" -gt "$pos" ]; then
+      tail -c +$((pos + 1)) "$dir/out" | head -c $((size - pos)) || exit 1
+      pos=$size quiet=$SECONDS
+    elif [ $((SECONDS - quiet)) -ge 60 ]; then
+      echo "($who is still at work)" || exit 1
+      quiet=$SECONDS
+    fi
+    [ -z "$over" ] || break
+    sleep 0.3
+  done
+  [ -e "$dir/rc" ] || die "$who ended without a word; look at the server"
+  exit "$(cat "$dir/rc")"
+}
+if [ "${ROKCT_TURN:-}" != held ] && turn_of "$action" "$@"; then take_turn "$action" "$@"; fi
+
 # The ingress page cache (rokct-ingress, X-Site-Cache) keeps pages up to 7 days and serves an expired one while it
 # refreshes, so after a site deploy it would keep serving the old build's HTML (pointing at JS chunks the new
 # container no longer has). Empty it once the new container has had a moment to start (2026-12-13: usesticks.com kept
@@ -69,6 +216,93 @@ export -f ghcr_compose
 purge_site_cache() {
   sleep 8
   docker exec rokct-ingress sh -c 'rm -rf /var/cache/nginx/sites/*' 2>/dev/null || true
+}
+
+# Every TCP port that listens on an address of the outside world, not only on this machine or a private network.
+open_doors() {
+  ss -ltnH 2>/dev/null | awk '{print $4}' | sed -E 's/%[^]:]+//' |
+    grep -vE '^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.|\[::1\]|\[fe80|\[f[cd])' | sed -E 's/.*:([0-9]+)$/\1/' | sort -nu
+}
+
+# --- The server's firewall (firewall-on, firewall-keep, firewall-off; run by .github/workflows/server-firewall.yml) ---
+# Our own two chains and nothing else, so taking them out is always the whole way back. ROKCT-DOORS hangs at the end of
+# INPUT (what the server itself answers); ROKCT-DOCKER hangs in DOCKER-USER, because a port that Docker publishes goes
+# past INPUT. Both let through: answers to what the server asked, the server itself, its containers, and new connections
+# to the server's doors and the login. Everything else from outside is dropped.
+# The doors are what this server's own services publish (docker-compose.yml there), so another server gets its own, and a
+# service added later is let in at the next deploy. A port that somebody publishes by hand is in no such list.
+FW_KEPT=/etc/rokct/firewall-doors # the doors it was last switched on with, <port>/<tcp|udp> per line
+CHOICES=/etc/rokct/server-doors   # "firewall on|off" and "guess-block on|off"; nothing there: a new server
+service_doors() {
+  (cd "$ROOT_DIR" && docker compose --profile sites config --format json 2>/dev/null) | python3 -c '
+import json, sys
+out = set()
+for service in json.load(sys.stdin)["services"].values():
+    for p in service.get("ports") or []:
+        if str(p.get("published") or "") and not str(p.get("host_ip") or "").startswith(("127.", "::1")):
+            first, _, last = str(p["published"]).partition("-")
+            for port in range(int(first), int(last or first) + 1):
+                out.add((port, p.get("protocol") or "tcp"))
+print("\n".join("%d/%s" % d for d in sorted(out)))' 2>/dev/null | grep -E '^[0-9]+/(tcp|udp)$'
+}
+choose() { # <firewall|guess-block> <on|off>
+  mkdir -p "$(dirname "$CHOICES")"
+  grep -v "^$1 " "$CHOICES" 2>/dev/null >"$CHOICES.tmp"
+  echo "$1 $2" >>"$CHOICES.tmp" && mv "$CHOICES.tmp" "$CHOICES"
+}
+chosen() {
+  [ -f "$CHOICES" ] || {
+    echo new
+    return
+  }
+  awk -v what="$1" '$1 == what { got = $2 } END { print got ? got : "new" }' "$CHOICES"
+}
+guess_fault() { # the kind of fault in what fail2ban says, never its whole words
+  local kind
+  kind=$(grep -oE 'Have not found any log file for [A-Za-z0-9_-]+ jail|No section|Unable to read the filter|Errors in jail|ModuleNotFoundError|ImportError' | sort -u | paste -sd, -)
+  echo "${kind:-another fault}"
+}
+FW_UNIT=/etc/systemd/system/rokct-firewall.service
+FW_UNDO=rokct-firewall-undo
+login_ports() { sshd -T 2>/dev/null | awk 'tolower($1)=="port" && $2 ~ /^[0-9]+$/ {print $2}' | sort -nu; }
+fw_is_on() { iptables -w -C INPUT -j ROKCT-DOORS 2>/dev/null && ip6tables -w -C INPUT -j ROKCT-DOORS 2>/dev/null; }
+fw_clear() {
+  for t in iptables ip6tables; do
+    while $t -w -D INPUT -j ROKCT-DOORS 2>/dev/null; do :; done
+    while $t -w -D DOCKER-USER -j ROKCT-DOCKER 2>/dev/null; do :; done
+    for c in ROKCT-DOORS ROKCT-DOCKER; do
+      $t -w -F $c 2>/dev/null
+      $t -w -X $c 2>/dev/null
+    done
+  done
+  true
+}
+fw_fill() { # <login ports> <doors, as service_doors gives them>
+  [ -n "$1" ] && [ -n "$2" ] || return 1
+  fw_clear
+  for t in iptables ip6tables; do
+    $t -w -N ROKCT-DOORS && $t -w -N ROKCT-DOCKER || return 1
+    $t -w -N DOCKER-USER 2>/dev/null # Docker makes it when it starts, and keeps what is in it
+    for c in ROKCT-DOORS ROKCT-DOCKER; do
+      $t -w -A $c -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN || return 1
+      for i in lo docker0 br-+ veth+; do $t -w -A $c -i $i -j RETURN || return 1; done
+    done
+    # "is it there" and the messages that a connection needs to work, and the address the hosting company hands out
+    if [ $t = iptables ]; then
+      $t -w -A ROKCT-DOORS -p icmp -j RETURN && $t -w -A ROKCT-DOORS -p udp --dport 68 -j RETURN || return 1
+    else
+      $t -w -A ROKCT-DOORS -p ipv6-icmp -j RETURN && $t -w -A ROKCT-DOORS -p udp --dport 546 -j RETURN || return 1
+    fi
+    for port in $1; do $t -w -A ROKCT-DOORS -p tcp --dport "$port" -j RETURN || return 1; done
+    for door in $2; do $t -w -A ROKCT-DOORS -p "${door#*/}" --dport "${door%/*}" -j RETURN || return 1; done
+    # the port as the visitor asked for it: Docker has already changed it to the container's own
+    for door in $2; do
+      $t -w -A ROKCT-DOCKER -p "${door#*/}" -m conntrack --ctorigdstport "${door%/*}" --ctdir ORIGINAL -j RETURN || return 1
+    done
+    $t -w -A ROKCT-DOORS -j DROP && $t -w -A ROKCT-DOCKER -j DROP || return 1
+    # last in INPUT, so that a block on somebody (fail2ban puts its own first) still holds
+    $t -w -I DOCKER-USER -j ROKCT-DOCKER && $t -w -A INPUT -j ROKCT-DOORS || return 1
+  done
 }
 
 case "$action" in
@@ -116,6 +350,15 @@ for l in sys.stdin:
     if not allowed.match(k):
         sys.stderr.write("merge-hub-env: key not allowed: " + k + "\n")
         sys.exit(2)
+    if k == "ADMIN_PASSWORD":
+        # An empty one keeps the last (without any, compose starts nothing). Read as signin_smoke.py reads it, and
+        # quoted for compose, which would take a $, a # or a quote in it for its own.
+        v = v.strip()
+        if len(v) > 1 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        if not v.strip():
+            continue
+        v = '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
     new[k] = v
 old = open(p).read().splitlines() if os.path.exists(p) else []
 keep = [l for l in old if l.split("=", 1)[0] not in new]
@@ -129,9 +372,30 @@ PYEOF
 extract-platform)
   mkdir -p "$ROOT_DIR" && tar -xz --no-same-owner -C "$ROOT_DIR"
   ;;
+# Each file is finished beside the live one and then moved over it: with the website's own sign-in secret and, where it
+# had one, its sign-up token and its mail login (auth-secrets, signup-token and site-mail, which follow, make what is new). So a website that starts
+# after a deploy that was cut off here still finds a whole file.
 extract-sites-env)
   umask 077
-  mkdir -p "$ROOT_DIR/sites" && tar -xz --no-same-owner -C "$ROOT_DIR/sites"
+  s="$ROOT_DIR/sites"
+  mkdir -p "$s" && n=$(mktemp -d "$s/.new-env.XXXXXX") && tar -xz --no-same-owner -C "$n" &&
+    for f in "$n"/*.env; do
+      [ -f "$f" ] || continue
+      b=${f##*/}
+      if [ -s "$s/.auth_secret_${b%.env}" ] && ! grep -q '^AUTH_SECRET=' "$f"; then
+        echo "AUTH_SECRET=$(cat "$s/.auth_secret_${b%.env}")" >>"$f"
+      fi
+      if grep -q '^ROKCT_ADMIN_API_KEY=signup' "$s/$b" 2>/dev/null; then
+        sed -i '/^ROKCT_ADMIN_API_\(KEY\|SECRET\)=/d' "$f" && grep -E '^ROKCT_ADMIN_API_(KEY|SECRET)=' "$s/$b" >>"$f"
+      fi
+      if [ -s "$s/.mail_login_${b%.env}" ] && grep -q '^SMTP_USER=site-' "$s/$b" 2>/dev/null; then
+        sed -i '/^SMTP_\(HOST\|PORT\|USER\|PASS\)=/d' "$f" && grep -E '^SMTP_(HOST|PORT|USER|PASS)=' "$s/$b" >>"$f"
+      fi
+      mv "$f" "$s/$b" || exit 1
+    done
+  rc=$?
+  [ -z "${n:-}" ] || rm -rf "$n"
+  exit $rc
   ;;
 auth-secrets)
   cd "$ROOT_DIR/sites" && umask 077 && for f in *.env; do
@@ -144,6 +408,33 @@ auth-secrets)
 # written to the hub's .env as SIGNUP_TOKEN and appended to the env file of each named site (sites.json
 # "signup": true) as the credentials its sign-up provisions under. It reaches only the sign-up cmds, never the
 # admin login. Never printed: this repo is public and so are its run logs.
+# A login of its own on our mail server for each website named here ("mail": true in sites.json), so that its forms can
+# send. Made once on this server and kept, as the sign-in secrets are; never printed. The mail server reads the list of
+# logins per connection, so it is not restarted, and its other logins stay as they are.
+# To take one away: "mail": false, delete sites/.mail_login_<name> and its line in the mail server's /etc/exim4/passwd.
+site-mail)
+  for n in "$@"; do [[ "$n" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "bad site name"; done
+  cd "$ROOT_DIR" && umask 077 || exit 1
+  host=$(sed -n 's/^SMTP_SERVER=//p' .env 2>/dev/null | tail -n 1 | tr -d "\"' \r")
+  [[ "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]{1,252}$ ]] || die "the server has no mail server set (SMTP_SERVER); no website was given a login"
+  id=$(docker compose ps -q hub-mail 2>/dev/null)
+  [ -n "$id" ] || die "the mail server isn't running; no website was given a login"
+  for n in "$@"; do
+    [ -f "sites/$n.env" ] || continue
+    keep="sites/.mail_login_$n"
+    [ -s "$keep" ] || printf 'site-%s:%s\n' "$n" "$(openssl rand -hex 24)" >"$keep"
+    login=$(cat "$keep") && user=${login%%:*} pass=${login#*:}
+    hash=$(printf %s "$pass" | openssl passwd -6 -stdin) && [ -n "$hash" ] &&
+      printf '%s:%s\n' "$user" "$hash" | docker exec -i "$id" sh -c '
+        set -e; umask 077; f=/etc/exim4/passwd; IFS= read -r line; touch "$f"
+        { grep -v "^${line%%:*}:" "$f" || true; printf "%s\n" "$line"; } >"$f.new"
+        chown root:Debian-exim "$f.new"; chmod 640 "$f.new"; mv "$f.new" "$f"' ||
+      die "the mail server didn't take the login of website $n"
+    sed -i '/^SMTP_\(HOST\|PORT\|USER\|PASS\)=/d' "sites/$n.env"
+    printf 'SMTP_HOST=%s\nSMTP_PORT=587\nSMTP_USER=%s\nSMTP_PASS=%s\n' "$host" "$user" "$pass" >>"sites/$n.env"
+    echo "website $n has its login on the mail server"
+  done
+  ;;
 signup-token)
   for n in "$@"; do [[ "$n" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "bad site name"; done
   cd "$ROOT_DIR/sites" && umask 077 &&
@@ -220,6 +511,535 @@ except Exception as e:
     print("capacity: could not read (%s%s)" % (type(e).__name__, (" HTTP %s" % e.code) if hasattr(e, "code") else ""))
 PY
   ;;
+# Read-only look inside the hub for the hub-check workflow and after each deploy (agent queue item 543): do the timed
+# jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in, does
+# a business still stand here whose owner has left. This
+# repo is public, so its run logs are too: yes/no and counts only, never a name, address, record or error text. The
+# database itself refuses any write on this connection. "wait" gives a hub that just started up to 200 seconds to
+# finish its first timed job (some run every minute; a silent line longer than 4 minutes is cut on the way). Exits 1 when something needs a look now.
+hub-check)
+  { [ $# -eq 0 ] || [ "$*" = wait ]; } || die "hub-check takes nothing, or wait"
+  cd "$ROOT_DIR" || die "no platform dir"
+  docker compose exec -T -u pulsar app python - "$@" <<'PY' 2>/dev/null
+import contextlib, importlib.util, os, sys, time
+from datetime import datetime, timedelta
+
+GRACE = timedelta(minutes=10)  # a timed job may start this much after its minute
+FMT = "%Y-%m-%d %H:%M:%S"
+bad = []
+
+
+def yes(value):
+    return "yes" if value else "no"
+
+
+def running(role, proc="/proc"):
+    """When the hub's own process of this role started (UTC), or None. The scheduler's appears only once it is the one that runs jobs."""
+    boot = next(int(line.split()[1]) for line in open(proc + "/stat") if line.startswith("btime "))
+    for pid in filter(str.isdigit, os.listdir(proc)):
+        with contextlib.suppress(OSError):
+            argv = open("%s/%s/cmdline" % (proc, pid)).read().split("\0")
+            if "pulsar.ignition" in argv and role in argv and "python" in os.path.basename(argv[0]):
+                ticks = int(open("%s/%s/stat" % (proc, pid)).read().rpartition(")")[2].split()[19])
+                return datetime(1970, 1, 1) + timedelta(seconds=boot + ticks // os.sysconf("SC_CLK_TCK"))
+    return None
+
+
+def connect():
+    from pulsar import db
+    from pulsar.ignition import pulsar_api
+    env = dict(os.environ, IGNITION_SITE=os.environ.get("IGNITION_SITE") or os.environ.get("PULSAR_SITE", ""))
+    url = pulsar_api.db_url(os.environ.get("IGNITION_ROOT", "/srv/pulsar"), env)
+    if not url.startswith("postgres"):
+        raise RuntimeError("no site")
+    database = db.connect(url + ("&" if "?" in url else "?") + "options=-c%20default_transaction_read_only%3Don%20-c%20statement_timeout%3D20000")
+    database.ddl = lambda sql: None  # the store makes its tables when it opens; here nothing is made
+    return database
+
+
+def businesses(store):
+    """Whose rows to read: [None] on today's hub, every business on the one site."""
+    from pulsar import platform_workspaces, tenancy, tenant_hosts
+    if not tenancy.enabled():
+        return [None]
+    home = platform_workspaces.home()
+    return [home] + [k for k in tenant_hosts.businesses(store) if k != home]
+
+
+def as_business(key):
+    from pulsar import tenancy
+    return tenancy.use(key) if key else contextlib.nullcontext()
+
+
+def how_often(spec):
+    minute, hour, day, month, weekday = spec.split()
+    if day != "*" or month != "*":
+        return "monthly or yearly"
+    if weekday != "*":
+        return "weekly"
+    if hour != "*":
+        return "daily"
+    return "hourly" if minute.isdigit() else "every few minutes"
+
+
+def entries_of(store, key, entries):
+    """The timed jobs this business has; the platform's own are left to the platform's turn."""
+    if key is None:
+        return entries
+    from pulsar import sdk_access, tenancy, tenant_hosts
+    if key == tenancy.PLATFORM:
+        return tenant_hosts.platform_entries(entries)
+    hosts = tenant_hosts.hosts_for_store(store)
+    return [e for e in entries if e[0] not in tenant_hosts.PLATFORM_ONLY_JOBS and sdk_access.job_allowed(hosts, e[0])]
+
+
+def first_job_done(database, since, seconds):
+    """Has a timed job finished since the scheduler started? Asks again for up to `seconds`."""
+    end = time.monotonic() + seconds
+    while True:
+        if database.one("SELECT 1 AS x FROM pulsar_queue q WHERE q.status = 'done' AND q.locked_at >= %s AND EXISTS "
+                        "(SELECT 1 FROM pulsar_cron c WHERE c.method = q.method) LIMIT 1", [since.strftime(FMT)]):
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(min(15, max(0, end - time.monotonic())))
+
+
+def timed_jobs(database, store, keys, wait):
+    from pulsar import queue, tenancy
+    from pulsar.ignition import pulsar_api
+    worker, scheduler = running("worker"), running("scheduler")
+    print("job worker running: %s, scheduler running: %s" % (yes(worker), yes(scheduler)))
+    if not (worker and scheduler):
+        bad.append("the timed jobs are not running")
+    if scheduler:
+        done = first_job_done(database, scheduler, 200 if wait else 0)
+        up = queue.utcnow() - scheduler
+        print("a timed job finished since the hub started: %s (started %d minutes ago)" % (yes(done), up.total_seconds() // 60))
+        if not done and (wait or up > GRACE):
+            bad.append("no timed job has finished since the hub started")
+    now = queue.utcnow()
+    entries = pulsar_api.scheduler_entries(os.environ)
+    total, new, late = 0, 0, {}
+    for key in keys + ([tenancy.PLATFORM] if keys != [None] else []):
+        with as_business(key):
+            mine = entries_of(store, key, entries)
+        rows = database.all("SELECT method, spec, last_slot FROM pulsar_cron" + (" WHERE tenant = %s" if key else ""), [key] if key else [])
+        seen = {(r["method"], r["spec"]): r["last_slot"] for r in rows}
+        for method, spec, _queue in mine:
+            total += 1
+            slot = queue.last_slot(spec, now - GRACE)
+            if (method, spec) not in seen:
+                new += 1
+            elif slot and seen[method, spec] < slot.strftime(FMT):
+                late[how_often(spec)] = late.get(how_often(spec), 0) + 1
+    print("timed jobs: %d, never seen by the scheduler: %d, late: %d%s" % (
+        total, new, sum(late.values()), "".join(", %s %d" % kv for kv in sorted(late.items()))))
+    if late:
+        bad.append("some timed jobs are late")
+    if new and scheduler and now - scheduler > GRACE:
+        bad.append("the scheduler does not know some timed jobs")
+    day, soon = (now - timedelta(days=1)).strftime(FMT), (now - GRACE).strftime(FMT)
+    row = database.one(
+        "SELECT COUNT(*) FILTER (WHERE status = 'done' AND locked_at >= %s) AS done, "
+        "COUNT(*) FILTER (WHERE status = 'failed' AND locked_at >= %s) AS failed, "
+        "COUNT(*) FILTER (WHERE status = 'queued' AND run_at < %s) AS waiting, "
+        "COUNT(*) FILTER (WHERE status = 'queued' AND last_error IS NOT NULL) AS again, "
+        "COUNT(*) FILTER (WHERE status = 'running' AND locked_at < %s) AS long FROM pulsar_queue", [day, day, soon, soon])
+    print("jobs in the last 24 hours: %(done)d finished, %(failed)d given up after every try" % row)
+    print("jobs now: %(waiting)d waiting more than 10 minutes, %(again)d to be tried again, %(long)d running more than 10 minutes" % row)
+    if row["waiting"]:
+        bad.append("jobs wait longer than they should")
+
+
+def last_update(database, keys):
+    from pulsar import migrations, sql_store
+    tables = ("pulsar_queue", "pulsar_cron", "pulsar_cache", "pulsar_migrations", sql_store.TABLE)
+    missing = sum(1 for t in tables if not sql_store._columns(database, t))
+    print("tables missing: %d of %d" % (missing, len(tables)))
+    names = {p[0] for p in migrations._data_patches()}
+    left = 0
+    for key in keys:
+        sdk = migrations.DATA_SDK + (":" + key if key else "")
+        left += len(names - {r["name"] for r in database.all("SELECT name FROM pulsar_migrations WHERE sdk = %s", [sdk])})
+    print("steps of the last update not done: %d of %d" % (left, len(names) * len(keys)))
+    if missing or left:
+        bad.append("the last update did not finish")
+
+
+def mail(store, keys):
+    from pulsar import email_queue as eq
+    now = datetime.now()  # the clock the mail queue itself uses
+    count = dict.fromkeys(("waiting", "due", "old", "unread", "stuck", "gave_up", "sent"), 0)
+    oldest = None
+    for key in keys:
+        with as_business(key):
+            waiting, sending = (store.rows_where("Email Queue", {"status": s}) for s in (eq.STATUS_NOT_SENT, eq.STATUS_SENDING))
+            errors, sent = (store.rows_where("Email Queue", {"status": s}) for s in (eq.STATUS_ERROR, eq.STATUS_SENT))
+        for row in waiting:
+            count["waiting"] += 1
+            try:  # what the sender reads of every waiting mail before it sends the first one
+                ready, made = eq._due(row, now - GRACE), eq._ts(row["creation"])
+                int(row.get("priority") or 0)
+            except Exception:
+                count["unread"] += 1
+                continue
+            oldest = min(oldest or made, made)
+            count["old"] += made < now - timedelta(days=3)
+            count["due"] += ready and made < now - GRACE
+
+        def recent(rows, age):
+            n = 0
+            for r in rows:
+                with contextlib.suppress(Exception):
+                    n += (now - eq._ts(r.get("modified") or r["creation"]) < timedelta(days=1)) if age else (
+                        now - eq._ts(r.get("modified") or r["creation"]) > timedelta(minutes=30))
+            return n
+        count["stuck"] += recent(sending, False)
+        count["gave_up"] += recent(errors, True)
+        count["sent"] += recent(sent, True)
+    print("mail server set: %s" % yes(os.environ.get("IGNITION_SMTP_HOST")))
+    print("mail waiting in the hub: %(waiting)d, should have gone by now: %(due)d, older than three days: %(old)d" % count
+          + (", oldest %d hours" % ((now - oldest).total_seconds() // 3600) if oldest else ""))
+    print("waiting mail with a record nobody can read, which holds up the rest: %(unread)d, stuck while sending: %(stuck)d" % count)
+    print("queued mail in the last 24 hours: %(sent)d sent, %(gave_up)d given up" % count)
+    if count["due"] or count["unread"] or count["stuck"]:
+        bad.append("mail waits in the hub")
+
+
+def automations(store, keys):
+    from pulsar import automation_engine, ready_automations as ready
+    on = flows = others = waiting = sent = 0
+    for key in keys:
+        with as_business(key):
+            on += sum(1 for r in store.own_rows_of(ready.SWITCH) if r.get("on"))
+            for r in store.own_rows_of(automation_engine.FLOW):
+                if r.get("enabled"):
+                    flows, others = flows + bool(r.get("ready_automation")), others + (not r.get("ready_automation"))
+            messages = [r.get("status") for r in store.own_rows_of(ready.MESSAGE)]
+        waiting, sent = waiting + messages.count(ready.WAITING), sent + messages.count(ready.SENT)
+    print("every ready-made automation off: %s (on: %d)" % (yes(not (on or flows)), max(on, flows)))
+    print("messages to customers: %d waiting, %d sent; other automations on: %d" % (waiting, sent, others))
+
+
+def phone_host(store, keys):
+    from pulsar import phone_host as phone
+    with as_business(keys[0]):
+        row = store.get(phone.SETTINGS, phone.SETTINGS) or {}
+    print("our phone host filled in: %s" % yes(phone.clean(row.get("sip_domain"))))
+    if not phone.clean(row.get("sip_domain")):
+        bad.append("our phone host is not filled in")
+
+
+def for_the_admin(store):
+    """How much the hub has put to its own admin, who it emails itself; here only how many."""
+    if not importlib.util.find_spec("pulsar.own_records"):
+        print("records for the hub admin: not in this version of the hub yet")
+        return
+    from pulsar import own_records
+    n = len(own_records.look(store))
+    print("records for the hub admin: %d; businesses with a card account of their own: %d" % (n, own_records.own_card_accounts(store)))
+    if n:
+        bad.append("the hub admin has records to look at, told by email")
+
+
+def gone(store, keys):
+    """Does a business still stand here whose owner deleted their account, or that was removed for not paying? From the
+    hub's own books, read as RokctAI/control fleet lib/account_purge.py reads them. Told, never a fault by itself."""
+    from pulsar import tenancy
+    with as_business(keys[0]):
+        subs = [r for r in store.own_rows_of("Company Subscription") if r.get("status") not in ("Dropped", "Setup Failed")]
+        events = {}
+        for e in store.own_rows_of("Lifecycle Event"):
+            events.setdefault(e.get("subscription"), []).append(e)
+
+    def last(sub):
+        into = [e for e in events.get(sub["name"], ()) if e.get("to_state") == "Canceled" and e.get("from_state") != "Canceled"]
+        return max(into, key=lambda e: str(e.get("at") or ""), default={}).get("reason") or ""
+
+    left = any(s.get("status") == "Canceled" and last(s) == "Account deleted by its owner" for s in subs)
+    asked = any(str(e.get("reason") or "").startswith("An account under the owner's email was deleted")
+                for s in subs for e in events.get(s["name"], ()))
+    removed = any(s.get("lifecycle_state") == "Removed" and s.get("status") in ("Grace Period", "Past Due", "Suspended", "Canceled")
+                  for s in subs)
+    print("one site for every business: %s" % yes(tenancy.enabled()))
+    print("a business still here whose owner deleted their account: %s, one that staff should check for that: %s" % (yes(left), yes(asked)))
+    print("a business still here that was removed for not paying: %s" % yes(removed))
+
+
+def part(name, fn, *args):
+    try:
+        fn(*args)
+    except Exception as e:  # the kind of error only: its text can hold a record
+        print("%s: could not read (%s)" % (name, type(e).__name__))
+        bad.append("%s could not be read" % name)
+
+
+def main(wait):
+    os.environ.pop("PULSAR_STATUS_FILE", None)  # the hub's own note of its last start is not ours to touch
+    try:
+        with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
+            from pulsar.sql_store import SqlStore
+            database = connect()
+            store = SqlStore(database)
+            keys = businesses(store)
+    except Exception as e:
+        print("the hub's records: could not open (%s)" % type(e).__name__)
+        return 1
+    if keys != [None]:
+        print("businesses: %d" % len(keys))
+    part("timed jobs", timed_jobs, database, store, keys, wait)
+    part("last update", last_update, database, keys)
+    part("mail", mail, store, keys)
+    part("automations", automations, store, keys)
+    part("phone host", phone_host, store, keys)
+    part("records for the hub admin", for_the_admin, store)
+    part("businesses that left", gone, store, keys)
+    print("needs a look: %s" % ("; ".join(bad) or "nothing"))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main("wait" in sys.argv[1:]))
+PY
+  rc=$?
+  [ "$rc" -le 1 ] || echo "hub check: could not run"
+  exit "$rc"
+  ;;
+# Read-only look at the server's own doors for the hub-check workflow (agent queue item 724): is a firewall on, are
+# password guessers blocked, which doors stand open to everybody. It changes nothing and installs nothing. The run logs
+# are public: yes/no, the names and ports of our own services, and for anything else only how many. No address, no user.
+server-check)
+  [ $# -eq 0 ] || die "server-check takes nothing"
+  look=""
+  say() { # <text> <yes|no|unknown> <the answer that is right>
+    echo "$1: $2"
+    [ "$2" = "$3" ] || look="${look:+$look; }$1: $2"
+  }
+  on=no
+  if ufw status 2>/dev/null | grep -q '^Status: active'; then on=yes; fi
+  # a firewall that somebody set up without ufw: whatever isn't let in is dropped
+  if iptables -S INPUT 2>/dev/null | grep -qE '^-P INPUT (DROP|REJECT)'; then on=yes; fi
+  if nft list ruleset 2>/dev/null | grep -qE 'hook input .*policy drop'; then on=yes; fi
+  if iptables -S INPUT 2>/dev/null | grep -qx -- '-A INPUT -j ROKCT-DOORS'; then on=yes; fi # our own, firewall-on
+  say "firewall on" "$on" yes
+  if fail2ban-client status sshd >/dev/null 2>&1; then guess=yes; else guess=no; fi
+  say "password guessers at the server's own login are blocked" "$guess" yes
+  case "$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication" {print tolower($2)}')" in
+  yes) pw=yes ;;
+  no) pw=no ;;
+  *) pw=unknown ;;
+  esac
+  echo "the server's own login takes a password: $pw"
+  open=$(open_doors)
+  if [ -z "$open" ]; then
+    echo "open doors: could not read"
+    look="${look:+$look; }the open doors could not be read"
+  fi
+  # port, name, should it be open to everybody
+  while read -r port name should; do
+    is=no
+    if grep -qx "$port" <<<"$open"; then is=yes; fi
+    if [ "$should" = no ]; then say "$name ($port) open to everybody" "$is" no; else echo "$name ($port) open to everybody: $is"; fi
+    open=$(grep -vx "$port" <<<"$open")
+  done <<'DOORS'
+80 websites yes
+443 websites yes
+25 mail yes
+465 mail yes
+587 mail yes
+5432 database no
+6379 cache no
+8000 hub no
+8001 hub no
+3000 websites-inside no
+3100 engine no
+8866 document-reader no
+DOORS
+  n=$(grep -c . <<<"$open")
+  if grep -qx 22 <<<"$open"; then
+    n=$((n - 1))
+    echo "the server's own login (22) open to everybody: yes"
+  fi
+  echo "other doors open to everybody: $n"
+  [ "$n" -eq 0 ] || look="${look:+$look; }other doors open: $n"
+  echo "needs a look: ${look:-nothing}"
+  exit 0
+  ;;
+# Switch the firewall on for a few minutes. It goes off again by itself unless firewall-keep comes in time over a new
+# login, which proves that we still get in. Nothing of it outlives a restart of the server until then.
+firewall-on)
+  [ $# -eq 0 ] || [ "$*" = close-others ] || die "firewall-on takes nothing, or close-others"
+  if ufw status 2>/dev/null | grep -q '^Status: active'; then die "another firewall (ufw) is on already; nothing changed"; fi
+  if ip route show default 2>/dev/null | grep -qE ' dev (lo|docker0|br-|veth)'; then die "the server's way out looks like one of Docker's networks; nothing changed"; fi
+  login=$(login_ports)
+  [ -n "$login" ] || die "the port of the server's own login could not be read; nothing changed"
+  doors=$(service_doors)
+  [ -n "$doors" ] || die "what this server's own services publish could not be read; nothing changed"
+  open=$(open_doors)
+  [ -n "$open" ] || die "the open doors could not be read; nothing changed"
+  for port in $login $(sed -n 's#/tcp$##p' <<<"$doors"); do open=$(grep -vx "$port" <<<"$open"); done
+  n=$(grep -c . <<<"$open")
+  echo "other doors this closes: $n"
+  if [ "$n" -gt 0 ] && [ "${1:-}" != close-others ]; then
+    # which ones is not for a public log
+    (umask 077 && printf '%s\n' "$open" >/root/rokct-firewall-other-doors)
+    die "something else is open to everybody; look at it first (listed on the server for root), then firewall-on close-others; nothing changed"
+  fi
+  systemctl stop "$FW_UNDO.timer" 2>/dev/null
+  systemctl reset-failed "$FW_UNDO.service" 2>/dev/null
+  systemd-run --quiet --collect --unit="$FW_UNDO" --on-active=5min "$WRAPPER" firewall-off >/dev/null 2>&1 ||
+    die "the safety catch could not be set; nothing changed"
+  if ! fw_fill "$login" "$doors"; then
+    fw_clear
+    systemctl stop "$FW_UNDO.timer" 2>/dev/null
+    die "the firewall could not be switched on; it is off, as before"
+  fi
+  mkdir -p "$(dirname "$FW_KEPT")" && printf '%s\n' "$doors" >"$FW_KEPT"
+  echo "doors open to everybody, besides the server's own login: $(paste -sd' ' - <<<"$doors")"
+  echo "firewall on: yes, for 5 minutes unless it is kept"
+  ;;
+firewall-keep)
+  [ $# -eq 0 ] || die "firewall-keep takes nothing"
+  fw_is_on || die "the firewall is not on; nothing to keep"
+  cat >"$FW_UNIT" <<UNIT
+# Written by pulsar-deploy-run firewall-keep, taken away by firewall-off.
+[Unit]
+Description=Only our own doors are open to the outside
+After=network-pre.target docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=$WRAPPER firewall-start
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload && systemctl enable --quiet rokct-firewall.service || die "it would not come back after a restart; not kept"
+  systemctl stop "$FW_UNDO.timer" || die "the safety catch could not be taken off; the firewall goes off by itself"
+  choose firewall on
+  echo "firewall kept: yes, also after a restart of the server"
+  ;;
+# When the server starts (rokct-firewall.service). A login port that can't be read leaves the firewall off.
+firewall-start)
+  login=$(login_ports)
+  fw_fill "$login" "$(cat "$FW_KEPT" 2>/dev/null)" || {
+    fw_clear
+    die "the firewall is off"
+  }
+  ;;
+# A deploy of a server whose firewall is on: a service that came or went since then gets its door opened or shut. The
+# login stays as it is. Anything that can't be read changes nothing.
+firewall-refresh)
+  fw_is_on || die "the firewall should be on and is not"
+  doors=$(service_doors) login=$(login_ports)
+  [ -n "$doors" ] && [ -n "$login" ] || die "the doors could not be read; the firewall stays as it is"
+  if [ "$doors" != "$(cat "$FW_KEPT" 2>/dev/null)" ]; then
+    fw_fill "$login" "$doors" || {
+      fw_fill "$login" "$(cat "$FW_KEPT")" || fw_clear
+      die "the new doors could not be set"
+    }
+    printf '%s\n' "$doors" >"$FW_KEPT"
+    echo "doors changed with the services: $(paste -sd' ' - <<<"$doors")"
+  fi
+  echo "firewall on: yes"
+  ;;
+# What was chosen for this server, and whether it is so. "new": nobody chose yet, so the first deploy switches both on
+# (server_doors.sh). "off": switched off by hand or by the safety catch, so no deploy switches it on again.
+doors-state)
+  if fw_is_on; then is=yes; else is=no; fi
+  if fail2ban-client status sshd >/dev/null 2>&1; then guess=yes; else guess=no; fi
+  echo "firewall $(chosen firewall) $is"
+  echo "guess-block $(chosen guess-block) $guess"
+  ;;
+# The whole way back, also run by the safety catch.
+firewall-off)
+  systemctl disable --quiet rokct-firewall.service 2>/dev/null
+  rm -f "$FW_UNIT"
+  systemctl daemon-reload 2>/dev/null
+  fw_clear
+  systemctl stop "$FW_UNDO.timer" 2>/dev/null
+  choose firewall off
+  if fw_is_on; then die "the firewall is still on"; fi
+  echo "firewall on: no"
+  ;;
+# Whoever gets the server's own login wrong six times in ten minutes waits an hour, longer each time (fail2ban, from the
+# server's own package list). A key that isn't ours is no wrong password, so a deploy is never counted.
+# Reading only, for a public log: what fail2ban on this server looks like, file names and kinds of fault, no content.
+guess-block-look)
+  command -v fail2ban-server >/dev/null || {
+    echo "fail2ban is there: no"
+    exit 0
+  }
+  echo "fail2ban is there: yes, $(fail2ban-server --version 2>/dev/null | grep -oE '[0-9]+\.[0-9.]+' | head -1), running: $(systemctl is-active fail2ban 2>/dev/null)"
+  echo "the journal reader is there: $(/usr/bin/python3 -c 'import systemd.journal' 2>/dev/null && echo yes || echo no)"
+  for f in /etc/fail2ban/jail.local /etc/fail2ban/fail2ban.local /etc/fail2ban/jail.d/*; do
+    if [ -f "$f" ]; then echo "settings: ${f#/etc/fail2ban/} $(sha256sum "$f" | cut -c1-12), on: $(awk '/^\[/ { j = $1 } /^enabled *= *(true|yes)/ { print j }' "$f" | paste -sd' ' -)"; fi
+  done
+  if said=$(fail2ban-client -t 2>&1); then echo "it takes its settings: yes"; else echo "it takes its settings: no ($(guess_fault <<<"$said"))"; fi
+  ;;
+guess-block-on)
+  [ $# -eq 0 ] || die "guess-block-on takes nothing"
+  login=$(login_ports | paste -sd, -)
+  [ -n "$login" ] || die "the port of the server's own login could not be read; nothing changed"
+  if ! command -v fail2ban-server >/dev/null || ! /usr/bin/python3 -c 'import systemd.journal' 2>/dev/null; then
+    (export DEBIAN_FRONTEND=noninteractive && apt-get update -qq && apt-get install -y -qq fail2ban python3-systemd) >/dev/null 2>&1 ||
+      die "fail2ban could not be installed"
+  fi
+  cat >/etc/fail2ban/jail.d/rokct-login.conf <<JAIL
+# Written by pulsar-deploy-run guess-block-on, taken away by guess-block-off.
+[sshd]
+enabled = true
+backend = systemd
+port = $login
+maxretry = 6
+findtime = 10m
+bantime = 1h
+bantime.increment = true
+bantime.maxtime = 1w
+ignoreip = 127.0.0.1/8 ::1
+JAIL
+  # One jail whose log is gone (a mail server that moved into its container, say) keeps fail2ban from starting at all, so
+  # nobody is held up anywhere. It is switched off in our own file; its own file stays as it is.
+  for _ in 1 2 3 4 5 6; do
+    if said=$(fail2ban-client -t 2>&1); then
+      said=
+      break
+    fi
+    gone=$(sed -nE 's/.*Have not found any log file for ([A-Za-z0-9_-]+) jail.*/\1/p' <<<"$said" | head -1)
+    [ -n "$gone" ] && [ "$gone" != sshd ] || break
+    printf '[%s]\nenabled = false\n' "$gone" >>/etc/fail2ban/jail.d/rokct-login.conf
+    echo "left out, its log is gone: $gone"
+  done
+  if [ -n "$said" ]; then
+    rm -f /etc/fail2ban/jail.d/rokct-login.conf
+    die "fail2ban does not take our settings ($(guess_fault <<<"$said")); they are taken out again"
+  fi
+  systemctl enable --quiet fail2ban && systemctl restart fail2ban || die "fail2ban does not start"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if fail2ban-client status sshd >/dev/null 2>&1; then
+      choose guess-block on
+      echo "password guessers at the server's own login are blocked: yes"
+      exit 0
+    fi
+    sleep 1
+  done
+  die "fail2ban runs but does not watch the login"
+  ;;
+# Lets everybody it holds back in at once.
+guess-block-off)
+  rm -f /etc/fail2ban/jail.d/rokct-login.conf
+  if ls /etc/fail2ban/jail.d/exim4.conf >/dev/null 2>&1; then
+    # the mail jail goes on; the login's stays off, also after a restart of the server
+    printf '# Written by pulsar-deploy-run guess-block-off.\n[sshd]\nenabled = false\n' >/etc/fail2ban/jail.d/rokct-login.conf
+    fail2ban-client stop sshd >/dev/null 2>&1
+  else
+    systemctl disable --quiet --now fail2ban 2>/dev/null
+  fi
+  choose guess-block off
+  echo "password guessers at the server's own login are blocked: no"
+  ;;
 # The server agent's registry token, in its own file it can read (not the hub's whole .env). Token on stdin.
 write-ghcr-env)
   mkdir -p /etc/rokct && (umask 077 && sed -n '1s/^/MONOREPO_PAT=/p' >/etc/rokct/ghcr.env) &&
@@ -230,7 +1050,7 @@ static-install)
   [ $# -eq 1 ] || die "static-install needs a site name"
   [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "bad site name"
   s="$ROOT_DIR/sites/static"
-  mkdir -p "$s/.new-$1" && tar -xz --no-same-owner -C "$s/.new-$1" && rm -rf "$s/.old-$1" && {
+  rm -rf "$s/.new-$1" && mkdir -p "$s/.new-$1" && tar -xz --no-same-owner -C "$s/.new-$1" && rm -rf "$s/.old-$1" && {
     if [ -d "$s/$1" ]; then mv "$s/$1" "$s/.old-$1"; fi
   } && mv "$s/.new-$1" "$s/$1"
   ;;
@@ -278,6 +1098,19 @@ mail-diag)
   else echo "ufw active: no"; fi
   [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ] || exit 0
   echo "queued messages: $(docker exec "$id" exim -bpc)"
+  # Each website with a login of its own signs in from its own container, as its forms do, and sends nothing.
+  for l in sites/.mail_login_*; do
+    [ -s "$l" ] || continue
+    n=${l#sites/.mail_login_}
+    # shellcheck disable=SC2016 # JavaScript, run in the website's container
+    echo "website $n can send: $(timeout 40 docker compose --profile sites exec -T "site-$n" node -e '
+      const e = process.env;
+      if (!e.SMTP_USER) { console.log("no (its container has no login)"); process.exit(0); }
+      require("nodemailer").createTransport({ host: e.SMTP_HOST, port: Number(e.SMTP_PORT), requireTLS: true, connectionTimeout: 10000,
+        greetingTimeout: 10000, auth: { user: e.SMTP_USER, pass: e.SMTP_PASS } }).verify()
+        .then(() => console.log("yes"), (err) => console.log("no (" + String(err.code || "unknown").replace(/[^A-Z_]/g, "") + ")"))
+        .finally(() => process.exit(0));' 2>/dev/null || echo "no (its container didn't answer)")"
+  done
   for d in juvo.app rokct.ai supacharge.school usesticks.com; do
     r=$(docker exec "$id" exim -bt "diagnostic-probe@$d" 2>&1 | grep -oE 'router = [a-z0-9_]+' | head -1)
     echo "routing $d: ${r:-none}"

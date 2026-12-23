@@ -64,6 +64,7 @@ class EnginePinFingerprint(unittest.TestCase):
         out = tmp / "output"
         out.touch()
         env = dict(os.environ, PATH=f"{tmp / 'bin'}:{os.environ['PATH']}", FAKE_DIR=str(tmp), GIT_TOKEN=token,
+                   STICKS_SERVER_REF="abcdef0123456789",
                    GITHUB_REPOSITORY="Owner/PlatformStack", RUNNER_TEMP=str(tmp), GITHUB_OUTPUT=str(out))
         script = step("Fingerprint the engine's upstream pin")["run"]
         p = subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env, capture_output=True, text=True)
@@ -106,11 +107,14 @@ class EnginePinFingerprint(unittest.TestCase):
             self.assertNotIn("secretapp", p.stdout + p.stderr)
             self.assertIn("could not be read", p.stdout)
 
-    def test_cache_keys_and_build_use_the_fingerprint_and_the_file(self):
-        restore = step("Restore Sticks engine cache")["with"]["key"]
-        save = step("Save Sticks engine cache")["with"]["key"]
-        self.assertEqual(restore, save)
-        self.assertTrue(restore.endswith("-${{ steps.engine_pin.outputs.key }}"))
+    def test_kept_build_and_build_use_the_fingerprint_and_the_file(self):
+        script = step("Fingerprint the engine's upstream pin")["run"]
+        self.assertIn('sticks-engine:kept-${STICKS_SERVER_REF:0:12}-$fp', script)
+        kept = "${{ steps.engine_pin.outputs.kept }}"
+        self.assertEqual(step("Fetch the kept engine build")["env"]["KEPT"], kept)
+        self.assertEqual(step("Keep the engine build")["env"]["KEPT"], kept)
+        self.assertEqual(step("Build Sticks engine (pinned)")["env"]["STICKS_SERVER_REF"],
+                         "${{ steps.engine_pin.outputs.ref }}")
         build = step("Build Sticks engine (pinned)")["run"]
         self.assertIn('STICKS_APP_REPO=$(cat "$RUNNER_TEMP/sticks-app-repo")', build)
         self.assertNotIn("Occultation", build)

@@ -1,0 +1,84 @@
+# Copyright (c) 2026 ROKCT INTELLIGENCE (PTY) LTD
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, version 3.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+# Tests for server-check of pulsar_deploy_run.sh (agent queue item 724) on a made-up server: every program it asks is a
+# stand-in, and a stand-in that is asked to change something fails the test.
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+WRAPPER = Path(__file__).resolve().parents[1] / "pulsar_deploy_run.sh"
+SAFE = "LISTEN 0 4096 {} 0.0.0.0:*"
+# what each program may be asked; everything else counts as a change
+ALLOWED = {"ufw": "status", "iptables": "-S INPUT", "nft": "list ruleset", "fail2ban-client": "status sshd", "sshd": "-T", "ss": "-ltnH"}
+GOOD = ["0.0.0.0:22", "[::]:22", "0.0.0.0:80", "[::]:443", "*:25", "0.0.0.0:587", "127.0.0.1:5432", "172.18.0.1:8000", "[::1]:3100",
+        "127.0.0.53%lo:53"]
+
+
+class ServerCheck(unittest.TestCase):
+    def look(self, doors=GOOD, ufw="Status: active", iptables="-P INPUT ACCEPT", nft="", guard=True, password="no"):
+        with tempfile.TemporaryDirectory() as d:
+            say = {"ufw": ufw, "iptables": iptables, "nft": nft, "sshd": f"port 22\npasswordauthentication {password}",
+                   "ss": "\n".join(SAFE.format(x) for x in doors), "fail2ban-client": "ok" if guard else None}
+            for name, text in say.items():
+                body = f"cat <<'X'\n{text}\nX\n" if text is not None else "exit 255\n"
+                Path(d, name).write_text(f'#!/bin/bash\n[ "$*" = "{ALLOWED[name]}" ] || {{ echo "$0 $*" >>{d}/changed; exit 9; }}\n{body}')
+                Path(d, name).chmod(0o755)
+            Path(d, "id").write_text("#!/bin/bash\necho 0\n")
+            Path(d, "id").chmod(0o755)
+            # a copy that finds the stand-ins first; the wrapper sets its own PATH
+            copy, text = Path(d, "wrapper.sh"), WRAPPER.read_text(encoding="utf-8")
+            self.assertEqual(text.count("export PATH="), 1)
+            copy.write_text(text.replace("export PATH=", f"export PATH={d}:"), encoding="utf-8")
+            run = subprocess.run(["bash", str(copy), "server-check"], capture_output=True, text=True, cwd=d)
+            self.assertFalse(Path(d, "changed").exists(), "it asked for a change")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return run.stdout
+
+    def test_all_in_order(self):
+        said = self.look()
+        self.assertIn("firewall on: yes", said)
+        self.assertIn("websites (443) open to everybody: yes", said)
+        self.assertIn("database (5432) open to everybody: no", said)
+        self.assertIn("hub (8000) open to everybody: no", said)
+        self.assertIn("other doors open to everybody: 0", said)
+        self.assertIn("needs a look: nothing", said)
+
+    def test_no_firewall_and_no_guard(self):
+        said = self.look(ufw="Status: inactive", guard=False, password="yes")
+        self.assertIn("firewall on: no", said)
+        self.assertIn("the server's own login takes a password: yes", said)
+        self.assertRegex(said, r"needs a look: firewall on: no; password guessers .* blocked: no\n")
+
+    def test_a_firewall_without_ufw_counts(self):
+        self.assertIn("firewall on: yes", self.look(ufw="", iptables="-P INPUT DROP"))
+        self.assertIn("firewall on: yes", self.look(ufw="", nft="type filter hook input priority filter; policy drop;"))
+
+    def test_our_own_service_open_to_the_world_is_named(self):
+        said = self.look(doors=GOOD + ["0.0.0.0:5432"])
+        self.assertIn("needs a look: database (5432) open to everybody: yes", said)
+
+    def test_a_strange_door_is_only_counted(self):
+        said = self.look(doors=GOOD + ["203.0.113.9:4711", "[2001:db8::1]:4712"])
+        self.assertIn("other doors open to everybody: 2", said)
+        for word in ("4711", "4712", "203.0.113", "2001:db8"):
+            self.assertNotIn(word, said)
+
+    def test_doors_that_can_not_be_read_are_said(self):
+        self.assertIn("the open doors could not be read", self.look(doors=[]))
+
+
+if __name__ == "__main__":
+    unittest.main()

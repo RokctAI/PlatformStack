@@ -1,6 +1,6 @@
 ﻿# 🚀 RokctAI PlatformStack
 
-**PlatformStack** is the authoritative infrastructure, orchestration, and containerization layer for the RokctAI ecosystem. It defines the "Golden State" of the Frappe-based multi-tenant environment and the specialized edge-intelligence spokes.
+**PlatformStack** is the authoritative infrastructure, orchestration, and containerization layer for the RokctAI ecosystem. It builds and runs the Pulsar server, one for the hub and all businesses, and the specialized edge-intelligence spokes.
 
 > [!CAUTION]
 > **Proprietary & Protected Architecture**
@@ -35,31 +35,47 @@ graph TD
 
 ### 1. Control Hub (Orchestrator)
 The central nervous system. Manages identity, global routing, SSL termination, and the lifecycle of all spokes.
-- **Stack**: Nginx, Exim4 + OpenDKIM, Frappe Bench, Redis Cluster.
+- **Stack**: Nginx, Exim4 + OpenDKIM, the Pulsar server, Redis.
 - **Database**: PostgreSQL 16 with `pgvector`, `cube`, and `earthdistance`.
 - **Ports**: 80 (HTTP), 443 (HTTPS), 8000 (API), 587 (SMTP-TLS).
 
 ### 2. Tenant Spokes (Cloud Business)
-Isolated, high-performance Frappe instances managed by the Control Hub.
+The same Pulsar server for a business, managed by the Control Hub.
 - **Memory Profile**: 2GB Optimized.
 - **Apps**: `rcore`.
 
 ### 3. IoT/Edge Spokes (Dual-Layer)
 Specialized for hardware-integration (e.g., Drones, Sensors).
-- **The Mission Brain (Frappe Spoke)**: Primary controller (RPi 5). Source of Truth for missions. (Python/Postgres).
+- **The Mission Brain (Pulsar)**: Primary controller (RPi 5). Source of Truth for missions. (Python/Postgres).
 - **The Reflexes (Edge Intelligence)**: Ultra-lean Go service for high-speed sensor fusion and local AI inference. (Go/PocketBase).
 
 ---
 
-## 🛠️ The Golden Build Engine
+## 🛠️ The build: `build_ecosystem.sh`
 
-At the heart of PlatformStack is `build_ecosystem.sh` — a sophisticated orchestrator that ensures every deployment is consistent and hardened.
+`platform/scripts/build_ecosystem.sh` builds the images of the platform, for CI (`build.yml`, `pulsar-images-check.yml`) and
+for people. It runs on Pulsar; the old Frappe build is gone (2026-11-27). What it does, in order:
 
-### Key Capabilities:
-- **Python 3.14+**: Universal environment management via `uv`.
-- **Occultation Overrides**: Seamlessly applies private blueprints and module overrides.
-- **ROK AI Tooling**: Deep integration of the `rok` CLI agent framework.
-- **Ecosystem Hacks**: Automated patching for PostgreSQL stability, API deprecations, and non-TTY CI environments.
+1. **Fetches the repos.** One that can't be fetched stops the build.
+2. **Puts each app together from its template** in The-Rokct-Protocol, `core/utils/pulsar/composer/`: `control.json` makes the
+   app `control` (the hub, sign-ups, servers), `rokctapp.json` makes the app `rcore` (what a business has). An app is a list of
+   SDKs, and of each SDK its `pulsar/` folder is taken. Both apps go into every image, because one server and one database
+   serve the hub and all businesses. An SDK that a template names and that is missing stops the build.
+3. **Adds the plugins.**
+4. **Lays each app's private repo, `<app>_private`, over it.** A folder `<repo>/<sdk>/pulsar` there replaces or adds to the same
+   folder of the app. The log says how many files, never which.
+5. **Refuses Frappe**: no `frappe/` folder and no module that imports frappe gets into an image. It also collects the Python
+   packages that the SDKs ask for in `<sdk>/pulsar/requirements.txt`, and they are installed with the server's own.
+6. **Builds the images** from `platform/pulsar/Dockerfile`: hub, tenant, supacharge, drone, and the OCR service.
+
+Settings and keys are not in the images. The deploy passes them to the running server (`build.yml`, `deploy-master`).
+
+No step of this build and no file of it is removed without the owner's own yes (2026-12-23).
+
+```bash
+FETCH=1 GIT_TOKEN=... PULSAR_SRC=/tmp/src TAG=local platform/scripts/build_ecosystem.sh   # fetch and build
+PULSAR_SRC=/path/to/checkouts PULSAR_STAGE_ONLY=/tmp/stage platform/scripts/build_ecosystem.sh   # only put it together
+```
 
 ---
 
@@ -68,16 +84,16 @@ At the heart of PlatformStack is `build_ecosystem.sh` — a sophisticated orches
 ```text
 rokctPlatformStack/
 ├── platform/
-│   ├── Dockerfile              # Multi-stage Golden Build
+│   ├── pulsar/Dockerfile       # The images: hub, tenant, supacharge, drone
+│   ├── pulsar/entrypoint.sh    # Starts an image in its role
 │   ├── postgres.Dockerfile     # Vector-optimized PostgreSQL 16
-│   ├── docker-entrypoint.sh    # Intelligent volume seeding & recovery
 │   ├── docker-compose.yml      # Control Hub Production Stack
 │   ├── docker-compose.tenant.yml
 │   ├── docker-compose.iot.yml  # Official Drone Brain
 │   ├── juvo-shell/Dockerfile   # Generic VPS-hosted Next.js shell image
 │   ├── juvo-shell.env.example  # Runtime env NAMES for the juvo shell
 │   └── scripts/
-│       ├── build_ecosystem.sh  # Build Orchestrator
+│       ├── build_ecosystem.sh  # The one build: apps from templates, private code, images
 │       └── exim4_bootstrap.sh  # Production Mail Setup
 └── version.json                # Platform versioning tracking
 ```
@@ -181,7 +197,7 @@ Our **Universal Pipeline** ensures absolute stability before any image promotion
 
 1.  **Security Scan**: Dependency auditing and secret protection.
 2.  **PR Resurrector**: Automatically re-opens stale PRs upon new activity.
-3.  **The Golden Build**: Workspace synthesis and `build_ecosystem.sh` verification.
+3.  **The build**: `build_ecosystem.sh` puts the apps together and builds every image, without publishing (`pulsar-images-check.yml`), then the platform test runs on them.
 4.  **Blue/Green Upgrade Test**: Validates zero-downtime migration from previous stable version.
 5.  **AI-Generated Release Notes**: 
     - **Tier 1**: Brain API (Primary)

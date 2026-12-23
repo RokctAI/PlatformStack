@@ -1,0 +1,43 @@
+name: Old build cache
+
+# Lists, or on request deletes, what is left in the Actions cache. build.yml keeps image layers and the finished Sticks
+# engine beside the images now (WHERE BUILDS ARE KEPT there), so the old entries are of no use. Deleting them loses nothing.
+# Prints the kind of entry, how many there are and their size, never a key.
+on:
+  workflow_dispatch:
+    inputs:
+      do:
+        type: choice
+        default: list
+        options: [list, delete]
+        description: "list what is there, or delete the image layers and engine builds"
+
+permissions:
+  actions: write
+
+jobs:
+  old-cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: List or delete
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DO: ${{ inputs.do }}
+        run: |
+          set -euo pipefail
+          # buildkit-blob-* and index-* are image layers, sticks-engine-* the finished engine. Everything else (the
+          # server's public ssh key, tools the checks download) stays.
+          OURS='^(buildkit-blob-|index-|sticks-engine-)'
+          entries() { gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" --jq '.actions_caches[] | [.id, .size_in_bytes, .key] | @tsv'; }
+          show() { awk -F'\t' -v ours="$OURS" '{ k = ($3 ~ ours) ? "image layers and engine builds" : "other"; n[k]++; b[k] += $2 }
+            END { for (k in n) printf "%s: %d, %.1f MB\n", k, n[k], b[k] / 1e6; if (!NR) print "nothing" }'; }
+          entries >"$RUNNER_TEMP/caches"
+          echo "in the cache now:" && show <"$RUNNER_TEMP/caches"
+          [ "$DO" = delete ] || exit 0
+          awk -F'\t' -v ours="$OURS" '$3 ~ ours { print $1 }' "$RUNNER_TEMP/caches" | while read -r id; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" >/dev/null
+          done
+          entries >"$RUNNER_TEMP/caches"
+          echo "after deleting:" && show <"$RUNNER_TEMP/caches"
+          ! awk -F'\t' '{ print $3 }' "$RUNNER_TEMP/caches" | grep -Eq "$OURS" || { echo "::error::some layers are still there"; exit 1; }

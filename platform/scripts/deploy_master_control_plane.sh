@@ -109,6 +109,15 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   # No-downtime hub switch (Ray 2026-12-08): start the new hub beside the old one, wait until it is
   # healthy, then remove the old one. The ingress resolves app by DNS per request (valid=1s), so it sends
   # traffic to whichever is up. If the new one never gets healthy it is removed and the old one keeps serving.
+  # An update that was cut off can leave two hubs beside each other, and then every next one stopped here. The healthy one
+  # that runs longest stays, because that one served; the other goes (agent queue item 707).
+  hubs=$(docker compose ps -q app) &&
+  if [ "$(wc -w <<<"$hubs")" -gt 1 ]; then
+    serves=$(printf '%s\n' "$hubs" | xargs docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.State.StartedAt}} {{.Id}}' |
+      sort -k2 | awk '$1 == "healthy" && !id { id = $3 } { last = $3 } END { print id ? id : last }') &&
+      echo 'Two hubs left by an update that was cut off: keeping the one that served' &&
+      printf '%s\n' "$hubs" | grep -vxF "$serves" | xargs -r docker rm -f >/dev/null
+  fi &&
   old=$(docker compose ps -q app) &&
   if [ -n "$old" ]; then
     docker compose up -d --no-deps --no-recreate --scale app=2 app &&
@@ -145,6 +154,9 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
     fi
   done &&
   docker compose up -d &&
+  # The hub admin's password follows the settings (scripts/admin_password.sh). A new server's hub took it when it was
+  # made. Only here, with the old hub gone, and never at a hub's own start: a hub that is put back changes nothing.
+  if [ -n "$old" ]; then (bash scripts/admin_password.sh || true); fi &&
   # VPS backup timers (platform/backup): warns and carries on, so a backup problem never blocks a hub deploy.
   (bash backup/install.sh .env || echo '::warning title=VPS backups::backup install failed; see the step log') &&
   echo 'Restarting rokct-ingress so it reads the shipped ingress script and the new container addresses' &&

@@ -6,7 +6,8 @@ on:
   pull_request:
     paths:
       - 'platform/pulsar/**'
-      - 'platform/scripts/build_pulsar_images.sh'
+      - 'platform/scripts/build_ecosystem.sh'
+      - 'platform/scripts/tests/test_build_ecosystem.py'
       - '.github/workflows/build.yml'
       - '.github/workflows/pulsar-images-check.yml'
       - 'platform/tests/**'
@@ -27,26 +28,21 @@ jobs:
           path: docker-context
           persist-credentials: false
 
-      - name: Checkout Pulsar sources
+      - name: Test the build script
+        run: python3 docker-context/platform/scripts/tests/test_build_ecosystem.py
+
+      - name: Fetch the repos and put the apps together
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
         run: |
           set -eu
-          mkdir -p pulsar-src
-          for r in core control pay corporate zones agent hardware productivity commerce designer Users plugins; do
-            git -c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 -w0)" \
-              clone -q --depth 1 "https://github.com/RokctAI/$r" "pulsar-src/$r" || { { [ "$r" = core ] || [ "$r" = plugins ]; } && exit 1; echo "skip $r"; }
-          done
-
-      - name: Stage Pulsar build context
-        run: |
-          PULSAR_SRC="$PWD/pulsar-src" PULSAR_STAGE_ONLY="$PWD/pulsar-stage" \
-            bash docker-context/platform/scripts/build_pulsar_images.sh
+          FETCH=1 PULSAR_SRC="$PWD/pulsar-src" PULSAR_STAGE_ONLY="$PWD/pulsar-stage" \
+            bash docker-context/platform/scripts/build_ecosystem.sh
 
       - name: Build Sticks engine (pinned)
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
-          STICKS_SERVER_REF: b30f5cffcebbc0050eaf70aee80c1c2df69860f7  # sticks-server v1.23.0
+          STICKS_SERVER_REF: 9fea615480140fff4bd9f1e3070aa6f218af1df8  # sticks-server v1.25.0
         run: |
           set -eu
           git init -q sticks-server
@@ -68,6 +64,16 @@ jobs:
           docker rm "$cid" >/dev/null
           test -f sticks-engine-out/opt/sticks/build/up/apps/sticks-engine/dist/sticks-engine.mjs
 
+      # The layers that build.yml keeps beside the images (WHERE BUILDS ARE KEPT there): read here, never written.
+      - name: Sign in to the image store
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.MONOREPO_PAT }}
+
       - name: Build Pulsar Tenant (no push)
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
@@ -78,6 +84,7 @@ jobs:
           push: false
           load: true
           tags: pulsar-tenant:check
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-tenant:buildcache
 
       - name: No engine in the tenant image (the shared engine docker serves it)
         run: |
@@ -93,6 +100,7 @@ jobs:
           push: false
           load: true
           tags: sticks-engine:check
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/sticks-engine:buildcache
 
       - name: Engine and its entrypoint are in the shared engine image
         run: |
@@ -108,6 +116,7 @@ jobs:
           push: false
           load: true
           tags: pulsar-hub:check
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-hub:buildcache
 
       - name: Build platform Postgres (no push)
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6

@@ -291,35 +291,30 @@ jobs:
       # pulsar-hub / pulsar-tenant / pulsar-supacharge are built from platform/pulsar/Dockerfile on a
       # staged context: RokctAI/core pulsar/ plus every <repo>/<pkg>/pulsar SDK package. Nothing under
       # any frappe/ folder is staged, and the stage script refuses a module that imports frappe.
-      - name: Checkout Pulsar sources
+      - name: Fetch the repos and put the apps together
         id: pulsar_src
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
         run: |
           set -eu
-          mkdir -p pulsar-src
-          for r in core control pay corporate zones agent hardware productivity commerce designer Users plugins; do
-            git -c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 -w0)" \
-              clone -q --depth 1 "https://github.com/RokctAI/$r" "pulsar-src/$r" || { { [ "$r" = core ] || [ "$r" = plugins ]; } && exit 1; echo "skip $r"; }
-          done
+          FETCH=1 PULSAR_SRC="$PWD/pulsar-src" PULSAR_STAGE_ONLY="$PWD/pulsar-stage" \
+            bash docker-context/platform/scripts/build_ecosystem.sh
           # the core commit goes into the image (PULSAR_COMMIT) so every error names the code it ran
           echo "core_sha=$(git -C pulsar-src/core rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Stage Pulsar build context
-        run: |
-          PULSAR_SRC="$PWD/pulsar-src" PULSAR_STAGE_ONLY="$PWD/pulsar-stage" \
-            bash docker-context/platform/scripts/build_pulsar_images.sh
-
-      # The engine is pinned to one sticks-server commit, so its build is cached by that commit and skipped
-      # when the pin has not changed. Bump the ref in both places.
+      # The engine is pinned to one sticks-server commit (STICKS_SERVER_REF, here and in pulsar-images-check.yml), so its
+      # build is kept by that commit and skipped when the pin has not changed.
       # Its upstream release comes from the app repo named by STICKS_APP_REPO in Occultation production.env.
       # Neither that name nor the release is printed: the cache key carries only a keyed fingerprint of the two,
       # so moving the release alone rebuilds the engine. Changing MONOREPO_PAT also changes the fingerprint
       # (one rebuild). The name is handed to the build step in a runner file, not GITHUB_ENV.
+      # WHERE BUILDS ARE KEPT: beside the images, in each image's own package on GHCR, not in GitHub's Actions cache.
+      # tests/test_build_cache_place.py keeps it so.
       - name: Fingerprint the engine's upstream pin
         id: engine_pin
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
+          STICKS_SERVER_REF: 9fea615480140fff4bd9f1e3070aa6f218af1df8  # sticks-server v1.25.0
         run: |
           set -eu
           owner="${GITHUB_REPOSITORY%%/*}"
@@ -336,21 +331,37 @@ jobs:
           fp=$(APP_REPO="$app_repo" PIN="$pin" python3 -c 'import hashlib, hmac, os
           msg = (os.environ["APP_REPO"] + "\n" + os.environ["PIN"]).encode()
           print(hmac.new(os.environ["GIT_TOKEN"].encode(), msg, hashlib.sha256).hexdigest()[:16])')
-          echo "key=$fp" >>"$GITHUB_OUTPUT"
+          {
+            echo "key=$fp"
+            echo "ref=$STICKS_SERVER_REF"
+            echo "kept=ghcr.io/rokctai/occultation/sticks-engine:kept-${STICKS_SERVER_REF:0:12}-$fp"
+          } >>"$GITHUB_OUTPUT"
 
-      - name: Restore Sticks engine cache
-        id: sticks_cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: sticks-engine-out
-          key: sticks-engine-b30f5cffcebbc0050eaf70aee80c1c2df69860f7-${{ steps.engine_pin.outputs.key }}
+      - name: Fetch the kept engine build
+        id: engine_kept
+        env:
+          KEPT: ${{ steps.engine_pin.outputs.kept }}
+        run: |
+          set -eu
+          mkdir -p sticks-engine-out/opt
+          if docker pull -q "$KEPT" >/dev/null 2>&1; then
+            cid=$(docker create "$KEPT" none)
+            docker cp "$cid:/opt/sticks" sticks-engine-out/opt/sticks
+            docker rm "$cid" >/dev/null
+            test -f sticks-engine-out/opt/sticks/build/up/apps/sticks-engine/dist/sticks-engine.mjs
+            echo "hit=true" >>"$GITHUB_OUTPUT"
+            echo "this engine was built before: using it"
+          else
+            echo "hit=false" >>"$GITHUB_OUTPUT"
+            echo "no kept build of this engine: building it"
+          fi
 
       - name: Build Sticks engine (pinned)
-        if: steps.sticks_cache.outputs.cache-hit != 'true'
+        if: steps.engine_kept.outputs.hit != 'true'
         timeout-minutes: 20
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
-          STICKS_SERVER_REF: b30f5cffcebbc0050eaf70aee80c1c2df69860f7  # sticks-server v1.23.0
+          STICKS_SERVER_REF: ${{ steps.engine_pin.outputs.ref }}
         run: |
           set -eu
           git init -q sticks-server
@@ -371,15 +382,19 @@ jobs:
           docker rm "$cid" >/dev/null
           test -f sticks-engine-out/opt/sticks/build/up/apps/sticks-engine/dist/sticks-engine.mjs
 
-      - name: Save Sticks engine cache
-        if: steps.sticks_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: sticks-engine-out
-          key: sticks-engine-b30f5cffcebbc0050eaf70aee80c1c2df69860f7-${{ steps.engine_pin.outputs.key }}
+      # An image that holds only that one folder. Not kept is no reason to stop a release: the next run builds it again.
+      - name: Keep the engine build
+        if: steps.engine_kept.outputs.hit != 'true'
+        env:
+          KEPT: ${{ steps.engine_pin.outputs.kept }}
+        run: |
+          set -eu
+          printf 'FROM scratch\nCOPY opt/sticks /opt/sticks\n' | docker build -q -t "$KEPT" -f - sticks-engine-out >/dev/null
+          docker push -q "$KEPT" >/dev/null || echo "::warning title=Sticks engine::the finished engine build could not be kept; the next run builds it again"
 
-      # Layer cache in GitHub's cache: an image whose inputs did not change rebuilds from cache in seconds, so a
-      # merge rebuilds only what changed. Needs the docker-container builder (the default driver can't export it).
+      # Layer cache: an image whose inputs did not change rebuilds from it in seconds, so a merge rebuilds only what
+      # changed. Kept as the tag `buildcache` of the image's own package (see WHERE BUILDS ARE KEPT above).
+      # Needs the docker-container builder (the default driver can't export it).
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
@@ -390,8 +405,8 @@ jobs:
           file: pulsar-stage/Dockerfile
           target: pulsar-hub
           build-contexts: sticks-engine=sticks-engine-out
-          cache-from: type=gha,scope=pulsar-hub
-          cache-to: type=gha,mode=max,scope=pulsar-hub
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-hub:buildcache
+          cache-to: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-hub:buildcache,mode=max,ignore-error=true
           push: true
           tags: |
             ghcr.io/rokctai/occultation/pulsar-hub:latest
@@ -407,8 +422,8 @@ jobs:
           file: pulsar-stage/Dockerfile
           target: sticks-engine-docker
           build-contexts: sticks-engine=sticks-engine-out
-          cache-from: type=gha,scope=sticks-engine
-          cache-to: type=gha,mode=max,scope=sticks-engine
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/sticks-engine:buildcache
+          cache-to: type=registry,ref=ghcr.io/rokctai/occultation/sticks-engine:buildcache,mode=max,ignore-error=true
           push: true
           tags: |
             ghcr.io/rokctai/occultation/sticks-engine:latest
@@ -420,8 +435,8 @@ jobs:
         with:
           context: pulsar-src/core/pulsar
           file: pulsar-src/core/pulsar/services/ocr/Dockerfile
-          cache-from: type=gha,scope=pulsar-ocr
-          cache-to: type=gha,mode=max,scope=pulsar-ocr
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-ocr:buildcache
+          cache-to: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-ocr:buildcache,mode=max,ignore-error=true
           push: true
           tags: |
             ghcr.io/rokctai/occultation/pulsar-ocr:latest
@@ -434,8 +449,8 @@ jobs:
           file: pulsar-stage/Dockerfile
           target: pulsar-tenant
           build-contexts: sticks-engine=sticks-engine-out
-          cache-from: type=gha,scope=pulsar-tenant
-          cache-to: type=gha,mode=max,scope=pulsar-tenant
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-tenant:buildcache
+          cache-to: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-tenant:buildcache,mode=max,ignore-error=true
           push: true
           tags: |
             ghcr.io/rokctai/occultation/pulsar-tenant:latest
@@ -451,8 +466,8 @@ jobs:
           file: pulsar-stage/Dockerfile
           target: pulsar-supacharge
           build-contexts: sticks-engine=sticks-engine-out
-          cache-from: type=gha,scope=pulsar-supacharge
-          cache-to: type=gha,mode=max,scope=pulsar-supacharge
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-supacharge:buildcache
+          cache-to: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-supacharge:buildcache,mode=max,ignore-error=true
           push: true
           tags: |
             ghcr.io/rokctai/occultation/pulsar-supacharge:latest
@@ -467,8 +482,8 @@ jobs:
           context: pulsar-stage
           file: pulsar-stage/Dockerfile
           target: pulsar-drone
-          cache-from: type=gha,scope=drone-brain
-          cache-to: type=gha,mode=max,scope=drone-brain
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/drone-brain:buildcache
+          cache-to: type=registry,ref=ghcr.io/rokctai/occultation/drone-brain:buildcache,mode=max,ignore-error=true
           push: true
           tags: |
             ghcr.io/rokctai/occultation/drone-brain:latest
@@ -790,6 +805,11 @@ jobs:
           # on the server, given to the hub (.env SIGNUP_TOKEN) and those sites only. Never printed.
           read -ra SIGNUP_SITES <<<"$(python3 platform/scripts/sites.py --signup-list)"
           RUN signup-token "${SIGNUP_SITES[@]}"
+          # A login of its own on our mail server for each website with "mail": true, made and kept on the server.
+          # Never printed. Without it that website's forms say that their email isn't set up.
+          read -ra MAIL_SITES <<<"$(python3 platform/scripts/sites.py --mail-list)"
+          [ "${#MAIL_SITES[@]}" -eq 0 ] || RUN site-mail "${MAIL_SITES[@]}" ||
+            echo "::warning title=Website mail::A website got no login on the mail server; its forms can't send. See the deploy log."
           echo "✅ Sites runner files copied ($(grep -vc '^#' platform/sites/routes/routes.list || true) domain(s))"
           # Private GHCR images: no persistent login on the VPS; each pull logs in and out again (pulsar-deploy-run).
           # MONOREPO_PAT goes over stdin, never argv, never printed.
@@ -812,6 +832,23 @@ jobs:
       # red and files a hub Error Log row naming the step (Ray 2026-12-12: "we're breaking sign-in ourselves").
       - name: Sign-in smoke check
         run: python3 platform/scripts/signin_smoke.py --env-file overrides/occultation/.env/production.env
+
+      # Yes/no and counts only: do the timed jobs run, did the update finish, does mail wait (agent queue item 543).
+      # The hub is live by now, so this warns and never fails the deploy. Up to 200 seconds for its first timed job.
+      - name: Look inside the hub
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+        run: |
+          . platform/scripts/vps_ssh.sh
+          RUN hub-check wait || echo "::warning title=Hub check::The hub is live, but something inside needs a look. The lines above say what."
+
+      # Is the server's own firewall on, and are password guessers at its login blocked? A new server gets both here.
+      - name: Look at the server's own doors
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+        run: bash platform/scripts/server_doors.sh
 
       - name: Save Master VPS host key
         if: always() && hashFiles('.vps-known-hosts/master') != ''
@@ -984,24 +1021,16 @@ jobs:
         run: |
           timeout 30s bash -c "until pg_isready -h 127.0.0.1 -p 5432 -U postgres; do echo 'Waiting for PostgreSQL...'; sleep 2; done"
 
-      - name: Checkout Pulsar sources
+      - name: Fetch the repos and put the apps together
         id: pulsar_src
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
         run: |
           set -eu
-          mkdir -p pulsar-src
-          for r in core control pay corporate zones agent hardware productivity commerce designer Users plugins; do
-            git -c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 -w0)" \
-              clone -q --depth 1 "https://github.com/RokctAI/$r" "pulsar-src/$r" || { { [ "$r" = core ] || [ "$r" = plugins ]; } && exit 1; echo "skip $r"; }
-          done
+          FETCH=1 PULSAR_SRC="$PWD/pulsar-src" PULSAR_STAGE_ONLY="$PWD/pulsar-stage" \
+            bash docker-context/platform/scripts/build_ecosystem.sh
           # the core commit goes into the image (PULSAR_COMMIT) so every error names the code it ran
           echo "core_sha=$(git -C pulsar-src/core rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Stage Pulsar build context
-        run: |
-          PULSAR_SRC="$PWD/pulsar-src" PULSAR_STAGE_ONLY="$PWD/pulsar-stage" \
-            bash docker-context/platform/scripts/build_pulsar_images.sh
 
       - name: Build and Push Composed Pulsar Tenant
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
