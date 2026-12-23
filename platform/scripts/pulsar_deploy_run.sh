@@ -16,6 +16,15 @@ die() {
   exit 2
 }
 
+# The one-site switch (scripts/one_site_switch.sh) and an update both change .env and the hub. The switch holds the lock of
+# the updates while it works (below), so they never overlap. One that was cut off halfway holds nothing any more: then
+# only its way back may touch the server, and an update that has its turn stops here.
+SWITCH_STATE=/etc/rokct/one-site/state
+not_after_half_a_switch() {
+  ! grep -qE '^phase=(running|stuck)$' "$SWITCH_STATE" 2>/dev/null ||
+    die "the one-site switch stopped halfway: run its way back first (one-site-back); nothing changed"
+}
+
 [ "$(id -u)" -eq 0 ] || {
   echo "pulsar-deploy-run: must run as root (through sudo)" >&2
   exit 1
@@ -23,6 +32,7 @@ die() {
 
 action=${1:-}
 [ $# -gt 0 ] && shift
+[ "${ROKCT_TURN:-}" != held ] || not_after_half_a_switch
 
 # Registry login per pull: the GitHub actor as an argument, the token as the first line of stdin.
 read_ghcr() {
@@ -171,6 +181,7 @@ take_turn() { # <action> [args]: waits for its turn, has it done and passes on w
   done
   [ $said -lt 0 ] || echo "One update at a time: $who has its turn after $((SECONDS - asked)) seconds" || exit 1
 
+  : >"$dir/out" # the loop below may look before the worker has begun
   setsid bash -c "$(declare -f work_turn); TURNS=$TURNS UPDATE_LOG=$UPDATE_LOG; work_turn \"\$@\"" work-turn \
     "$dir" "$who" "$limit" "$0" "$@" </dev/null >"$dir/out" 2>&1 &
   worker=$!
@@ -307,9 +318,16 @@ write-env)
     umask 077
     mkdir -p "$ROOT_DIR" && cat >"$ROOT_DIR/site-conf.env.tmp" && mv "$ROOT_DIR/site-conf.env.tmp" "$ROOT_DIR/site-conf.env"
     ;;
-  gateway.env | github-app.env | engine-hub.env)
+  gateway.env | github-app.env)
     umask 077
     cat >"$ROOT_DIR/$1"
+    ;;
+  # In business mode the hub is Sticks Platforms at sp.<base>, not the platform's address the deploy sends.
+  engine-hub.env)
+    umask 077
+    base=
+    ! grep -q '^PULSAR_MULTI_TENANT=1$' "$ROOT_DIR/.env" 2>/dev/null || base=$(sed -n 's/^PULSAR_TENANT_BASE_DOMAIN=\([a-z0-9.-]*\)$/\1/p' "$ROOT_DIR/.env" | tail -1)
+    sed ${base:+-e "s/^STICKS_HUB_SITE=.*/STICKS_HUB_SITE=sp.$base/"} -e '' >"$ROOT_DIR/$1"
     ;;
   *) die "file not allowed: $1" ;;
   esac
@@ -1139,6 +1157,18 @@ one-site-rehearsal)
   ;;
 one-site-rehearsal-clean)
   cd "$ROOT_DIR" && bash scripts/one_site_rehearsal.sh --clean-only
+  ;;
+# Switch day: one Pulsar site for the hub and every business (scripts/one_site_switch.sh, one-site-switch workflow).
+# Only a person starts it: no deploy calls these actions, and the switch and the way back need their words with
+# today's date, which the script checks. "check" and "status" change nothing.
+one-site-check | one-site-status)
+  [ $# -eq 0 ] || die "$action takes no arguments"
+  cd "$ROOT_DIR" && bash scripts/one_site_switch.sh "${action#one-site-}"
+  ;;
+one-site-switch | one-site-back)
+  [ $# -eq 1 ] || die "$action needs its words"
+  [[ "$1" =~ ^(switch|go\ back)\ [0-9]{4}-[0-9]{2}-[0-9]{2}(\ and\ lose\ new\ businesses)?$ ]] || die "bad words"
+  cd "$ROOT_DIR" && bash scripts/one_site_switch.sh "${action#one-site-}" "$1"
   ;;
 *) die "unknown action: ${action:-(none)}" ;;
 esac

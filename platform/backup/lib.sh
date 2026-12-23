@@ -10,6 +10,11 @@ BACKUP_ENV_FILE=${ROKCT_BACKUP_ENV:-/etc/rokct/backup.env}
 KIT=${ROKCT_BACKUP_KIT:-/usr/local/lib/rokct-backup/backupkit.py}
 # shellcheck disable=SC2034
 BACKUP_TZ=Africa/Johannesburg
+# Where the backups stay while BACKUP_PASSPHRASE is empty (Ray 2026-12-23): on this server, root only, the newest few.
+# Once it is filled in, an encrypted copy goes to GitHub instead.
+LOCAL_DIR=${ROKCT_BACKUP_LOCAL:-/var/backups/rokct/nightly}
+# shellcheck disable=SC2034
+LOCAL_KEEP=3
 
 log() { printf 'rokct-backup: %s\n' "$*"; }
 die() {
@@ -61,12 +66,33 @@ env_value() {
 }
 
 load_secrets() {
-  [ -r "$BACKUP_ENV_FILE" ] || die "$BACKUP_ENV_FILE is missing; the deploy installs it only when BACKUP_PASSPHRASE is set"
+  [ -r "$BACKUP_ENV_FILE" ] || die "$BACKUP_ENV_FILE is missing; the deploy writes it"
   BACKUP_PASSPHRASE=$(env_value BACKUP_PASSPHRASE)
   MONOREPO_PAT=$(env_value MONOREPO_PAT)
-  [ -n "$BACKUP_PASSPHRASE" ] || die "BACKUP_PASSPHRASE is empty in $BACKUP_ENV_FILE"
-  [ -n "$MONOREPO_PAT" ] || die "MONOREPO_PAT is empty in $BACKUP_ENV_FILE"
   export BACKUP_PASSPHRASE
+  # EXT is the ending of a sealed piece; a backup that stays here is not sealed, so it can be opened without a password.
+  if [ -n "$BACKUP_PASSPHRASE" ]; then
+    OFFSITE=yes EXT=.enc
+    [ -n "$MONOREPO_PAT" ] || die "MONOREPO_PAT is empty in $BACKUP_ENV_FILE"
+  else
+    OFFSITE=no EXT=
+    log "BACKUP_PASSPHRASE is empty: the backup stays on this server and nothing leaves it"
+  fi
+}
+seal() { # <file>: stdin into <file>$EXT
+  if [ "$OFFSITE" = yes ]; then
+    openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSPHRASE -out "$1$EXT"
+  else cat >"$1"; fi
+}
+unseal() { # <sealed file> to stdout
+  if [ "$OFFSITE" = yes ]; then openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$1"; else cat "$1"; fi
+}
+local_sets() { # the backups on this server, newest first
+  find "$LOCAL_DIR" -mindepth 1 -maxdepth 1 -type d -name '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' -printf '%f\n' 2>/dev/null | sort -r || true
+}
+prune_local() { # <how many to keep>
+  local old
+  local_sets | tail -n +"$(($1 + 1))" | while read -r old; do rm -rf "${LOCAL_DIR:?}/${old:?}"; done
 }
 
 # The token is passed to curl through a config file descriptor, never on a command line.
@@ -154,4 +180,20 @@ SQL
 fingerprint_volume() { # volume image -> "path|size|mtime" lines for every file outside logs/ and run/
   docker run --rm --network none -v "$1:/v:ro" "$2" sh -c \
     'cd /v && find . \( -path ./logs -o -path ./run \) -prune -o -type f -exec stat -c "%n|%s|%Y" {} + | sort'
+}
+
+# The Sticks' own folders, as a tar stream: all of the engine's volume ($1, its folder on this server) but the secrets,
+# which go in a piece of their own, and caches and installed packages, which come back by themselves. The Sticks go on
+# working meanwhile: the server's own (GNU) tar fills up a file that shrinks and says 1 for one that changed or went
+# away, where Alpine's would break off in the middle.
+tar_engine_files() {
+  local rc=0
+  tar -C "$1" -cf - --anchored --exclude=./secrets --no-anchored --exclude=node_modules --exclude=.cache --exclude=.npm \
+    --exclude=Cache --exclude='Code Cache' --exclude=GPUCache --ignore-failed-read --warning=no-file-changed . || rc=$?
+  [ "$rc" -le 1 ]
+}
+
+fingerprint_engine_volume() { # volume image -> "path|size|mtime" lines of the secrets and the Sticks' folders
+  docker run --rm --network none -v "$1:/v:ro" "$2" sh -c \
+    'cd /v && find ./secrets ./home \( -name node_modules -o -name .cache -o -name .npm -o -name .browser \) -prune -o -type f -exec stat -c "%n|%s|%Y" {} + | sort'
 }

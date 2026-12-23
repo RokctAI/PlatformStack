@@ -100,6 +100,14 @@ class BusinessAddresses(unittest.TestCase):
         self.assertNotIn("glx.usesticks.com", conf)  # no certificate yet: served by the plain HTTP pattern
         self.assertNotIn("$ssl_server_name", conf)
 
+    def test_the_certificate_check_is_answered_over_https_too(self):
+        # Cloudflare may send it there; an address without its certificate lands at the first https server, the hub's
+        conf, _ = render("usesticks.com", listed=["acm.usesticks.com"], certs=["hub.test", "acm.usesticks.com"])
+        https = [b for b in blocks(conf) if "listen 443" in b]
+        self.assertGreaterEqual(len(https), 2)
+        for b in https:
+            self.assertRegex(b, r"location \^~ /\.well-known/acme-challenge/ \{ root /[^;]+; \}")
+
     def test_the_hub_stays_the_first_https_server(self):
         conf, _ = render("usesticks.com", listed=["acm.usesticks.com"], certs=["hub.test", "acm.usesticks.com"])
         first = next(b for b in blocks(conf) if "listen 443" in b)

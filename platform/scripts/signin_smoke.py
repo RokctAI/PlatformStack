@@ -26,18 +26,25 @@ the hub's Error Log (api.errors.report_app, so the error watch emails the admin 
 exits 1. Credentials come from production.env (never printed). A two-factor challenge at step 1 counts as a pass
 for the login and stops there (no code to answer).
 
+After the one-site switch (business mode) the platform's address signs in platform administrators only, always with a
+code. The first correct password shows an administrator's setup key, once, so this check must not sign in as one: it
+then asks the addresses, gives a made-up person a wrong password (refused with 401), and asks the engine without a
+token (refused with 401).
+
 Usage: signin_smoke.py [--env-file overrides/occultation/.env/production.env] [--hub https://platform.example]
 """
 
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 import uuid
 
 TIMEOUT = 30
+SITE = re.compile(r"^https://[a-z0-9-]+(\.[a-z0-9-]+)+$")
 # One id for the whole run, sent as X-Request-ID on every call, so the hub's and engine's logs tie the three
 # steps of one smoke run together.
 RUN_ID = uuid.uuid4().hex
@@ -99,10 +106,32 @@ class Failed(Exception):
         self.step, self.status, self.why = step, status, why
 
 
+def run_business_mode(hub, site, engine, post):
+    """The checks for one site for every business: never a real sign-in. Raises Failed at the first broken step."""
+    if not SITE.match(site):
+        raise Failed("hub_address", 200, "the hub gave an address that is not one")
+    for name, base in (("platform_login", hub), ("sticks_platforms_login", site)):
+        status, body = post(base + "/api/method/login",
+                            {"usr": "signin-check-%s@example.com" % RUN_ID[:8], "pwd": uuid.uuid4().hex})
+        if status != 401:
+            raise Failed(name, status, "a stranger was not refused as one: " + reason(body))
+    status, body = post(engine + "/internal/pulsar/sign-in", {}, {"origin": "rakazo://"})
+    if status != 401:
+        raise Failed("engine_sign_in", status, reason(body))
+    return "business mode: both addresses and the engine answer sign-ins (no real sign-in made)"
+
+
 def run(hub, email, password, engine=None, post=post):
     """Returns a short pass note; raises Failed at the first broken step."""
     hub = hub.rstrip("/")
     engine = (engine or hub + "/sticks-engine").rstrip("/")
+    # Which mode? Before the switch the hub does not know this method (404); after it, it names Sticks Platforms' address.
+    status, body = post(hub + "/api/method/api.platform.hub", {})
+    site = unwrap(body).get("site") if status == 200 else None
+    if site:
+        return run_business_mode(hub, str(site), engine, post)
+    if status == 0 or status >= 500:
+        raise Failed("hub", status, reason(body))
     status, body = post(hub + "/api/method/login", {"usr": email, "pwd": password})
     if status != 200:
         raise Failed("login", status, reason(body))

@@ -39,8 +39,9 @@ class Order(unittest.TestCase):
         self.assertIn("|| FP=", BACKUP)  # no fingerprint: the backup runs
 
     def test_saves_the_fingerprint_only_after_the_push(self):
-        save = BACKUP.index('printf \'%s\\n\' "$FP" >"$FP_FILE"')
-        self.assertLess(BACKUP.index("push -q origin HEAD:main"), save)
+        kept, pushed = [BACKUP.index(x) for x in ('mv "$LOCAL_DIR/new" "$LOCAL_DIR/$DATE"', "push -q origin HEAD:main")]
+        here, away = [i for i in range(len(BACKUP)) if BACKUP.startswith("save_fingerprint\n", i)]
+        self.assertTrue(kept < here < pushed < away)
         self.assertIn('chmod 600 "$FP_FILE"', BACKUP)
 
 
