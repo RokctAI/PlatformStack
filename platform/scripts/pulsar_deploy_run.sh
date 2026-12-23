@@ -714,7 +714,7 @@ guess-block-on)
   [ $# -eq 0 ] || die "guess-block-on takes nothing"
   login=$(login_ports | paste -sd, -)
   [ -n "$login" ] || die "the port of the server's own login could not be read; nothing changed"
-  if ! command -v fail2ban-server >/dev/null; then
+  if ! command -v fail2ban-server >/dev/null || ! /usr/bin/python3 -c 'import systemd.journal' 2>/dev/null; then
     (export DEBIAN_FRONTEND=noninteractive && apt-get update -qq && apt-get install -y -qq fail2ban python3-systemd) >/dev/null 2>&1 ||
       die "fail2ban could not be installed"
   fi
@@ -731,9 +731,21 @@ bantime.increment = true
 bantime.maxtime = 1w
 ignoreip = 127.0.0.1/8 ::1
 JAIL
-  if ! fail2ban-client -t >/dev/null 2>&1; then
+  # One jail whose log is gone (a mail server that moved into its container, say) keeps fail2ban from starting at all, so
+  # nobody is held up anywhere. It is switched off in our own file; its own file stays as it is.
+  for _ in 1 2 3 4 5 6; do
+    if said=$(fail2ban-client -t 2>&1); then
+      said=
+      break
+    fi
+    gone=$(sed -nE 's/.*Have not found any log file for ([A-Za-z0-9_-]+) jail.*/\1/p' <<<"$said" | head -1)
+    [ -n "$gone" ] && [ "$gone" != sshd ] || break
+    printf '[%s]\nenabled = false\n' "$gone" >>/etc/fail2ban/jail.d/rokct-login.conf
+    echo "left out, its log is gone: $gone"
+  done
+  if [ -n "$said" ]; then
     rm -f /etc/fail2ban/jail.d/rokct-login.conf
-    die "fail2ban does not take our settings; they are taken out again"
+    die "fail2ban does not take our settings ($(grep -oE 'Have not found any log file|No section|Unable to read the filter|Errors in jail|ModuleNotFoundError|ImportError|command not found' <<<"$said" | sort -u | paste -sd, -)); they are taken out again"
   fi
   systemctl enable --quiet fail2ban && systemctl restart fail2ban || die "fail2ban does not start"
   for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -750,6 +762,8 @@ JAIL
 guess-block-off)
   rm -f /etc/fail2ban/jail.d/rokct-login.conf
   if ls /etc/fail2ban/jail.d/exim4.conf >/dev/null 2>&1; then
+    # the mail jail goes on; the login's stays off, also after a restart of the server
+    printf '# Written by pulsar-deploy-run guess-block-off.\n[sshd]\nenabled = false\n' >/etc/fail2ban/jail.d/rokct-login.conf
     fail2ban-client stop sshd >/dev/null 2>&1
   else
     systemctl disable --quiet --now fail2ban 2>/dev/null

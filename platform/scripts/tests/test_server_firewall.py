@@ -365,6 +365,20 @@ class Guesser(unittest.TestCase):
         self.assertIn("are blocked: no", self.ask("guess-block-off"))
         self.assertTrue(self.greeted("10.213.8.2"))
 
+        # an old mail jail whose log is gone, as exim4_bootstrap.sh left it on the main server: fail2ban alone won't start
+        old = Path("/etc/fail2ban/jail.d/exim4.conf")
+        self.addCleanup(old.unlink, missing_ok=True)
+        old.write_text("[exim4-auth]\nenabled = true\nport = smtp,587\nfilter = exim\nlogpath = /var/log/exim4/mainlog\n")
+        without = run("fail2ban-client", "-t", check=False)
+        self.assertNotEqual(without.returncode, 0, without.stdout + without.stderr)
+        said = self.ask("guess-block-on")
+        self.assertIn("left out, its log is gone: exim4-auth", said)
+        self.assertIn("are blocked: yes", said)
+        self.assertIn("sshd", run("fail2ban-client", "status").stdout)
+        self.assertIn("are blocked: no", self.ask("guess-block-off"))
+        self.assertNotEqual(run("fail2ban-client", "status", "sshd", check=False).returncode, 0)
+        self.assertIn("exim4-auth", old.read_text())
+
 
 if __name__ == "__main__":
     unittest.main()
