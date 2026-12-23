@@ -63,6 +63,12 @@ class BuildCachePlace(unittest.TestCase):
         for image in re.findall(r"kept=(\S+)", text):
             self.assertTrue(image.startswith(PRIVATE), image)
 
+    def test_the_release_and_its_check_build_the_same_engine(self):
+        """A merge once left the older version in the one of them that goes live, with no clash to see."""
+        pins = {p.name: set(re.findall(r"STICKS_SERVER_REF: ([0-9a-f]{40})", p.read_text(encoding="utf-8"))) for p in WORKFLOWS}
+        self.assertEqual(len(pins["build.yml"]), 1)
+        self.assertEqual(pins["build.yml"], pins["pulsar-images-check.yml"])
+
 
 if __name__ == "__main__":
     unittest.main()

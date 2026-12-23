@@ -44,6 +44,18 @@ class SitesTest(unittest.TestCase):
         self.assertIn("polaris.example.co.za http://site-polaris:3000", r)
         self.assertIn("www.polaris.example.co.za http://site-polaris:3000", r)
 
+    def test_a_site_knows_the_inside_way_to_the_hub(self):
+        """Signing in goes there with the visitor's address. The name, the port and the domains are those of the hub."""
+        c = sites.render_compose(load([GOOD]))
+        self.assertIn("- ROKCT_INNER_ORIGIN=http://hub-app:8000\n", c)
+        self.assertIn("- ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},"
+                      "${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}\n", c)
+        hub = (sites.HERE / "docker-compose.yml").read_text()
+        app = hub.split("\n  app:\n")[1].split("\n  ocr:\n")[0]
+        self.assertIn("rokct_tenants:\n        aliases: [hub-app]", app)
+        self.assertIn("HUB_UPSTREAM: http://app:8000", hub)
+        self.assertNotRegex(app, r"(?m)^    ports:")  # nobody outside can reach it, so nobody can write an address there
+
     def test_static(self):
         s = load([GOOD, {**GOOD, "name": "river", "static": True, "domains": ["river.example.co.za"]}])
         c = sites.render_compose(s)
