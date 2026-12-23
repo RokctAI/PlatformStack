@@ -9,6 +9,8 @@ on:
       - 'platform/pulsar/ingress/**'
       - 'platform/scripts/ingress_nginx_check.py'
       - 'platform/scripts/tests/test_ingress_*.py'
+      - 'platform/scripts/business_addresses.sh'
+      - 'platform/scripts/tests/test_business_addresses.py'
       - '.github/workflows/ingress-nginx-check.yml'
 
 permissions:
@@ -28,3 +30,9 @@ jobs:
 
       - name: Render the ingress config and run nginx -t
         run: python3 platform/scripts/ingress_nginx_check.py
+
+      # Which business addresses get a certificate, how often it is asked for, and that the list follows the hub.
+      - name: Test the business addresses
+        run: |
+          python3 platform/scripts/tests/test_ingress_businesses.py
+          python3 platform/scripts/tests/test_business_addresses.py

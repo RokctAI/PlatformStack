@@ -17,13 +17,14 @@
 # - /etc/nginx/conf.d is the host's: the server agent writes tenant and custom-domain vhosts there
 #   (custom-<domain>.conf) and reloads with `docker exec rokct-ingress nginx -s reload`.
 # - This script writes 00-hub.conf for SITE_NAME -> HUB_UPSTREAM: HTTP with the ACME webroot until the hub-cert
-#   service has a certificate in /etc/letsencrypt/live/SITE_NAME, then HTTPS. It re-checks every 5 minutes and
-#   reloads nginx when the file changed, so issued and renewed certificates are picked up.
+#   service has a certificate in /etc/letsencrypt/live/SITE_NAME, then HTTPS. It re-checks every 10 seconds and
+#   reloads nginx when the file changed, so a new certificate is in use at once (a new business waits for it).
 # - With BUSINESS_BASE_DOMAIN set (e.g. usesticks.com), every business address <abbr>.<base> goes to the same hub
 #   upstream with its Host kept: one Pulsar site serves every business and picks the business from the address
 #   (Ray 2026-12-18, one site for all tenants; core pulsar/tenant_hosts.py). Exact names (SITE_NAME, the Next.js
 #   sites, the server agent's vhosts) still win over this pattern. Each business address in BUSINESS_HOSTS_FILE gets
-#   its own certificate in /etc/letsencrypt/live/<address> from hub-cert; plain HTTP is served until it exists.
+#   its own certificate in /etc/letsencrypt/live/<address> from hub-cert; plain HTTP is served until it exists. The
+#   list is kept by the server itself (scripts/business_addresses.sh), so it follows every sign-up.
 set -eu
 : "${SITE_NAME:?set SITE_NAME}"
 UPSTREAM="${HUB_UPSTREAM:-http://app:8000}"
@@ -310,6 +311,10 @@ add_header Strict-Transport-Security "max-age=31536000" always;
 SEC
 cat >/etc/nginx/conf.d/01-security.conf <<'SEC'
 server_tokens off;
+# Room for many business addresses and long ones: with nginx's own 64 one address over about 50 characters makes the
+# whole config invalid ("could not build server_names_hash"), which would take every site down at the next restart.
+server_names_hash_bucket_size 128;
+server_names_hash_max_size 8192;
 proxy_hide_header X-Powered-By;
 # The ingress sets these for every host; drop the app's own copy so browsers see one header, not two.
 proxy_hide_header Content-Security-Policy;
@@ -376,11 +381,17 @@ fi
 rm -f /etc/nginx/conf.d/default.conf
 write || true
 (
-  while sleep 300; do
-    if write && nginx -t >/dev/null 2>&1; then nginx -s reload; fi
+  pending=""
+  while sleep "${RECHECK:-10}"; do
+    if write; then pending=1; fi
+    # Still pending when nginx refuses it (say a certificate that is only half written): asked again next time.
+    if [ -n "$pending" ] && nginx -t >/dev/null 2>&1; then
+      nginx -s reload
+      pending=""
+    fi
     # renewed certificates keep the same paths: reload every 12 hours regardless
     n=$((${n:-0} + 1))
-    if [ "$n" -ge 144 ]; then
+    if [ "$n" -ge 4320 ]; then
       n=0
       nginx -s reload
     fi
