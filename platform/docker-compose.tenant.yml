@@ -59,6 +59,8 @@ services:
       - PULSAR_PROVISION_SECRET=${PULSAR_PROVISION_SECRET:?set PULSAR_PROVISION_SECRET}
       - INSTALL_APPS=${INSTALL_APPS}
       - EMAIL_ENCRYPTION_KEY=${EMAIL_ENCRYPTION_KEY}
+      # As the hub's (docker-compose.yml): the front door passes each visitor's address on over Docker's networks.
+      - IGNITION_TRUSTED_PROXIES=172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
       # Plugin sign-ins (core #1930/#1931), the same OAuth apps as the hub; empty values are fine.
       - GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID:-}
       - GOOGLE_OAUTH_CLIENT_SECRET=${GOOGLE_OAUTH_CLIENT_SECRET:-}
