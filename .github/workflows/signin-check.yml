@@ -11,7 +11,9 @@ name: Sign-in check
 on:
   pull_request:
     paths: [".github/workflows/signin-check.yml", "platform/scripts/signin_smoke.py",
-            "platform/scripts/tests/test_signin_smoke.py", "platform/docker-compose.yml", "platform/pulsar/**"]
+            "platform/scripts/tests/test_signin_smoke.py", "platform/docker-compose.yml", "platform/pulsar/**",
+            "platform/scripts/admin_password.sh", "platform/scripts/tests/test_admin_password.py",
+            "platform/scripts/pulsar_deploy_run.sh", "platform/scripts/deploy_master_control_plane.sh"]
   schedule:
     - cron: "17 */6 * * *"
   workflow_dispatch:
@@ -33,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: python3 platform/scripts/tests/test_signin_smoke.py
+      - run: python3 -W ignore platform/scripts/tests/test_admin_password.py
       - name: Check out Pulsar core and the SDKs its tests import
         env:
           GH_TOKEN: ${{ secrets.MONOREPO_PAT }}

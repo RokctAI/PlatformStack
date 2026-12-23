@@ -329,6 +329,15 @@ for l in sys.stdin:
     if not allowed.match(k):
         sys.stderr.write("merge-hub-env: key not allowed: " + k + "\n")
         sys.exit(2)
+    if k == "ADMIN_PASSWORD":
+        # An empty one keeps the last (without any, compose starts nothing). Read as signin_smoke.py reads it, and
+        # quoted for compose, which would take a $, a # or a quote in it for its own.
+        v = v.strip()
+        if len(v) > 1 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        if not v.strip():
+            continue
+        v = '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
     new[k] = v
 old = open(p).read().splitlines() if os.path.exists(p) else []
 keep = [l for l in old if l.split("=", 1)[0] not in new]

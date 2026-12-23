@@ -154,6 +154,9 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
     fi
   done &&
   docker compose up -d &&
+  # The hub admin's password follows the settings (scripts/admin_password.sh). A new server's hub took it when it was
+  # made. Only here, with the old hub gone, and never at a hub's own start: a hub that is put back changes nothing.
+  if [ -n "$old" ]; then bash scripts/admin_password.sh; fi &&
   # VPS backup timers (platform/backup): warns and carries on, so a backup problem never blocks a hub deploy.
   (bash backup/install.sh .env || echo '::warning title=VPS backups::backup install failed; see the step log') &&
   echo 'Restarting rokct-ingress so it reads the shipped ingress script and the new container addresses' &&
