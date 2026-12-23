@@ -343,7 +343,9 @@ class Guesser(unittest.TestCase):
         return "SSH-" in run("ip", "netns", "exec", "guesser", "python3", "-c", code, check=False).stdout
 
     def test_a_guesser_is_held_up_alone(self):
-        Path("/etc/ssh/sshd_config.d/00-drill.conf").write_text("PasswordAuthentication yes\nKbdInteractiveAuthentication no\n")
+        # newer logins make a guesser wait some seconds by themselves; off here, so that only our block is tried
+        own = "PerSourcePenalties no\n" if "persourcepenalties" in run("sshd", "-T", check=False).stdout else ""
+        Path("/etc/ssh/sshd_config.d/00-drill.conf").write_text(own + "PasswordAuthentication yes\nKbdInteractiveAuthentication no\n")
         run("systemctl", "restart", "ssh")
         for c in ("ip netns add guesser", "ip link add drill0 type veth peer name drill1 netns guesser", "ip addr add 10.213.8.1/24 dev drill0",
                   "ip link set drill0 up", "ip -n guesser addr add 10.213.8.2/24 dev drill1", "ip -n guesser addr add 10.213.8.3/24 dev drill1",
@@ -361,9 +363,28 @@ class Guesser(unittest.TestCase):
                 break
             time.sleep(1)
         self.assertFalse(self.greeted("10.213.8.2"))
+        self.assertIn("10.213.8.2", run("fail2ban-client", "status", "sshd").stdout)
         self.assertTrue(self.greeted("10.213.8.3"))
         self.assertIn("are blocked: no", self.ask("guess-block-off"))
         self.assertTrue(self.greeted("10.213.8.2"))
+
+        # an old mail jail whose log is gone, as exim4_bootstrap.sh left it on the main server: fail2ban alone won't start
+        old = Path("/etc/fail2ban/jail.d/exim4.conf")
+        for path in (old, Path("/etc/fail2ban/filter.d/exim4-rokct.conf")):  # word for word what that script writes
+            self.addCleanup(path.unlink, missing_ok=True)
+            path.write_text(WRAPPER.with_name("exim4_bootstrap.sh").read_text().split(f"cat >{path} <<'EOF'\n")[1].split("EOF\n")[0])
+        look = self.ask("guess-block-look")
+        self.assertIn("jail.d/exim4.conf", look)
+        self.assertIn("it takes its settings: no (Have not found any log file for exim4-auth jail)", look)
+        without = run("fail2ban-client", "-t", check=False)
+        self.assertNotEqual(without.returncode, 0, without.stdout + without.stderr)
+        said = self.ask("guess-block-on")
+        self.assertIn("left out, its log is gone: exim4-auth", said)
+        self.assertIn("are blocked: yes", said)
+        self.assertIn("sshd", run("fail2ban-client", "status").stdout)
+        self.assertIn("are blocked: no", self.ask("guess-block-off"))
+        self.assertNotEqual(run("fail2ban-client", "status", "sshd", check=False).returncode, 0)
+        self.assertIn("exim4-auth", old.read_text())
 
 
 if __name__ == "__main__":

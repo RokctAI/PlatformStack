@@ -14,7 +14,7 @@ on:
         required: true
         default: look
         type: choice
-        options: [look, firewall-on, firewall-on-close-others, firewall-off, guess-block-on, guess-block-off]
+        options: [look, guess-block-look, firewall-on, firewall-on-close-others, firewall-off, guess-block-on, guess-block-off]
 
 concurrency:
   group: server-firewall
