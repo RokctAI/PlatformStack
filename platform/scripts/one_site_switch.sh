@@ -48,7 +48,8 @@
 # Up to step 12 going back loses nothing, because the hub and the engine are closed to people from step 5.
 # THE POINT OF NO RETURN is after step 12, and it is people, not the script: whatever is written to the hub after the
 # switch is not in the backup, so `back` leaves it behind (in the set-aside database). Chats are kept: the engine is only
-# renamed. Once a new business has signed up, going back would take that business away, so `back` then refuses unless told so.
+# renamed. Once a new business has signed up, or somebody has paid and waits for theirs, going back would take that away,
+# so `back` then refuses unless told so.
 #
 # It keeps running when the connection drops: the work is done by a detached process, and the caller only follows it.
 # This repo is public and so are its run logs: it prints counts, sizes, timings, HTTP codes and fixed text.
@@ -218,7 +219,7 @@ no() {
   bad=$((bad + 1))
 }
 check() {
-  local app h rows n warn_backup
+  local app h rows n warn_backup missing
   case "$(state phase)" in
   switched) no "the switch has already been made" ;;
   running | stuck) no "an earlier switch stopped halfway: run the way back first" ;;
@@ -243,6 +244,13 @@ check() {
     ok "the two-factor setup can be opened again" || no "the hub is too old: closing the two-factor setup page would lock the owner out (queue item 380)"
   docker exec "$app" python -c 'from pulsar.http_api import App; App._at_home' >/dev/null 2>&1 &&
     ok "sign-up, the prices and PayFast's notices keep answering at $site" || no "the hub is too old: after the switch sign-up and PayFast's notices would find nobody at $site (queue item 259)"
+  # What else has to be in the hub first is the hub's own list (core pulsar.one_site_ready): it names queue items only.
+  if missing=$(docker exec "$app" python -m pulsar.one_site_ready 2>/dev/null); then
+    ok "everything on the hub's own list for the switch is in it"
+  else
+    missing=$(tr -c '0-9\n' ' ' <<<"$missing" | xargs) # numbers only: this log is public
+    no "the hub is too old for the switch: $([ -n "$missing" ] && echo "not in it yet, by queue item: $missing" || echo "it does not know its own list yet")"
+  fi
   docker exec "$app" grep -q PULSAR_MULTI_TENANT /usr/local/bin/pulsar-entrypoint 2>/dev/null &&
     ok "the hub's start-up knows business mode" || no "the hub is too old: its start-up does not know business mode"
   compose config 2>/dev/null | grep -q '^ *PULSAR_MULTI_TENANT:' && ok "the compose file passes the business-mode settings" ||
@@ -426,7 +434,15 @@ if [ "$mode" = back ]; then
     if [ "$n" != 0 ] && [[ "$words" != *"and lose new businesses" ]]; then
       fail "$n businesses have signed up since the switch. Going back takes them away, so it was not done; nothing was changed"
     fi
+    # Paid, and the business not made yet: going back would lose that money's sign-up (queue item 391). The time is this
+    # switch's own start, so one that was already waiting then, and is in the backup, may count too: better asked twice.
+    since=$(state stamp | sed -E 's/^(....)(..)(..)T(..)(..)(..)Z$/\1-\2-\3 \4:\5:\6/')
+    paid=$(hub_docs "SELECT count(*) FROM \"tabPulsar Document\" WHERE doctype IN ('PayFast Signup', 'Play Signup') AND coalesce(data::jsonb ->> 'made_at', '') = '' AND coalesce(data::jsonb ->> 'state', '') <> 'Cancelled' AND coalesce(nullif(data::jsonb ->> 'claimed_at', ''), data::jsonb ->> 'held_at', '') >= '$since'")
+    if [ "$paid" != 0 ] && [[ "$words" != *"and lose new businesses" ]]; then
+      fail "sign-ups that are paid and wait for their business: $paid. Going back loses them, so it was not done; nothing was changed"
+    fi
     say "businesses made since the switch: $n"
+    say "paid sign-ups that wait for their business: $paid"
   fi
   down_at=$(date +%s)
   backup=$from

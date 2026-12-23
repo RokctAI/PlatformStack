@@ -116,6 +116,9 @@ if args[0] == "exec":
         save(name=new + " " + site); out(json.dumps({"tenant": new}))
     if prog[0] == "grep": sys.exit(1 if server.get("old_image") else 0)
     if prog[0] == "python":
+        if "pulsar.one_site_ready" in prog:
+            if server.get("not_in_it") is None: sys.exit(0)
+            out(server["not_in_it"], 1)
         if "own_admin" in line: sys.exit(1 if server.get("no_own_admin") else 0)
         if "_at_home" in line: sys.exit(1 if server.get("no_home") else 0)
         if "two_factor_login" in line: sys.exit(1 if server.get("no_reset") else 0)
@@ -133,6 +136,7 @@ if args[0] == "exec":
         elif "org_id" in sql: print("org-1")
         elif "column_name = 'tenant'" in sql: print(1 if server["moved"] else 0)
         elif "Docker Instance" in sql: print(0)
+        elif "PayFast Signup" in sql: print(server.get("paid", 0) if ">= '%s" % server.get("paid_since", "") in sql else "?")
         elif "doctype = 'Business'" in sql: print(server.get("businesses", 0))
         elif "pg_roles" in sql: print("p_hub_1")
         out()
@@ -239,6 +243,7 @@ class Switch(unittest.TestCase):
         cases = [("PayFast's notices would find nobody", dict(no_home=True)), ("already been moved", dict(moved=True)), ("the hub is unhealthy", dict(health="unhealthy")),
                  ("too old", dict(old_image=True)), ("a new person to their Sticks", dict(no_own_admin=True)),
                  ("lock the owner out", dict(no_reset=True)), ("does not pass", dict(old_compose=True)), ("newer hub image", dict(newest="sha256:two")),
+                 ("not in it yet, by queue item: 462 615", dict(not_in_it="462\n615")), ("does not know its own list yet", dict(not_in_it="No module named x")),
                  ("not the hub", dict(name="hub other.example")), ("refuses the rename", dict(name="acme platform.usesticks.com"))]
         for said, change in cases:
             (self.fake / "server").write_text(json.dumps(dict(self.fine, **change)))
@@ -378,6 +383,16 @@ class Switch(unittest.TestCase):
         self.assertIn("2 businesses have signed up", self.out)
         self.assertEqual(self.server()["name"], "sticks-platforms sp.usesticks.com")
         self.assertEqual(self.phase(), "switched")
+        self.assertEqual(self.run_it("back", BACK + " and lose new businesses"), 0, self.out)
+        self.as_before()
+
+    def test_back_refuses_while_somebody_who_paid_waits_for_their_business(self):
+        self.run_it("switch", SWITCH)
+        stamp = re.search(r"^stamp=(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$", (self.state / "state").read_text(), re.M).groups()
+        self.server(paid=1, paid_since="%s-%s-%s %s:%s:%s'" % stamp)  # counted from this switch's own start
+        self.assertEqual(self.run_it("back", BACK), 1)
+        self.assertIn("paid and wait for their business: 1. Going back loses them", self.out)
+        self.assertEqual((self.server()["name"], self.phase()), ("sticks-platforms sp.usesticks.com", "switched"))
         self.assertEqual(self.run_it("back", BACK + " and lose new businesses"), 0, self.out)
         self.as_before()
 

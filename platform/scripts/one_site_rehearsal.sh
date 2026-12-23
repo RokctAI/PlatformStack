@@ -26,7 +26,8 @@
 # that must change nothing), the business-mode migrate, Sticks Platforms with its admin, a second migrate, a platform
 # administrator, and the hub started on the copy the way the live one starts (web, job worker and scheduler), asked at
 # sp.usesticks.com, platform.usesticks.com and an address no business has, by a stand-in for the engine, and with a
-# whole two-factor sign-in at the platform address. The switch itself (one_site_switch.sh) runs these same steps on the
+# whole two-factor sign-in at the platform address; a made-up business, to see that it and Sticks Platforms open their own
+# pages and not each other's. The switch itself (one_site_switch.sh) runs these same steps on the
 # live server; what both use is in one_site_lib.sh.
 # This repo is public and so are its run logs: it prints only counts, sizes, timings and HTTP codes.
 # It stops before starting anything when the disk or memory is short. Everything it makes carries the label
@@ -43,6 +44,7 @@ LOG_DIR=${REHEARSAL_LOG_DIR:-/var/backups/rokct}
 MEMINFO=${REHEARSAL_MEMINFO:-/proc/meminfo}
 BASE_DOMAIN=${REHEARSAL_BASE_DOMAIN:-usesticks.com}
 PRACTICE_ADMIN=practice-admin@example.com # a made-up platform administrator, on the copy only
+PRACTICE_OWNER=practice-owner@example.com # a made-up business's owner, on the copy only
 # Memory caps of the throwaway containers; the spare Postgres and one other run at a time.
 PG_MEM=768m HUB_MEM=1792m ENGINE_MEM=512m
 NEED_MEM_MB=${REHEARSAL_NEED_MEM_MB:-3072} # 768 + 1792 (the live hub's own cap) + 512 MB margin for the live services
@@ -256,6 +258,19 @@ hub -m pulsar.engine_spaces platform --no-engine | counts || fail "making Sticks
 hub -m pulsar.ignition --root /srv/pulsar migrate "$site" --engine pulsar >>"$log" || fail "the second migrate failed"
 say "platform administrator:"
 hub -m pulsar.engine_spaces platform-admin | counts || fail "making the platform administrator failed"
+# A made-up business with its owner, on the copy only: the hub on the copy is asked below whether it stays apart.
+make_business=$(
+  cat <<'PY'
+import os
+from pulsar import engine_spaces, http_api
+reg, conf = engine_spaces._open_store()
+engine_spaces.create_business(engine_spaces._store_of(reg), "practice", "Practice Business", os.environ["OWNER"], abbr="practice", sdks="*",
+                              conf=conf, register=False, reg=reg, currency="ZAR", country="South Africa",
+                              password_hash=http_api.hash_password(os.environ["IGNITION_ADMIN_PASSWORD"]))
+PY
+)
+printf 'OWNER=%s\n' "$PRACTICE_OWNER" >>"$work/hub.env"
+hub -c "$make_business" >>"$log" || fail "a new business could not be made"
 say "business addresses: $(hub -m pulsar.engine_spaces hosts | grep -c . || true)"
 
 mark "hub: start on the copy and ask it"
@@ -282,16 +297,23 @@ docker exec -e "BASE=$BASE_DOMAIN" "$R-hub" python -c "$LISTENER_PROBE" || hub_f
 # their Sticks and chats would belong to somebody else.
 sign_in=$(
   cat <<'PY'
-import base64, json, os, time, urllib.request
+import base64, json, os, time, urllib.error, urllib.request
 from urllib.parse import parse_qs, urlsplit
 from pulsar.totp import totp_at
-def call(path, body, token=None):
+def call(path, body, token=None, host="platform.", space=None):
     req = urllib.request.Request("http://127.0.0.1:8000" + path, json.dumps(body).encode(),
-                                 dict({"Host": "platform." + os.environ["BASE"], "Content-Type": "application/json"},
-                                      **({"Authorization": "Bearer " + token} if token else {})))
+                                 dict({"Host": host + os.environ["BASE"], "Content-Type": "application/json"},
+                                      **({"Authorization": "Bearer " + token} if token else {}),
+                                      **({"X-Pulsar-Space": space} if space else {})))
     out = json.loads(urllib.request.urlopen(req, timeout=30).read())
     return out.get("data") or out.get("message") or out
-login = lambda body: call("/api/method/login", body)
+def status(*args, **kw):
+    try:
+        call(*args, **kw)
+        return 200
+    except urllib.error.HTTPError as e:
+        return e.code
+login = lambda body, **kw: call("/api/method/login", body, **kw)
 first = login({"usr": os.environ["IGNITION_ADMIN_EMAIL"], "pwd": os.environ["IGNITION_ADMIN_PASSWORD"]})
 assert first.get("two_factor_required") and not first.get("token"), "no code was asked for"
 secret = parse_qs(urlsplit(first["otp_setup_uri"]).query)["secret"][0]
@@ -302,6 +324,20 @@ signed = call("/api/v1/method/rokct.platform.api", {"cmd": "api.sticks.engine_to
 who = json.loads(base64.urlsafe_b64decode(signed + "=" * (-len(signed) % 4)))["body"]
 assert (who["user"], who["role"]) == ("Administrator", "Sticks Owner"), "they are another person in the engine"
 print("in the engine they stay the owner they are today: OK")
+gateway = "/api/v1/method/rokct.platform.api"
+pages = ("tenant.api.get_goals_board", "api.projects.list_projects")  # Goals and Projects, as the Sticks app opens them
+got = [status(gateway, {"cmd": p, "payload": {}}, session, space=os.environ["HOME_BUSINESS"]) for p in pages]
+assert got == [200, 200], "they can't open their own goals and projects: HTTP %s" % got
+theirs = login({"usr": os.environ["OWNER"], "pwd": os.environ["IGNITION_ADMIN_PASSWORD"]}, host="practice.").get("token")
+assert theirs, "a new business's owner can't sign in"
+got = [status(gateway, {"cmd": p, "payload": {}}, theirs, host="practice.") for p in pages]
+assert got == [200, 200], "a new business's owner can't open their goals and projects: HTTP %s" % got
+print("the owner's pages open, for them and for a new business's owner: OK")
+got = [status(gateway, {"cmd": pages[1], "payload": {}}, theirs, host=h, space=s)
+       for h, s in (("sp.", None), ("platform.", None), ("platform.", os.environ["HOME_BUSINESS"]))]
+got.append(status(gateway, {"cmd": pages[1], "payload": {}}, session, space="practice"))
+assert all(400 < c < 500 for c in got), "a business is open to somebody else: HTTP %s" % got
+print("Sticks Platforms and a new business stay shut to each other: OK")
 PY
 )
 docker exec -e "BASE=$BASE_DOMAIN" -e "HOME_BUSINESS=$HOME_BUSINESS" "$R-hub" python -c "$sign_in" 2>>"$log" ||
