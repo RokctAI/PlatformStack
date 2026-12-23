@@ -269,6 +269,17 @@ class Switch(unittest.TestCase):
         self.assertEqual(self.run_it("check"), 1)
         self.assertIn("nobody could sign in", self.out)
 
+    def test_without_its_certificate_the_new_address_must_at_least_reach_this_server(self):
+        (self.tmp / "certs/sp.usesticks.com/fullchain.pem").unlink()
+        (self.tmp / "bin/getent").write_text('#!/bin/sh\necho "${2%%.*}.example STREAM"\n')  # two names, two addresses
+        (self.tmp / "bin/getent").chmod(0o755)
+        self.assertEqual(self.run_it("check"), 0, self.out)
+        self.assertIn("reaches this server; the switch asks for its certificate first", self.out)
+        self.assertEqual(self.run_it("check", CURL_CODE="404"), 1)
+        self.assertIn("NOT READY: sp.usesticks.com does not reach the same server", self.out)
+        (self.tmp / "bin/getent").write_text('#!/bin/sh\nprintf "9.9.9.$$ STREAM\\n1.1.1.1 STREAM\\n"\n')  # Cloudflare's, in any order
+        self.assertEqual(self.run_it("check", CURL_CODE="404"), 0, self.out)
+
     def test_two_never_overlap_and_a_deploy_goes_first(self):
         import fcntl
         for name, said in (("rokct-one-site.lock", "already running"), ("rokct-deploy.lock", "a deploy is running")):

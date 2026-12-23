@@ -84,6 +84,8 @@ render() {
   acme="    location ^~ /.well-known/acme-challenge/ { root $WEBROOT; }"
   echo "# managed by rokct-ingress; do not edit"
   # unknown hosts get no site
+  # The certificate check is answered over https too: Cloudflare may send it there ("Always Use HTTPS"), and an address
+  # without a certificate of its own lands at the first https server, the hub's (agent queue item 381).
   echo "server { listen 80 default_server; server_name _;
 $acme
     location / { return 444; } }"
@@ -96,6 +98,7 @@ $acme
     ssl_certificate_key $live/privkey.pem;
     include /etc/nginx/security_headers.conf;
     include /etc/nginx/hsts.conf;
+$acme
 $proxy
 }"
   else
@@ -158,6 +161,7 @@ $1
     ssl_certificate_key $blive/privkey.pem;
     include /etc/nginx/security_headers.conf;
     include /etc/nginx/hsts.conf;
+$1
 $bproxy
 }"
     done
@@ -280,6 +284,7 @@ $acme
     ssl_certificate_key $live/privkey.pem;
     include /etc/nginx/security_headers.conf;
     include /etc/nginx/hsts.conf;
+$acme
 $proxy
 }"
     else

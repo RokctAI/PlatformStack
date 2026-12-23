@@ -190,6 +190,9 @@ hub() {
 https_code() { # address path -> the HTTP code through the front door of this server, certificate checked
   curl -sS --noproxy '*' -m 15 -o /dev/null -w '%{http_code}' --resolve "$1:443:127.0.0.1" ${ONE_SITE_CURL_ARGS:-} "https://$1$2" 2>>"$log" || true
 }
+public_code() { # url -> the HTTP code as anybody outside gets it
+  curl -sS -m 15 -o /dev/null -w '%{http_code}' "$1" 2>>"$log" || true
+}
 set_env() { # KEY VALUE [file, or platform/.env], in one move, still root only; an empty VALUE takes the key out
   local file=${3:-$ENV_FILE}
   (umask 077 && {
@@ -295,9 +298,10 @@ check() {
   if [ -f "$CERTS/sp.$base/fullchain.pem" ]; then
     ok "sp.$base has its certificate"
   else
-    d=$(getent ahostsv4 "sp.$base" | awk 'NR==1 {print $1}')
-    [ -n "$d" ] && [ "$d" = "$(getent ahostsv4 "$site" | awk 'NR==1 {print $1}')" ] &&
-      ok "sp.$base points to this server; the switch asks for its certificate first" || no "sp.$base does not point to the same server as $site"
+    # Behind Cloudflare a name has several addresses, in any order: one in common is enough. Else ask the name itself.
+    d=$(comm -12 <(getent ahostsv4 "sp.$base" | awk '{print $1}' | sort -u) <(getent ahostsv4 "$site" | awk '{print $1}' | sort -u))
+    [ -n "$d" ] || [ "$(public_code "https://sp.$base/api/method/ping")" = 200 ] &&
+      ok "sp.$base reaches this server; the switch asks for its certificate first" || no "sp.$base does not reach the same server as $site"
   fi
   warn_backup=${ONE_SITE_BACKUP_ENV:-/etc/rokct/backup.env}
   if [ -s "$warn_backup" ] && grep -q '^BACKUP_PASSPHRASE=.' "$warn_backup"; then ok "off-server backups are set up"; else
