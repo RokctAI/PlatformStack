@@ -813,6 +813,16 @@ jobs:
       - name: Sign-in smoke check
         run: python3 platform/scripts/signin_smoke.py --env-file overrides/occultation/.env/production.env
 
+      # Yes/no and counts only: do the timed jobs run, did the update finish, does mail wait (agent queue item 543).
+      # The hub is live by now, so this warns and never fails the deploy. Up to 200 seconds for its first timed job.
+      - name: Look inside the hub
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+        run: |
+          . platform/scripts/vps_ssh.sh
+          RUN hub-check wait || echo "::warning title=Hub check::The hub is live, but something inside needs a look. The lines above say what."
+
       - name: Save Master VPS host key
         if: always() && hashFiles('.vps-known-hosts/master') != ''
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
