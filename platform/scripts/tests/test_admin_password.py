@@ -126,7 +126,7 @@ class Step(unittest.TestCase):
             self.assertRegex(self.run_step(**env), "^::warning.*stays as it was")
 
     def test_the_deploy_runs_it_once_the_old_hub_is_gone_and_never_on_a_new_server(self):
-        step = DEPLOY.index('if [ -n "$old" ]; then bash scripts/admin_password.sh; fi &&')
+        step = DEPLOY.index('if [ -n "$old" ]; then (bash scripts/admin_password.sh || true); fi &&')
         self.assertLess(DEPLOY.index('docker rm "$old"'), step)
         self.assertLess(DEPLOY.index("\n  docker compose up -d &&\n"), step)
         self.assertEqual(DEPLOY.count("admin_password.sh"), 2)  # the step and its comment
