@@ -24,6 +24,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -265,7 +266,7 @@ class RealHub(unittest.TestCase):
         self.assertEqual(code, 0, out)
         for line in ("job worker running: yes, scheduler running: yes", "never seen by the scheduler: 0, late: 0\n",
                      "tables missing: 0 of 5", "steps of the last update not done: 0 of", "every ready-made automation off: yes (on: 0)",
-                     "our phone host filled in: yes", "mail waiting in the hub: 0,", "needs a look: nothing"):
+                     "our phone host filled in: yes", "one site for every business: no\n", "mail waiting in the hub: 0,", "needs a look: nothing"):
             self.assertIn(line, out)
         self.assertRegex(out, r"\nrecords for the hub admin: (0; businesses with a card account of their own: 0|not in this version of the hub yet)\n")
 
@@ -333,6 +334,36 @@ class RealHub(unittest.TestCase):
         self.assertIn("every ready-made automation off: no (on: 1)", out)
         self.assertIn("messages to customers: 1 waiting, 1 sent; other automations on: 1", out)
 
+    def left(self, *args, **env):
+        code, out = self.look(*args, **env)
+        self.assertEqual(code, 0, out)  # told, and no fault
+        found = re.search(r"whose owner deleted their account: (\w+), one that staff should check for that: (\w+)\n"
+                          r"a business still here that was removed for not paying: (\w+)\n", out)
+        return found.groups()
+
+    def plan(self, name, status, *events, tenant=None, **over):
+        self.doc("Company Subscription", name, tenant, status=status, customer="Thandi", **over)
+        for n, (day, old, new, reason) in enumerate(events):
+            self.doc("Lifecycle Event", "%s-%d" % (name, n), tenant, subscription=name, at="2026-12-%02d 08:00:00" % day,
+                     from_state=old, to_state=new, reason=reason)
+
+    def test_a_business_whose_owner_left(self):
+        deleted = "Account deleted by its owner"
+        self.assertEqual(self.left(), ("no", "no", "no"))
+        self.plan("paid", "Active")
+        self.plan("erased", "Dropped", (1, "Active", "Canceled", deleted), lifecycle_state="Removed")
+        self.plan("came-back", "Canceled", (1, "Active", "Canceled", deleted), (9, "Active", "Canceled", "Canceled by Thandi"))
+        self.assertEqual(self.left(), ("no", "no", "no"))
+        self.plan("left", "Canceled", (9, "Active", "Canceled", deleted), (10, "Canceled", "Canceled", "Thandi looked"))
+        self.assertEqual(self.left(), ("yes", "no", "no"))
+
+    def test_a_business_left_for_staff_or_removed(self):
+        self.plan("asked", "Active", (3, "Active", "Active", "An account under the owner's email was deleted, but that email was never "
+                                                           "confirmed; staff to check"))
+        self.assertEqual(self.left(), ("no", "yes", "no"))
+        self.plan("removed", "Past Due", lifecycle_state="Removed")
+        self.assertEqual(self.left(), ("no", "yes", "yes"))
+
     def test_no_phone_host(self):
         self.sql.execute("DELETE FROM \"tabPulsar Document\" WHERE doctype = 'Telephony Settings'")
         code, out = self.look()
@@ -355,6 +386,9 @@ class RealHub(unittest.TestCase):
         code, out = self.look(**one)
         self.assertEqual(code, 0, out)
         self.assertIn("businesses: 2", out)
+        self.assertIn("one site for every business: yes\n", out)
+        self.plan("left", "Canceled", (9, "Active", "Canceled", "Account deleted by its owner"), tenant="sticks-platforms")
+        self.assertEqual(self.left(**one), ("yes", "no", "no"))
         self.assertIn("never seen by the scheduler: 0, late: 0\n", out)
         self.mail("a", "acme", age=datetime.timedelta(hours=3))
         self.doc("Ready Automation", "one", "acme", on=1)
