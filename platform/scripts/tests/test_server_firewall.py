@@ -96,7 +96,10 @@ class Drill(unittest.TestCase):
         (cls.d / "listen.py").write_text(LISTEN)
         # its own Docker, with a website, a mail door and one door that somebody published by mistake
         docker = f"docker -H unix://{cls.d}/docker.sock"
-        cls.on_server(f"nohup dockerd --data-root {cls.d}/data --exec-root {cls.d}/exec -H unix://{cls.d}/docker.sock "
+        # and its own containerd: this computer's would start the containers outside the made-up server
+        cls.on_server(f"nohup containerd --root {cls.d}/ctd --state {cls.d}/ctd-run --address {cls.d}/ctd.sock >{cls.d}/ctd.log 2>&1 &")
+        cls.on_server(f"for i in $(seq 50); do [ -S {cls.d}/ctd.sock ] && exit; sleep 0.2; done; exit 1")
+        cls.on_server(f"nohup dockerd --data-root {cls.d}/data --exec-root {cls.d}/exec --containerd {cls.d}/ctd.sock -H unix://{cls.d}/docker.sock "
                       f"--pidfile {cls.d}/docker.pid >{cls.d}/dockerd.log 2>&1 &")
         cls.addClassCleanup(run, "umount", "-R", str(cls.d / "data"), check=False)
         for _ in range(60):

@@ -85,9 +85,17 @@ for service in json.load(sys.stdin)["services"].values():
 print("\n".join("%d/%s" % d for d in sorted(out)))' 2>/dev/null | grep -E '^[0-9]+/(tcp|udp)$'
 }
 choose() { # <firewall|guess-block> <on|off>
-  mkdir -p "$(dirname "$CHOICES")" && { grep -v "^$1 " "$CHOICES" 2>/dev/null; echo "$1 $2"; } >"$CHOICES.tmp" && mv "$CHOICES.tmp" "$CHOICES"
+  mkdir -p "$(dirname "$CHOICES")"
+  grep -v "^$1 " "$CHOICES" 2>/dev/null >"$CHOICES.tmp"
+  echo "$1 $2" >>"$CHOICES.tmp" && mv "$CHOICES.tmp" "$CHOICES"
 }
-chosen() { if [ -f "$CHOICES" ]; then awk -v what="$1" '$1 == what { got = $2 } END { print got ? got : "new" }' "$CHOICES"; else echo new; fi; }
+chosen() {
+  [ -f "$CHOICES" ] || {
+    echo new
+    return
+  }
+  awk -v what="$1" '$1 == what { got = $2 } END { print got ? got : "new" }' "$CHOICES"
+}
 FW_UNIT=/etc/systemd/system/rokct-firewall.service
 FW_UNDO=rokct-firewall-undo
 login_ports() { sshd -T 2>/dev/null | awk 'tolower($1)=="port" && $2 ~ /^[0-9]+$/ {print $2}' | sort -nu; }
@@ -562,7 +570,9 @@ server-check)
   if fail2ban-client status sshd >/dev/null 2>&1; then guess=yes; else guess=no; fi
   say "password guessers at the server's own login are blocked" "$guess" yes
   case "$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication" {print tolower($2)}')" in
-  yes) pw=yes ;; no) pw=no ;; *) pw=unknown ;;
+  yes) pw=yes ;;
+  no) pw=no ;;
+  *) pw=unknown ;;
   esac
   echo "the server's own login takes a password: $pw"
   open=$(open_doors)
@@ -591,7 +601,10 @@ server-check)
 8866 document-reader no
 DOORS
   n=$(grep -c . <<<"$open")
-  if grep -qx 22 <<<"$open"; then n=$((n - 1)); echo "the server's own login (22) open to everybody: yes"; fi
+  if grep -qx 22 <<<"$open"; then
+    n=$((n - 1))
+    echo "the server's own login (22) open to everybody: yes"
+  fi
   echo "other doors open to everybody: $n"
   [ "$n" -eq 0 ] || look="${look:+$look; }other doors open: $n"
   echo "needs a look: ${look:-nothing}"

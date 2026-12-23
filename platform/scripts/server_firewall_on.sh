@@ -7,10 +7,17 @@ set -euo pipefail
 answers() { timeout 10 bash -c "exec 3<>/dev/tcp/$SSH_HOST/$1" 2>/dev/null; }
 . "${VPS_SSH:-platform/scripts/vps_ssh.sh}"
 # 25 can't be tried from GitHub, whose own network stops it; the drill does (test_server_firewall.py)
-doors() { for p in 80 443 587; do if answers "$p"; then echo "$p"; fi; done; }
+doors() {
+  for p in 80 443 587; do
+    if answers "$p"; then echo "$p"; fi
+  done
+}
 
 before=$(doors)
-[ -n "$before" ] || { echo "::error title=Server firewall::Nothing answers from here before the change; not started."; exit 1; }
+[ -n "$before" ] || {
+  echo "::error title=Server firewall::Nothing answers from here before the change; not started."
+  exit 1
+}
 RUN firewall-on "$@"
 back() {
   echo "::error title=Server firewall::$1 Switching it off again; if this can't reach the server, it goes off by itself within 5 minutes."
