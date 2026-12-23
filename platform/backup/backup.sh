@@ -3,7 +3,9 @@
 # Runs ON the VPS from systemd (rokct-backup.timer, 01:30 Africa/Johannesburg). It is not a GitHub workflow.
 # Covers: every database in platform-db-1 (hub and tenants; not postgres or templates; the engine's sticks_shared
 # too, since it moved there: scripts/engine_db_move.sh), sticks_shared in sticks-engine-postgres-1 while that
-# container still runs (before the move, or after a move that failed), and the hub files volume (mounted at /srv/pulsar in the hub app). Each piece is
+# container still runs (before the move, or after a move that failed), the hub files volume (mounted at /srv/pulsar in the hub app),
+# and the engine's volume (mounted at /data): its secrets, without which a restored engine database can't be read, and
+# the Sticks' own folders without caches. Each piece is
 # encrypted with openssl (AES-256, passphrase BACKUP_PASSPHRASE) before it leaves the host, split into parts of
 # at most 90 MB, and committed under YYYY-MM-DD/ with a MANIFEST.json (sizes and sha256).
 # A night with no changes since the last push is skipped; Sunday always makes a full copy.
@@ -19,12 +21,13 @@ HUB_DB_CONTAINER=platform-db-1
 HUB_APP_PREFIX=platform-app-
 ENGINE_DB_CONTAINER=sticks-engine-postgres-1
 ENGINE_DB=sticks_shared
+ENGINE_CONTAINER=${STICKS_ENGINE_CONTAINER:-rokct-sticks-engine}
 WORK_ROOT=${ROKCT_BACKUP_WORK:-/var/tmp/rokct-backup}
 ALPINE=alpine:3.20
 
 trap 'log "FAILED at line $LINENO (exit $?)" >&2' ERR
 
-need_cmds docker git openssl python3 curl base64 df
+need_cmds docker git openssl python3 curl base64 df tar
 docker info >/dev/null 2>&1 || die "docker daemon is not reachable"
 load_secrets
 
@@ -36,6 +39,9 @@ HUB_APP=$(docker ps --filter "name=^${HUB_APP_PREFIX}" --format '{{.Names}}' | h
 [ -n "$HUB_APP" ] || die "no running ${HUB_APP_PREFIX}* container for the hub files"
 HUB_VOLUME=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/srv/pulsar"}}{{.Name}}{{end}}{{end}}' "$HUB_APP")
 [ -n "$HUB_VOLUME" ] || die "$HUB_APP does not mount /srv/pulsar"
+# Read from the container also when it is stopped; the backup fails loudly when there is none.
+ENGINE_VOLUME=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$ENGINE_CONTAINER" 2>/dev/null) || ENGINE_VOLUME=
+[ -n "$ENGINE_VOLUME" ] || die "$ENGINE_CONTAINER does not mount /data"
 
 DATE=$(TZ=$BACKUP_TZ date +%F)
 DOW=$(TZ=$BACKUP_TZ date +%u)
@@ -59,6 +65,7 @@ FP=$({
   while read -r db; do fingerprint_db "$HUB_DB_CONTAINER" "$db"; done <<<"$HUB_DBS"
   if [ "$ENGINE_DB_OWN" = yes ]; then fingerprint_db "$ENGINE_DB_CONTAINER" "$ENGINE_DB"; fi
   fingerprint_volume "$HUB_VOLUME" "$ALPINE"
+  fingerprint_engine_volume "$ENGINE_VOLUME" "$ALPINE"
 } | sha256sum | cut -d' ' -f1) || FP=
 if [ -n "$FP" ] && [ "$DOW" != 7 ] && [ "$FP" = "$(cat "$FP_FILE" 2>/dev/null || true)" ]; then
   log "nothing changed since the last backup; skipped (Sunday always makes a full copy)"
@@ -76,6 +83,8 @@ if [ "$ENGINE_DB_OWN" = yes ]; then
   EST=$((EST + s))
 fi
 VOL_BYTES=$(docker run --rm --network none -v "$HUB_VOLUME:/v:ro" "$ALPINE" du -sb /v | cut -f1) || die "cannot measure $HUB_VOLUME"
+EST=$((EST + VOL_BYTES))
+VOL_BYTES=$(docker run --rm --network none -v "$ENGINE_VOLUME:/v:ro" "$ALPINE" du -sb /v | cut -f1) || die "cannot measure $ENGINE_VOLUME"
 EST=$((EST + VOL_BYTES))
 FREE=$(df -B1 --output=avail "$WORK_ROOT" | tail -1 | tr -d ' ')
 log "expected size $EST bytes, free $FREE bytes"
@@ -100,6 +109,12 @@ fi
 
 log "archiving hub files volume $HUB_VOLUME"
 docker run --rm --network none -v "$HUB_VOLUME:/v:ro" "$ALPINE" tar -C /v -cf - . | encrypt "$SET/hub-files.tar.enc"
+
+# The secrets must be whole; the Sticks' folders may change during the copy (tar_engine_files).
+log "archiving engine volume $ENGINE_VOLUME"
+docker run --rm --network none -v "$ENGINE_VOLUME:/v:ro" "$ALPINE" tar -C /v -cf - secrets | encrypt "$SET/engine-secrets.tar.enc"
+ENGINE_DIR=$(docker volume inspect -f '{{.Mountpoint}}' "$ENGINE_VOLUME") || die "cannot find the folder of $ENGINE_VOLUME"
+tar_engine_files "$ENGINE_DIR" | encrypt "$SET/engine-files.tar.enc"
 
 # Split anything over 90 MB, then write the manifest over the final part files and check it.
 for f in "$SET"/*.enc; do

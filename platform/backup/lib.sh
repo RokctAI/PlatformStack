@@ -118,3 +118,19 @@ fingerprint_volume() { # volume image -> "path|size|mtime" lines for every file 
   docker run --rm --network none -v "$1:/v:ro" "$2" sh -c \
     'cd /v && find . \( -path ./logs -o -path ./run \) -prune -o -type f -exec stat -c "%n|%s|%Y" {} + | sort'
 }
+
+# The Sticks' own folders, as a tar stream: all of the engine's volume ($1, its folder on this server) but the secrets,
+# which go in a piece of their own, and caches and installed packages, which come back by themselves. The Sticks go on
+# working meanwhile: the server's own (GNU) tar fills up a file that shrinks and says 1 for one that changed or went
+# away, where Alpine's would break off in the middle.
+tar_engine_files() {
+  local rc=0
+  tar -C "$1" -cf - --anchored --exclude=./secrets --no-anchored --exclude=node_modules --exclude=.cache --exclude=.npm \
+    --exclude=Cache --exclude='Code Cache' --exclude=GPUCache --ignore-failed-read --warning=no-file-changed . || rc=$?
+  [ "$rc" -le 1 ]
+}
+
+fingerprint_engine_volume() { # volume image -> "path|size|mtime" lines of the secrets and the Sticks' folders
+  docker run --rm --network none -v "$1:/v:ro" "$2" sh -c \
+    'cd /v && find ./secrets ./home \( -name node_modules -o -name .cache -o -name .npm -o -name .browser \) -prune -o -type f -exec stat -c "%n|%s|%Y" {} + | sort'
+}

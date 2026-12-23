@@ -41,6 +41,12 @@ python3 "$KIT" assemble "$SET" "$BASE" "$WORK/hub.pgdump.enc" >/dev/null
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$WORK/hub.pgdump.enc" -out "$WORK/hub.pgdump" ||
   die "decryption failed (is BACKUP_PASSPHRASE the one the backups were made with?)"
 rm -f "$WORK/hub.pgdump.enc"
+# The engine's database can only be read with the key that is in its secrets: the set must hold it, and not empty.
+python3 "$KIT" assemble "$SET" engine-secrets.tar.enc "$WORK/engine-secrets.tar.enc" >/dev/null || die "no engine secrets in set $LATEST"
+KEY_BYTES=$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$WORK/engine-secrets.tar.enc" | tar -xOf - secrets/content_key | wc -c) || KEY_BYTES=0
+[ "$KEY_BYTES" -gt 0 ] || die "the engine secrets in set $LATEST don't hold the content key"
+rm -f "$WORK/engine-secrets.tar.enc"
+log "engine secrets: present"
 
 IMAGE=$(docker inspect -f '{{.Config.Image}}' "$HUB_DB_CONTAINER") || die "cannot read the image of $HUB_DB_CONTAINER"
 log "starting throwaway postgres from $IMAGE (no network, 512 MB)"

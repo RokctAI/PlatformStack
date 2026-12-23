@@ -85,4 +85,8 @@ UNIT
 
 systemctl daemon-reload
 systemctl enable --now rokct-backup.timer rokct-backup-restore-test.timer
+# The first backup starts right away instead of the next night; later deploys don't start one.
+if [ ! -e "${ROKCT_BACKUP_STATE:-/var/lib/rokct-backup}/last-fingerprint" ]; then
+  systemctl start --no-block rokct-backup.service || echo "::warning title=VPS backups::the first backup did not start; the timer runs it tonight"
+fi
 echo "VPS backup timers installed (values not shown)"
