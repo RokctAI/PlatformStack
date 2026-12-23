@@ -188,6 +188,7 @@ render_sites() {
     live="/etc/letsencrypt/live/$dom"
     hsts=""
     if [ -f "$live/fullchain.pem" ] && [ -f "$live/privkey.pem" ]; then hsts="include /etc/nginx/hsts.conf;"; fi
+    # A site is told the address it was asked at in both headers a Next.js server reads it from (agent queue item 797).
     # Docker DNS at request time, so a stopped or missing site never stops nginx from starting.
     case "$up" in
     static:*)
@@ -202,6 +203,7 @@ render_sites() {
         proxy_pass \$site_up;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_buffering off;
@@ -217,6 +219,7 @@ render_sites() {
         proxy_pass \$site_up;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_cache sites;
@@ -240,6 +243,7 @@ render_sites() {
         proxy_pass \$site_up;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_cache sites;
