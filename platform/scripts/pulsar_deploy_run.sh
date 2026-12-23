@@ -16,15 +16,13 @@ die() {
   exit 2
 }
 
-# The one-site switch (scripts/one_site_switch.sh) and a deploy both change .env and the hub, so they never overlap.
-# An action that changes the server waits for a running switch, and refuses while one stands halfway: only its way
-# back may touch the server then.
+# The one-site switch (scripts/one_site_switch.sh) and an update both change .env and the hub. The switch holds the lock of
+# the updates while it works (below), so they never overlap. One that was cut off halfway holds nothing any more: then
+# only its way back may touch the server, and an update that has its turn stops here.
 SWITCH_STATE=/etc/rokct/one-site/state
-switch_halfway() { grep -qE '^phase=(running|stuck)$' "$SWITCH_STATE" 2>/dev/null; }
-not_during_a_switch() {
-  switch_halfway || return 0
-  flock -w 2700 /run/rokct-one-site.lock true || die "the one-site switch is still running"
-  ! switch_halfway || die "the one-site switch stopped halfway: run its way back first (one-site-back)"
+not_after_half_a_switch() {
+  ! grep -qE '^phase=(running|stuck)$' "$SWITCH_STATE" 2>/dev/null ||
+    die "the one-site switch stopped halfway: run its way back first (one-site-back); nothing changed"
 }
 
 [ "$(id -u)" -eq 0 ] || {
@@ -34,9 +32,7 @@ not_during_a_switch() {
 
 action=${1:-}
 [ $# -gt 0 ] && shift
-case "$action" in
-write-env | merge-hub-env | extract-platform | extract-sites-env | signup-token | site-up | sites-up | control-plane) not_during_a_switch ;;
-esac
+[ "${ROKCT_TURN:-}" != held ] || not_after_half_a_switch
 
 # Registry login per pull: the GitHub actor as an argument, the token as the first line of stdin.
 read_ghcr() {
@@ -1071,12 +1067,8 @@ sites-up)
   purge_site_cache
   ;;
 # The hub and engine deploy: the root-owned copy installed from the repo, run from the shipped tree.
-# It holds the deploy lock, so a one-site switch can't start in the middle of it.
 control-plane)
-  exec 8>/run/rokct-deploy.lock
-  flock -w 2700 8 || die "another deploy or the one-site switch is still running"
-  not_during_a_switch
-  read_ghcr "$@" && cd "$ROOT_DIR" && bash "$CONTROL_PLANE" 8>&-
+  read_ghcr "$@" && cd "$ROOT_DIR" && bash "$CONTROL_PLANE"
   ;;
   # Read-only mail check for the mail-ops workflow. This repo is public, so its run logs are too: it prints only
 # yes/no and counts, never a log line, address, subject, queue entry or secret.

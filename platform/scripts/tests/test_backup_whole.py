@@ -93,6 +93,7 @@ class WholeBackup(unittest.TestCase):
         self.env = dict(os.environ, PATH=f"{self.tmp}/bin:{os.environ['PATH']}", VOLUMES=str(self.tmp / "volumes"),
                         ROKCT_BACKUP_ENV=str(self.tmp / "backup.env"), ROKCT_BACKUP_KIT=str(BACKUP / "backupkit.py"),
                         ROKCT_BACKUP_WORK=str(self.tmp / "work"), ROKCT_BACKUP_STATE=str(self.tmp / "state"),
+                        ROKCT_BACKUP_LOCAL=str(self.tmp / "nightly"),
                         GIT_CONFIG_GLOBAL=str(self.tmp / "gitconfig"))
 
     def put(self, name, text, mode=0o644):
@@ -141,6 +142,42 @@ class WholeBackup(unittest.TestCase):
         done = self.run_script("restore_test.sh")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("don't hold the content key", done.stderr)
+
+    # ---- an empty password (Ray 2026-12-23): the backup stays on the server until there is one
+    def test_without_a_password_it_stays_here_and_opens_again(self):
+        for token in ("x", ""):
+            self.put("backup.env", "BACKUP_PASSPHRASE=\nMONOREPO_PAT=%s\n" % token)
+            (self.tmp / "state/last-fingerprint-local").unlink(missing_ok=True)
+            said = self.backup()
+            self.assertIn("nothing left it", said)
+        day, = (self.tmp / "nightly").iterdir()
+        self.assertEqual((self.tmp / "nightly").stat().st_mode & 0o077, 0)
+        self.assertEqual({p.name for p in day.iterdir()}, {
+            "MANIFEST.json", "engine-files.tar", "engine-secrets.tar", "hub-db-p_platform_x.pgdump",
+            "hub-db-sticks_shared.pgdump", "hub-files.tar"})
+        for path in day.iterdir():
+            self.assertEqual(path.stat().st_mode & 0o077, 0, path.name)
+        refs = subprocess.run(["git", "-C", str(self.repo), "for-each-ref"], check=True, capture_output=True).stdout
+        self.assertEqual(refs, b"")
+        done = self.run_script("restore_test.sh")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("engine secrets: present", done.stdout)
+        self.assertTrue(day.exists())
+
+    def test_old_ones_here_are_cleared(self):
+        self.put("backup.env", "BACKUP_PASSPHRASE=\nMONOREPO_PAT=x\n")
+        for day in "12345":
+            self.put(f"nightly/2020-01-0{day}/hub-files.tar", "old")
+        self.backup()
+        self.assertEqual(len(list((self.tmp / "nightly").iterdir())), 3)
+        self.assertFalse((self.tmp / "nightly/2020-01-03").exists())
+
+    def test_the_first_night_with_a_password_sends_a_locked_copy(self):
+        self.put("backup.env", "BACKUP_PASSPHRASE=\nMONOREPO_PAT=x\n")
+        self.backup()
+        self.put("backup.env", "BACKUP_PASSPHRASE=a long pass phrase\nMONOREPO_PAT=x\n")
+        self.assertIn("pushed to", self.backup())
+        self.assertEqual(self.names("engine-secrets.tar.enc"), {"secrets/content_key"})
 
     def test_no_engine_no_silent_half_backup(self):
         done = self.run_script("backup.sh", NO_ENGINE="1")

@@ -25,27 +25,32 @@ cleanup() {
 }
 trap cleanup EXIT
 
-clone_backup_repo "$WORK/repo"
-LATEST=$(find "$WORK/repo" -mindepth 1 -maxdepth 1 -type d -name '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' -printf '%f\n' | sort | tail -1)
-[ -n "$LATEST" ] || die "no dated backup folder in $REPO_OWNER/$REPO_NAME"
-SET="$WORK/repo/$LATEST"
+if [ "$OFFSITE" = yes ]; then
+  clone_backup_repo "$WORK/repo"
+  FROM=$WORK/repo
+else
+  FROM=$LOCAL_DIR
+fi
+LATEST=$(find "$FROM" -mindepth 1 -maxdepth 1 -type d -name '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' -printf '%f\n' | sort | tail -1)
+[ -n "$LATEST" ] || die "no dated backup folder $([ "$OFFSITE" = yes ] && echo "in $REPO_OWNER/$REPO_NAME" || echo "on this server")"
+SET="$FROM/$LATEST"
 log "testing backup set $LATEST"
 
 python3 "$KIT" verify "$SET" || die "set $LATEST failed manifest verification"
 
-HUB_ENTRY=$(find "$SET" -maxdepth 1 -type f -name 'hub-db-p_platform_*' -printf '%f\n' | grep -E '\.pgdump\.enc(\.part000)?$' | sort | head -1 || true)
+HUB_ENTRY=$(find "$SET" -maxdepth 1 -type f -name 'hub-db-p_platform_*' -printf '%f\n' | grep -E '\.pgdump(\.enc)?(\.part000)?$' | sort | head -1 || true)
 [ -n "$HUB_ENTRY" ] || die "no hub database (p_platform_*) in set $LATEST"
 BASE=${HUB_ENTRY%.part000}
 log "hub database dump: ${BASE#hub-db-}"
-python3 "$KIT" assemble "$SET" "$BASE" "$WORK/hub.pgdump.enc" >/dev/null
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$WORK/hub.pgdump.enc" -out "$WORK/hub.pgdump" ||
+python3 "$KIT" assemble "$SET" "$BASE" "$WORK/hub.sealed" >/dev/null
+unseal "$WORK/hub.sealed" >"$WORK/hub.pgdump" ||
   die "decryption failed (is BACKUP_PASSPHRASE the one the backups were made with?)"
-rm -f "$WORK/hub.pgdump.enc"
+rm -f "$WORK/hub.sealed"
 # The engine's database can only be read with the key that is in its secrets: the set must hold it, and not empty.
-python3 "$KIT" assemble "$SET" engine-secrets.tar.enc "$WORK/engine-secrets.tar.enc" >/dev/null || die "no engine secrets in set $LATEST"
-KEY_BYTES=$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$WORK/engine-secrets.tar.enc" | tar -xOf - secrets/content_key | wc -c) || KEY_BYTES=0
+python3 "$KIT" assemble "$SET" "engine-secrets.tar$EXT" "$WORK/engine-secrets.sealed" >/dev/null || die "no engine secrets in set $LATEST"
+KEY_BYTES=$(unseal "$WORK/engine-secrets.sealed" | tar -xOf - secrets/content_key | wc -c) || KEY_BYTES=0
 [ "$KEY_BYTES" -gt 0 ] || die "the engine secrets in set $LATEST don't hold the content key"
-rm -f "$WORK/engine-secrets.tar.enc"
+rm -f "$WORK/engine-secrets.sealed"
 log "engine secrets: present"
 
 IMAGE=$(docker inspect -f '{{.Config.Image}}' "$HUB_DB_CONTAINER") || die "cannot read the image of $HUB_DB_CONTAINER"

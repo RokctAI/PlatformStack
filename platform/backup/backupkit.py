@@ -97,7 +97,8 @@ def write_manifest(folder, date):
     manifest = {
         "format": 1,
         "date": date,
-        "encryption": "openssl enc -aes-256-cbc -pbkdf2 -iter 600000 (BACKUP_PASSPHRASE)",
+        "encryption": "openssl enc -aes-256-cbc -pbkdf2 -iter 600000 (BACKUP_PASSPHRASE)"
+        if any(f["name"].endswith(".enc") for f in files) else "none",
         "files": sorted(files, key=lambda f: f["name"]),
     }
     out = os.path.join(folder, "MANIFEST.json")

@@ -28,7 +28,8 @@
 #
 # The switch, in order (each step is checked before the next one starts):
 #    1 check                  everything "check" looks at; stops here with nothing changed
-#    2 certificate            https for sp.<base>. Everything stays up
+#    2 certificate, files     https for sp.<base>, and a copy of the hub's files, the Sticks' files and the engine's secrets
+#                             (with the key that opens the chats), opened again as a test. Everything stays up
 #    3 front door             the ingress learns the business addresses. Websites blink for a few seconds
 #    4 pause the engine       no Stick is mid-step (POST /internal/drain, then no active run)
 #    5 stop the hub           THE HUB IS DOWN FROM HERE: sign-in, the app and the Sticks. The websites stay up
@@ -127,9 +128,12 @@ fi
 
 exec 9>"$LOCK_DIR/rokct-one-site.lock"
 flock -n 9 || fail "a one-site switch is already running"
-# A deploy holds this lock while it changes the server (pulsar-deploy-run control-plane), and waits for it.
+# Every update holds this lock while it changes the server and waits for whoever has it (pulsar-deploy-run, take_turn);
+# the note tells the one that waits for whom.
 exec 8>"$LOCK_DIR/rokct-deploy.lock"
 flock -n 8 || fail "a deploy is running: try again when it has finished"
+turn=$LOCK_DIR/rokct-turns/now
+mkdir -p -m 0700 "${turn%/*}" && printf 'the one-site %s|%s|3600\n' "$mode" "$(date +%s)" >"$turn"
 
 start=$(date +%s)
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
@@ -219,7 +223,7 @@ no() {
   bad=$((bad + 1))
 }
 check() {
-  local app h rows n warn_backup missing
+  local app h rows n warn_backup missing files_size
   case "$(state phase)" in
   switched) no "the switch has already been made" ;;
   running | stuck) no "an earlier switch stopped halfway: run the way back first" ;;
@@ -270,8 +274,16 @@ check() {
   hub_size=$(size_of "$hub_db")
   engine_size=$(size_of "$ENGINE_DB")
   say "databases: hub $((hub_size / 1048576)) MB, engine $((engine_size / 1048576)) MB"
-  # The backups, the spare copies, the moved database and room for the old one beside it.
-  local need=$(((hub_size + engine_size) * 5 + 1073741824)) d free
+  files_size=0
+  for d in "$(hub_files "$app")" "$(engine_files)"; do
+    if [ -n "$d" ] && [ -d "$d" ]; then files_size=$((files_size + $(du -sb "$d" 2>/dev/null | cut -f1 || true))); else
+      no "the files of the hub or the engine were not found, so they can't be copied"
+    fi
+  done
+  say "files of the hub and the Sticks: $((files_size / 1048576)) MB"
+  if [ -s "$(engine_files)/secrets/content_key" ]; then ok "the key that opens the chats is there to copy"; else no "the engine's content key was not found"; fi
+  # The backups, the spare copies, the moved database and room for the old one beside it, and the copy of the files.
+  local need=$(((hub_size + engine_size) * 5 + files_size + 1073741824)) d free
   mkdir -p "$BACKUPS"
   for d in "$BACKUPS" "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)"; do
     free=$(df -B1 --output=avail "$d" | tail -1 | tr -d ' ')
@@ -289,8 +301,28 @@ check() {
   fi
   warn_backup=${ONE_SITE_BACKUP_ENV:-/etc/rokct/backup.env}
   if [ -s "$warn_backup" ] && grep -q '^BACKUP_PASSPHRASE=.' "$warn_backup"; then ok "off-server backups are set up"; else
-    no "no backup leaves this server yet: BACKUP_PASSPHRASE is not set"
+    say "note: BACKUP_PASSPHRASE is empty, so the copy made by the switch stays on this server and nothing leaves it"
   fi
+}
+
+# ---- the files -------------------------------------------------------------------------------------------------------
+hub_files() { docker inspect -f '{{range .Mounts}}{{if eq .Destination "/srv/pulsar"}}{{.Source}}{{end}}{{end}}' "$1" 2>/dev/null || true; }
+engine_files() { docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$ENGINE" 2>/dev/null || true; }
+# The hub's files, the Sticks' files and the engine's secrets, into the backup, each opened again. The switch changes none
+# of them: this is for a server that is lost or broken on the day, and the engine's database can't be read without the key.
+copy_files() { # <the hub's folder> <the engine's folder>
+  local n
+  umask 077
+  tar -C "$2" -cf "$backup/engine-secrets.tar" secrets || return 1
+  tar -xOf "$backup/engine-secrets.tar" secrets/content_key | cmp -s - "$2/secrets/content_key" || return 1
+  # the nightly backup's own way: whole, but caches and installed packages; people and Sticks go on working meanwhile
+  (. "$HERE/../backup/lib.sh" && tar_engine_files "$2") >"$backup/engine-files.tar" || return 1
+  tar -C "$1" -cf "$backup/hub-files.tar" --ignore-failed-read --warning=no-file-changed . || [ $? -le 1 ] || return 1
+  for n in engine-files hub-files; do # a whole read, and at least one file in it
+    n=$(tar -tf "$backup/$n.tar" | grep -vc '/$') || return 1
+    [ "$n" -gt 0 ] || return 1
+  done
+  sync -f "$backup"
 }
 
 # ---- the way back -----------------------------------------------------------------------------------------------------
@@ -385,6 +417,7 @@ undo() {
 exec 5>&1 6>&2
 finish() {
   code=$?
+  rm -f "$turn"
   exec 1>&5 2>&6 # stopped inside a step whose output goes to the detailed log, the result would land there too
   trap - ERR
   trap '' INT TERM HUP
@@ -458,7 +491,7 @@ mark "1 of 12: check"
 check
 [ "$bad" = 0 ] || fail "$bad things are not ready; nothing was changed"
 
-mark "2 of 12: certificate for sp.$base"
+mark "2 of 12: certificate for sp.$base, and the files"
 if [ ! -f "$CERTS/sp.$base/fullchain.pem" ]; then
   for try in 1 2 3; do
     # As hub-cert asks for every other address; the front door already answers the challenge for any name.
@@ -475,6 +508,14 @@ say "sp.$base has its certificate"
 cp -p "$ENV_FILE" "$backup/env"
 [ ! -f "$ENGINE_ENV_FILE" ] || cp -p "$ENGINE_ENV_FILE" "$backup/engine-hub.env"
 [ ! -f "$HOSTS_FILE" ] || cp -p "$HOSTS_FILE" "$backup/businesses.list"
+if ! (copy_files "$(hub_files "$(hub_id)")" "$(engine_files)") 2>>"$log"; then
+  rm -rf "${backup:?}"
+  fail "the files could not be copied and opened again; nothing was changed"
+fi
+say "copied and opened again: the hub's files, the Sticks' files and the key that opens the chats ($(($(du -sb "$backup" | cut -f1) / 1048576)) MB, root only)"
+# Copies of earlier tries: only the newest one stays beside this one.
+find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name 'one-site-2*' ! -path "$backup" | sort -r | tail -n +2 |
+  while read -r old; do rm -rf "$old"; done
 touched=1
 set_state running
 

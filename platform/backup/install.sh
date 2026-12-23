@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the VPS backup. Run as root by deploy_master_control_plane.sh (cwd: the shipped platform/ directory):
 #   bash backup/install.sh [env-file]   (default env file: .env)
-# Idempotent. Without BACKUP_PASSPHRASE it installs nothing, disables the timers and prints a warning; it never
+# Idempotent. Without BACKUP_PASSPHRASE the backups run too, but stay on this server (lib.sh, LOCAL_DIR); it never
 # generates a passphrase. Installs scripts to /usr/local/lib/rokct-backup, secrets to /etc/rokct/backup.env (0600),
 # and two systemd timers: daily backup 01:30 and weekly restore test on Sunday 03:30 (Africa/Johannesburg).
 set -Eeuo pipefail
@@ -16,10 +16,10 @@ env_value() { grep -m1 "^$1=" "$ENV_FILE" 2>/dev/null | cut -d= -f2- | tr -d '\r
 
 PASS=$(env_value BACKUP_PASSPHRASE)
 PAT=$(env_value MONOREPO_PAT)
+done_file=last-fingerprint
 if [ -z "$PASS" ] || [ -z "$PAT" ]; then
-  echo "::warning title=VPS backups::BACKUP_PASSPHRASE or MONOREPO_PAT is not set in Occultation production.env; the daily backup is NOT installed and no passphrase was generated. Add BACKUP_PASSPHRASE to production.env and redeploy."
-  systemctl disable --now rokct-backup.timer rokct-backup-restore-test.timer >/dev/null 2>&1 || true
-  exit 0
+  PASS= done_file=last-fingerprint-local
+  echo "::notice title=VPS backups::BACKUP_PASSPHRASE is empty, so the daily backup stays on the server and nothing leaves it. Once it is filled in, the next deploy sends the first locked copy away."
 fi
 
 install -d -m 0755 "$LIB_DIR"
@@ -86,7 +86,7 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now rokct-backup.timer rokct-backup-restore-test.timer
 # The first backup starts right away instead of the next night; later deploys don't start one.
-if [ ! -e "${ROKCT_BACKUP_STATE:-/var/lib/rokct-backup}/last-fingerprint" ]; then
+if [ ! -e "${ROKCT_BACKUP_STATE:-/var/lib/rokct-backup}/$done_file" ]; then
   systemctl start --no-block rokct-backup.service || echo "::warning title=VPS backups::the first backup did not start; the timer runs it tonight"
 fi
 echo "VPS backup timers installed (values not shown)"

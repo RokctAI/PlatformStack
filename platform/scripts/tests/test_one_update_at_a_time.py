@@ -88,7 +88,7 @@ class Server(unittest.TestCase):
         for name, value in {
             "export PATH": f"{self.bin}:{os.environ['PATH']}", "WRAPPER": self.tmp / "run",
             "CONTROL_PLANE": self.tmp / "control-plane.sh", "ROOT_DIR": self.root, "LOCK": self.lock,
-            "TURNS": self.turns, "UPDATE_LOG": self.log}.items():
+            "TURNS": self.turns, "UPDATE_LOG": self.log, "SWITCH_STATE": self.tmp / "switch-state"}.items():
             text, n = re.subn(rf"^{name}=\S+", f"{name}={value}", text, count=1, flags=re.M)
             self.assertEqual(n, 1, name)
         self.run_sh = self.tmp / "run"
@@ -281,6 +281,31 @@ class WhatGoesWrong(Server):
         self.assertEqual(list(self.turns.iterdir()), [])
 
 
+class TheOneSiteSwitch(Server):
+    def test_an_update_waits_for_a_running_switch_and_says_so(self):
+        self.turns.mkdir()
+        (self.turns / "now").write_text(f"the one-site switch|{int(time.time())}|3600\n")
+        (self.tmp / "switch-state").write_text("phase=running\n")
+        switch = subprocess.Popen(["flock", str(self.lock), "sleep", "3"], start_new_session=True)
+        self.addCleanup(switch.wait)
+        time.sleep(0.5)
+        hub = self.start("control-plane", "actor")
+        switch.wait()
+        (self.tmp / "switch-state").write_text("phase=switched\n")
+        code, out = self.finish(hub)
+        self.assertEqual(code, 0, out)
+        self.assertIn("the hub update waits for the one-site switch", out)
+
+    def test_after_half_a_switch_only_its_way_back_may_touch_the_server(self):
+        for phase in ("running", "stuck"):
+            (self.tmp / "switch-state").write_text(f"phase={phase}\n")
+            for args in (("control-plane", "actor"), ("site-up", "a", "actor"), ("merge-hub-env",)):
+                code, out = self.do(*args)
+                self.assertNotEqual(code, 0, (phase, args, out))
+                self.assertIn("run its way back first", out)
+        self.assertEqual(self.ups(), [])
+
+
 class TheHubsFiles(Server):
     """The hub update sends its files first and then restarts the hub: several actions of one update."""
 
@@ -383,7 +408,7 @@ class TheNight(Server):
 
     def test_the_backup_script_ends_its_turn_before_the_upload(self):
         text = (ROOT / "platform/backup/backup.sh").read_text()
-        order = [text.index(s) for s in ('turn_take "the nightly backup"', "HUB_APP=$(docker ps", "hub-files.tar.enc\"\n", "\nturn_end\n", "ensure_private_repo")]
+        order = [text.index(s) for s in ('turn_take "the nightly backup"', "HUB_APP=$(docker ps", "hub-files.tar\"\n", "\nturn_end\n", "ensure_private_repo")]
         self.assertEqual(order, sorted(order))
 
     def clean(self, **env):

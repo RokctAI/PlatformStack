@@ -23,7 +23,9 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
@@ -83,6 +85,7 @@ if args[0] == "compose":
         out("{}")
 if args[0] == "inspect":
     if "RestartCount" in line: out("true 0")
+    if ".Mounts" in line: out(fake / "vol" / ("engine" if "/data" in line else "hub"))
     if "Health" in line: out(server.get("health", "healthy"))
     if ".Config.Image" in line: out("hub:latest")
     out("sha256:one")
@@ -164,6 +167,11 @@ class Switch(unittest.TestCase):
         (self.tmp / "certs/sp.usesticks.com/fullchain.pem").write_text("x")
         (self.tmp / "meminfo").write_text("MemAvailable: 8000000 kB\n")
         (self.tmp / "backup.env").write_text("BACKUP_PASSPHRASE=x\n")
+        for name, text in (("hub/sites/site_config.json", "{}"), ("engine/secrets/content_key", "the-content-key"),
+                           ("engine/home/sticks/s1/report.txt", "x"), ("engine/home/sticks/s1/node_modules/a.js", "big")):
+            path = self.fake / "vol" / name
+            path.parent.mkdir(parents=True)
+            path.write_text(text)
         self.server(name="hub platform.usesticks.com", moved=False, hub_db=True, hub_up=True, drained=False, aside=0)
         self.env = dict(os.environ, PATH="%s:%s" % (self.tmp / "bin", os.environ["PATH"]), FAKE=str(self.fake),
                         ONE_SITE_PLATFORM_DIR=str(self.platform), ONE_SITE_BACKUPS=str(self.backups),
@@ -251,14 +259,12 @@ class Switch(unittest.TestCase):
             self.assertRegex(self.out, "NOT READY: .*" + re.escape(said))
             self.nothing_changed()
 
-    def test_short_disk_memory_no_backup_or_no_admin_stop_it_too(self):
+    def test_short_disk_memory_or_no_admin_stop_it_too(self):
         self.assertEqual(self.run_it("switch", SWITCH, DB_SIZE=str(10 ** 15)), 1)
         self.assertIn("not enough disk", self.out)
         (self.tmp / "meminfo").write_text("MemAvailable: 900000 kB\n")
-        (self.tmp / "backup.env").write_text("BACKUP_PASSPHRASE=\n")
         self.assertEqual(self.run_it("check"), 1)
         self.assertIn("NOT READY: memory", self.out)
-        self.assertIn("BACKUP_PASSPHRASE is not set", self.out)
         (self.platform / ".env").write_text(ENV.replace("ADMIN_EMAIL=owner@example.org\n", ""))
         self.assertEqual(self.run_it("check"), 1)
         self.assertIn("nobody could sign in", self.out)
@@ -271,6 +277,61 @@ class Switch(unittest.TestCase):
                 self.assertEqual(self.run_it("switch", SWITCH), 1)
             self.assertIn(said, self.out)
         self.assertEqual(self.calls(), [])
+
+    # ---- the copy on the server (Ray 2026-12-23: an empty password never stops anything)
+    def test_no_password_is_only_a_note(self):
+        for text in ("BACKUP_PASSPHRASE=\n", None):
+            self.fresh()
+            path = self.tmp / "backup.env"
+            path.write_text(text) if text else path.unlink()
+            self.assertEqual(self.run_it("switch", SWITCH), 0, self.out)
+            self.assertIn("nothing leaves it", self.out)
+            self.assertNotIn("NOT READY", self.out)
+
+    def test_the_copy_holds_the_key_and_the_files_and_only_root_reads_it(self):
+        self.assertEqual(self.run_it("switch", SWITCH), 0, self.out)
+        kept, = [p for p in self.backups.iterdir() if p.is_dir()]
+
+        def names(piece):
+            with tarfile.open(kept / (piece + ".tar")) as tar:
+                return {os.path.normpath(m.name) for m in tar if m.isfile()}
+        self.assertEqual(names("engine-secrets"), {"secrets/content_key"})
+        self.assertEqual(names("engine-files"), {"home/sticks/s1/report.txt"})
+        self.assertEqual(names("hub-files"), {"sites/site_config.json"})
+        for path in kept.glob("*.tar"):
+            self.assertEqual(path.stat().st_mode & 0o077, 0, path.name)
+        self.assertLess(self.out.index("copied and opened again"), self.out.index("step 3 of 12"))
+
+    def test_without_the_key_or_the_files_the_switch_does_not_start(self):
+        key = self.fake / "vol/engine/secrets/content_key"
+        key.write_text("")
+        self.assertEqual(self.run_it("switch", SWITCH), 1)
+        self.assertIn("NOT READY: the engine's content key was not found", self.out)
+        self.nothing_changed()
+        key.write_text("k")
+        shutil.rmtree(self.fake / "vol/hub")
+        self.assertEqual(self.run_it("switch", SWITCH), 1)
+        self.assertIn("were not found", self.out)
+        self.nothing_changed()
+
+    def test_a_copy_that_cannot_be_opened_again_stops_it_with_nothing_changed(self):
+        (self.tmp / "bin/tar").write_text('#!/bin/sh\ncase "$*" in *-tf*) exit 2;; esac\nexec /usr/bin/env -i /bin/tar "$@"\n')
+        (self.tmp / "bin/tar").chmod(0o755)
+        self.assertEqual(self.run_it("switch", SWITCH), 1)
+        self.assertIn("could not be copied and opened again; nothing was changed", self.out)
+        self.nothing_changed()
+        self.assertIsNone(self.phase())
+        self.assertEqual([p for p in self.backups.iterdir() if p.is_dir()], [])
+
+    def test_only_the_newest_older_copy_stays(self):
+        for day in ("01", "02", "03"):
+            (self.backups / f"one-site-202612{day}T000000Z").mkdir(parents=True)
+        (self.backups / "nightly").mkdir()
+        self.assertEqual(self.run_it("switch", SWITCH), 0, self.out)
+        left = sorted(p.name for p in self.backups.iterdir() if p.is_dir())
+        self.assertEqual(len(left), 3, left)
+        self.assertIn("one-site-20261203T000000Z", left)
+        self.assertIn("nightly", left)
 
     # ---- the switch
     def test_the_switch(self):
@@ -477,6 +538,7 @@ class Wrapper(unittest.TestCase):
         text = text.replace("/usr/local/lib/pulsar-deploy/control-plane.sh", str(self.tmp / "control.sh"))
         self.wrapper = self.tmp / "wrapper"
         self.wrapper.write_text(text)
+        self.wrapper.chmod(0o755)  # it runs itself again for a step that has its turn
         (self.tmp / "etc/one-site").mkdir()
 
     def run_it(self, *args, stdin=""):
