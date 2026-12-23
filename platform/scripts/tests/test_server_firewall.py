@@ -80,12 +80,15 @@ class Drill(unittest.TestCase):
             "--privileged", "--pid", "host", "-v", "/:/host", IMAGE, "sleep", "3600")
         run("docker", "run", "-d", "--name", cls.id + "-visitor", "--network", cls.id, IMAGE, "sleep", "3600")
         (cls.d / "bin").mkdir()
+        (cls.d / "platform").mkdir()
         for name, body in STAND_INS.items():
             (cls.d / "bin" / name).write_text(f"#!/bin/bash\nD={cls.d}\nexport D\n{body}\n")
             (cls.d / "bin" / name).chmod(0o755)
         text = WRAPPER.read_text(encoding="utf-8")
         for old, new in (("export PATH=", f"export PATH={cls.d}/bin:"), ("FW_UNIT=/etc/systemd/system", f"FW_UNIT={cls.d}"),
                          ("WRAPPER=/usr/local/sbin/pulsar-deploy-run", f"WRAPPER={cls.d}/wrapper.sh"),
+                         ("ROOT_DIR=/home/frappe/PlatformStack/platform", f"ROOT_DIR={cls.d}/platform"),
+                         ("FW_KEPT=/etc/rokct/", f"FW_KEPT={cls.d}/"), ("CHOICES=/etc/rokct/", f"CHOICES={cls.d}/"),
                          (">/root/rokct-firewall-other-doors", f">{cls.d}/other-doors")):
             assert text.count(old) == 1, old
             text = text.replace(old, new)
@@ -129,8 +132,17 @@ class Drill(unittest.TestCase):
     def doors(self, *ports):
         (self.d / "doors").write_text("".join(f"LISTEN 0 4096 0.0.0.0:{p} 0.0.0.0:*\n" for p in ports))
 
+    def services(self, *ports):
+        """What this server's own docker-compose.yml publishes."""
+        (self.d / "platform" / "docker-compose.yml").write_text(
+            "services:\n  ours:\n    image: x\n    ports:\n" + "".join(f'      - "{p}"\n' for p in ports))
+
+    def state(self):
+        return self.ask("doors-state").stdout.splitlines()[0]
+
     def setUp(self):
-        for f in ("no-login-port", "no-timer", "ufw", "undone", "undo", "undo-stopped", "systemctl", "other-doors"):
+        self.services("80:80", "443:443", "25:25", "587:587", "127.0.0.1:9999:9999")
+        for f in ("firewall-doors", "server-doors", "no-login-port", "no-timer", "ufw", "undone", "undo", "undo-stopped", "systemctl", "other-doors"):
             (self.d / f).unlink(missing_ok=True)
         self.doors(*OURS)
         (self.d / "undo-after").write_text("300")
@@ -208,6 +220,32 @@ class Drill(unittest.TestCase):
         time.sleep(1)
         self.assertFalse(self.answers(7777))
 
+    def test_another_server_gets_its_own_doors(self):
+        self.services("80:80", "443:443")
+        self.doors(22, 80, 443)
+        self.assertEqual(self.state(), "firewall new no")
+        self.assertIn("besides the server's own login: 443/tcp 80/tcp", self.ask("firewall-on").stdout.replace("80/tcp 443/tcp", "443/tcp 80/tcp"))
+        self.assertEqual([self.answers(p) for p in (22, 80, 443, 25, 587, 9999)], [True, True, True, False, False, False])
+        self.ask("firewall-keep")
+        self.assertEqual(self.state(), "firewall on yes")
+        # a deploy brings a service with a door of its own, a later one takes it away
+        self.services("80:80", "443:443", "587:587", "5060:5060/udp")
+        self.assertIn("doors changed with the services", self.ask("firewall-refresh").stdout)
+        self.assertEqual([self.answers(p) for p in (22, 80, 587, 25)], [True, True, True, False])
+        self.assertIn("-p udp -m udp --dport 5060 -j RETURN", self.rules())
+        rules = self.count(self.rules())
+        self.assertNotIn("changed", self.ask("firewall-refresh").stdout)
+        self.assertEqual(self.count(self.rules()), rules)
+        # what can't be read changes nothing
+        (self.d / "platform" / "docker-compose.yml").write_text("services: [")
+        self.assertEqual(self.ask("firewall-refresh", check=False).returncode, 2)
+        self.assertEqual(self.count(self.rules()), rules)
+        self.ask("firewall-start")  # a restart of the server goes by the doors it had
+        self.assertEqual([self.answers(p) for p in (22, 80, 587, 25)], [True, True, True, False])
+        self.ask("firewall-off")
+        self.assertEqual(self.state(), "firewall off no")
+        self.assertEqual(self.ask("firewall-on", check=False).returncode, 2)  # no list of doors, no firewall
+
     def test_it_refuses_and_changes_nothing(self):
         before = self.count(self.rules())
         self.doors(*OURS, 3306)
@@ -257,6 +295,37 @@ RUN() {{ echo "$*" >>{d}/asked
     def test_a_refusal_or_a_silent_server_starts_nothing(self):
         self.assertEqual(self.on(refuses="firewall-on"), (255, ["firewall-on"]))
         self.assertEqual(self.on(before=""), (1, []))
+
+
+class LastStepOfADeploy(unittest.TestCase):
+    """server_doors.sh with a stand-in for the login: a new server gets both, a choice made by hand stands, and no deploy stops."""
+
+    def step(self, firewall, guess, refuses=""):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "ssh").write_text(f'''SSH_HOST=made.up
+answers() {{ [ "$1" = 443 ]; }}
+RUN() {{ echo "$*" >>{d}/asked
+  [[ " {refuses} " != *" $1 "* ]] || return 2
+  case "$1" in doors-state) printf 'firewall {firewall}\\nguess-block {guess}\\n' ;; server-check) echo "firewall on: yes" ;; esac; }}
+''')
+            out = subprocess.run(["bash", str(WRAPPER.with_name("server_doors.sh"))], capture_output=True, text=True,
+                                 env=dict(os.environ, VPS_SSH=f"{d}/ssh"))
+            self.assertEqual(out.returncode, 0, out.stderr)
+            return Path(d, "asked").read_text().splitlines()[1:], out.stdout.count("::warning")
+
+    def test_a_new_server_gets_both(self):
+        self.assertEqual(self.step("new no", "new no"),
+                         (["firewall-on", "server-check", "hub-check", "firewall-keep", "guess-block-on"], 0))
+
+    def test_later_deploys_look_and_say_so(self):
+        self.assertEqual(self.step("on yes", "on yes"), (["firewall-refresh"], 0))
+        self.assertEqual(self.step("on no", "on no"), ([], 2))
+        self.assertEqual(self.step("off no", "off no"), ([], 2))  # switched off by hand: named, never switched on again
+
+    def test_a_fault_is_a_warning(self):
+        self.assertEqual(self.step("on yes", "on yes", refuses="doors-state"), ([], 1))
+        asked, warned = self.step("new no", "new no", refuses="firewall-on guess-block-on")
+        self.assertEqual((asked, warned), (["firewall-on", "guess-block-on"], 2))
 
 
 @unittest.skipUnless(os.environ.get("ROKCT_GUESS_DRILL") == "1", "changes this computer's own login: only on a throwaway one")

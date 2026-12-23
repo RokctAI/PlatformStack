@@ -67,8 +67,27 @@ open_doors() {
 # Our own two chains and nothing else, so taking them out is always the whole way back. ROKCT-DOORS hangs at the end of
 # INPUT (what the server itself answers); ROKCT-DOCKER hangs in DOCKER-USER, because a port that Docker publishes goes
 # past INPUT. Both let through: answers to what the server asked, the server itself, its containers, and new connections
-# to FW_PORTS and the login. Everything else from outside is dropped.
-FW_PORTS="80 443 25 587" # websites and mail, as platform/docker-compose.yml publishes them
+# to the server's doors and the login. Everything else from outside is dropped.
+# The doors are what this server's own services publish (docker-compose.yml there), so another server gets its own, and a
+# service added later is let in at the next deploy. A port that somebody publishes by hand is in no such list.
+FW_KEPT=/etc/rokct/firewall-doors # the doors it was last switched on with, <port>/<tcp|udp> per line
+CHOICES=/etc/rokct/server-doors   # "firewall on|off" and "guess-block on|off"; nothing there: a new server
+service_doors() {
+  (cd "$ROOT_DIR" && docker compose --profile sites config --format json 2>/dev/null) | python3 -c '
+import json, sys
+out = set()
+for service in json.load(sys.stdin)["services"].values():
+    for p in service.get("ports") or []:
+        if str(p.get("published") or "") and not str(p.get("host_ip") or "").startswith(("127.", "::1")):
+            first, _, last = str(p["published"]).partition("-")
+            for port in range(int(first), int(last or first) + 1):
+                out.add((port, p.get("protocol") or "tcp"))
+print("\n".join("%d/%s" % d for d in sorted(out)))' 2>/dev/null | grep -E '^[0-9]+/(tcp|udp)$'
+}
+choose() { # <firewall|guess-block> <on|off>
+  mkdir -p "$(dirname "$CHOICES")" && { grep -v "^$1 " "$CHOICES" 2>/dev/null; echo "$1 $2"; } >"$CHOICES.tmp" && mv "$CHOICES.tmp" "$CHOICES"
+}
+chosen() { if [ -f "$CHOICES" ]; then awk -v what="$1" '$1 == what { got = $2 } END { print got ? got : "new" }' "$CHOICES"; else echo new; fi; }
 FW_UNIT=/etc/systemd/system/rokct-firewall.service
 FW_UNDO=rokct-firewall-undo
 login_ports() { sshd -T 2>/dev/null | awk 'tolower($1)=="port" && $2 ~ /^[0-9]+$/ {print $2}' | sort -nu; }
@@ -84,7 +103,8 @@ fw_clear() {
   done
   true
 }
-fw_fill() { # <login ports>
+fw_fill() { # <login ports> <doors, as service_doors gives them>
+  [ -n "$1" ] && [ -n "$2" ] || return 1
   fw_clear
   for t in iptables ip6tables; do
     $t -w -N ROKCT-DOORS && $t -w -N ROKCT-DOCKER || return 1
@@ -99,10 +119,11 @@ fw_fill() { # <login ports>
     else
       $t -w -A ROKCT-DOORS -p ipv6-icmp -j RETURN && $t -w -A ROKCT-DOORS -p udp --dport 546 -j RETURN || return 1
     fi
-    for port in $1 $FW_PORTS; do $t -w -A ROKCT-DOORS -p tcp --dport "$port" -j RETURN || return 1; done
+    for port in $1; do $t -w -A ROKCT-DOORS -p tcp --dport "$port" -j RETURN || return 1; done
+    for door in $2; do $t -w -A ROKCT-DOORS -p "${door#*/}" --dport "${door%/*}" -j RETURN || return 1; done
     # the port as the visitor asked for it: Docker has already changed it to the container's own
-    for port in $FW_PORTS; do
-      $t -w -A ROKCT-DOCKER -p tcp -m conntrack --ctorigdstport "$port" --ctdir ORIGINAL -j RETURN || return 1
+    for door in $2; do
+      $t -w -A ROKCT-DOCKER -p "${door#*/}" -m conntrack --ctorigdstport "${door%/*}" --ctdir ORIGINAL -j RETURN || return 1
     done
     $t -w -A ROKCT-DOORS -j DROP && $t -w -A ROKCT-DOCKER -j DROP || return 1
     # last in INPUT, so that a block on somebody (fail2ban puts its own first) still holds
@@ -584,9 +605,11 @@ firewall-on)
   if ip route show default 2>/dev/null | grep -qE ' dev (lo|docker0|br-|veth)'; then die "the server's way out looks like one of Docker's networks; nothing changed"; fi
   login=$(login_ports)
   [ -n "$login" ] || die "the port of the server's own login could not be read; nothing changed"
+  doors=$(service_doors)
+  [ -n "$doors" ] || die "what this server's own services publish could not be read; nothing changed"
   open=$(open_doors)
   [ -n "$open" ] || die "the open doors could not be read; nothing changed"
-  for port in $login $FW_PORTS 465; do open=$(grep -vx "$port" <<<"$open"); done
+  for port in $login $(sed -n 's#/tcp$##p' <<<"$doors"); do open=$(grep -vx "$port" <<<"$open"); done
   n=$(grep -c . <<<"$open")
   echo "other doors this closes: $n"
   if [ "$n" -gt 0 ] && [ "${1:-}" != close-others ]; then
@@ -598,11 +621,13 @@ firewall-on)
   systemctl reset-failed "$FW_UNDO.service" 2>/dev/null
   systemd-run --quiet --collect --unit="$FW_UNDO" --on-active=5min "$WRAPPER" firewall-off >/dev/null 2>&1 ||
     die "the safety catch could not be set; nothing changed"
-  if ! fw_fill "$login"; then
+  if ! fw_fill "$login" "$doors"; then
     fw_clear
     systemctl stop "$FW_UNDO.timer" 2>/dev/null
     die "the firewall could not be switched on; it is off, as before"
   fi
+  mkdir -p "$(dirname "$FW_KEPT")" && printf '%s\n' "$doors" >"$FW_KEPT"
+  echo "doors open to everybody, besides the server's own login: $(paste -sd' ' - <<<"$doors")"
   echo "firewall on: yes, for 5 minutes unless it is kept"
   ;;
 firewall-keep)
@@ -624,15 +649,40 @@ WantedBy=multi-user.target
 UNIT
   systemctl daemon-reload && systemctl enable --quiet rokct-firewall.service || die "it would not come back after a restart; not kept"
   systemctl stop "$FW_UNDO.timer" || die "the safety catch could not be taken off; the firewall goes off by itself"
+  choose firewall on
   echo "firewall kept: yes, also after a restart of the server"
   ;;
 # When the server starts (rokct-firewall.service). A login port that can't be read leaves the firewall off.
 firewall-start)
   login=$(login_ports)
-  [ -n "$login" ] && fw_fill "$login" || {
+  fw_fill "$login" "$(cat "$FW_KEPT" 2>/dev/null)" || {
     fw_clear
     die "the firewall is off"
   }
+  ;;
+# A deploy of a server whose firewall is on: a service that came or went since then gets its door opened or shut. The
+# login stays as it is. Anything that can't be read changes nothing.
+firewall-refresh)
+  fw_is_on || die "the firewall should be on and is not"
+  doors=$(service_doors) login=$(login_ports)
+  [ -n "$doors" ] && [ -n "$login" ] || die "the doors could not be read; the firewall stays as it is"
+  if [ "$doors" != "$(cat "$FW_KEPT" 2>/dev/null)" ]; then
+    fw_fill "$login" "$doors" || {
+      fw_fill "$login" "$(cat "$FW_KEPT")" || fw_clear
+      die "the new doors could not be set"
+    }
+    printf '%s\n' "$doors" >"$FW_KEPT"
+    echo "doors changed with the services: $(paste -sd' ' - <<<"$doors")"
+  fi
+  echo "firewall on: yes"
+  ;;
+# What was chosen for this server, and whether it is so. "new": nobody chose yet, so the first deploy switches both on
+# (server_doors.sh). "off": switched off by hand or by the safety catch, so no deploy switches it on again.
+doors-state)
+  if fw_is_on; then is=yes; else is=no; fi
+  if fail2ban-client status sshd >/dev/null 2>&1; then guess=yes; else guess=no; fi
+  echo "firewall $(chosen firewall) $is"
+  echo "guess-block $(chosen guess-block) $guess"
   ;;
 # The whole way back, also run by the safety catch.
 firewall-off)
@@ -641,6 +691,7 @@ firewall-off)
   systemctl daemon-reload 2>/dev/null
   fw_clear
   systemctl stop "$FW_UNDO.timer" 2>/dev/null
+  choose firewall off
   if fw_is_on; then die "the firewall is still on"; fi
   echo "firewall on: no"
   ;;
@@ -674,6 +725,7 @@ JAIL
   systemctl enable --quiet fail2ban && systemctl restart fail2ban || die "fail2ban does not start"
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if fail2ban-client status sshd >/dev/null 2>&1; then
+      choose guess-block on
       echo "password guessers at the server's own login are blocked: yes"
       exit 0
     fi
@@ -689,6 +741,7 @@ guess-block-off)
   else
     systemctl disable --quiet --now fail2ban 2>/dev/null
   fi
+  choose guess-block off
   echo "password guessers at the server's own login are blocked: no"
   ;;
 # The server agent's registry token, in its own file it can read (not the hub's whole .env). Token on stdin.
