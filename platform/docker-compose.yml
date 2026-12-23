@@ -133,6 +133,10 @@ services:
       PORTABILLING_URL: ${PORTABILLING_URL:-}
       PORTABILLING_USERNAME: ${PORTABILLING_USERNAME:-}
       PORTABILLING_PASSWORD: ${PORTABILLING_PASSWORD:-}
+      # An Admin API key of our Anthropic organization, from production.env: the hub reads with it, once a day, what Anthropic
+      # charged (control lib/anthropic_spend.py). It can't call Claude, but it can manage the organization's people and
+      # keys, so only the hub gets it: no tenant, website, engine or model gateway. Empty = not read.
+      ANTHROPIC_COST_KEY: ${ANTHROPIC_COST_KEY:-}
       # Plugin sign-ins (core #1930/#1931): OAuth apps for Google, Microsoft Graph, QuickBooks and Xero. Empty
       # until Ray adds them to production.env; a provider with no client id is simply not offered.
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
