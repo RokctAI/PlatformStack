@@ -340,8 +340,11 @@ assert all(400 < c < 500 for c in got), "a business is open to somebody else: HT
 print("Sticks Platforms and a new business stay shut to each other: OK")
 PY
 )
-docker exec -e "BASE=$BASE_DOMAIN" -e "HOME_BUSINESS=$HOME_BUSINESS" "$R-hub" python -c "$sign_in" 2>>"$log" ||
-  hub_failed "the platform administrator could not sign in on the copy as the person they are today"
+docker exec -e "BASE=$BASE_DOMAIN" -e "HOME_BUSINESS=$HOME_BUSINESS" "$R-hub" python -c "$sign_in" 2>"$work/sign_in.err" || {
+  cat "$work/sign_in.err" >>"$log"
+  say "what went wrong: $(grep '^AssertionError: ' "$work/sign_in.err" | tail -1 | cut -c17-)" # the fixed text of the check itself
+  hub_failed "the people on the copy could not sign in and open their pages as they should"
+}
 [ "$(owner_accounts spare_sql)" = "$owner_accounts_live" ] || fail "the engine copy does not hold the owner's account under the same name"
 say "the owner's account in the engine copy is the one they have today"
 mark "done"
