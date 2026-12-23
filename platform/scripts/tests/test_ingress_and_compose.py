@@ -93,6 +93,16 @@ class IngressRenderTest(unittest.TestCase):
         self.assertIn("proxy_hide_header Content-Security-Policy;", sec)
 
 
+    def test_every_way_in_writes_the_visitors_address_itself(self):
+        # the servers behind take this line's word for who is calling (IGNITION_TRUSTED_PROXIES in the compose files)
+        for tls in (False, True):
+            conf = render(tls)
+            for text in (conf["hub"], conf["sites"]):
+                self.assertGreater(text.count("proxy_pass "), 0)
+                self.assertEqual(text.count("proxy_pass "),
+                                 text.count("proxy_set_header X-Forwarded-For $remote_addr;"))
+
+
 class ComposeSecretsTest(unittest.TestCase):
     def read(self, name):
         return (PLATFORM / name).read_text()
@@ -108,6 +118,13 @@ class ComposeSecretsTest(unittest.TestCase):
         text = self.read("docker-compose.tenant.yml")
         self.assertIn("PULSAR_PROVISION_SECRET=${PULSAR_PROVISION_SECRET:?set PULSAR_PROVISION_SECRET}", text)
         self.assertNotIn("PULSAR_PROVISION_SECRET:-", text)
+
+    def test_the_servers_know_the_front_door(self):
+        nets = "172.16.0.0/12,192.168.0.0/16,10.0.0.0/8"  # Docker's own networks; no visitor comes from one
+        self.assertIn("IGNITION_TRUSTED_PROXIES: " + nets, self.read("docker-compose.yml"))
+        self.assertIn("- IGNITION_TRUSTED_PROXIES=" + nets, self.read("docker-compose.tenant.yml"))
+        app = self.read("docker-compose.yml").split("\n  app:\n")[1].split("\n  ocr:\n")[0]
+        self.assertNotRegex(app, r"(?m)^    ports:")  # reached through the front door only
 
     def test_ingress_image_is_pinned_to_current_stable_nginx(self):
         self.assertIn("image: nginx:1.30.9-alpine", self.read("docker-compose.yml"))

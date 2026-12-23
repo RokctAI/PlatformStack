@@ -78,6 +78,10 @@ services:
       IGNITION_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
       # The email the hub admin signs in with (Sticks app signs in by email; core #1862, control #308).
       IGNITION_ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      # The front door (rokct-ingress) passes each visitor's address on, and it reaches this server over Docker's own
+      # networks, so those are the ones whose word is taken for it (core pulsar.http_api.client_addr). The door writes
+      # that address itself, whatever the visitor sent. No port of this server is open to the outside.
+      IGNITION_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
       # The sign-up token (core IGNITION_SIGNUP_TOKEN): the Sticks site's sign-up provisions tenants with it and it reaches
       # only these cmds, never the admin login. Made on the server by pulsar-deploy-run signup-token; empty = off.
       IGNITION_SIGNUP_TOKEN: ${SIGNUP_TOKEN:-}
