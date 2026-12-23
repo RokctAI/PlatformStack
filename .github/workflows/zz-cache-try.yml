@@ -1,0 +1,79 @@
+name: Try the layer cache (one-off, removed before merging)
+on:
+  pull_request:
+    paths: ['.github/workflows/zz-cache-try.yml']
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      registry:
+        image: registry:2
+        ports: ['5000:5000']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: docker-context
+          persist-credentials: false
+      - name: Checkout Pulsar sources
+        env:
+          GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
+        run: |
+          set -eu
+          mkdir -p pulsar-src
+          for r in core control pay corporate zones agent hardware productivity commerce designer Users plugins; do
+            git -c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 -w0)" \
+              clone -q --depth 1 "https://github.com/RokctAI/$r" "pulsar-src/$r"
+          done
+          PULSAR_SRC="$PWD/pulsar-src" PULSAR_STAGE_ONLY="$PWD/pulsar-stage" bash docker-context/platform/scripts/build_pulsar_images.sh
+      - name: The kept engine build, with a stand-in engine
+        run: |
+          set -eu
+          pip -q install pyyaml
+          cat >run_step.py <<'P'
+          import subprocess, sys, yaml
+          jobs = yaml.safe_load(open("docker-context/.github/workflows/build.yml", encoding="utf-8-sig"))["jobs"]
+          step = next(s for j in jobs.values() for s in j.get("steps", []) if s.get("name") == sys.argv[1])
+          sys.exit(subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]]).returncode)
+          P
+          export KEPT=localhost:5000/sticks-engine:kept-try GITHUB_OUTPUT="$PWD/out"
+          python3 run_step.py "Fetch the kept engine build"; grep -q hit=false out
+          d=sticks-engine-out/opt/sticks/build/up/apps/sticks-engine/dist; mkdir -p "$d" sticks-engine-out/opt/sticks/bin
+          echo stand-in >"$d/sticks-engine.mjs"; printf '#!/bin/sh\n' >sticks-engine-out/opt/sticks/bin/x; chmod 755 sticks-engine-out/opt/sticks/bin/x
+          ln -s bin/x sticks-engine-out/opt/sticks/link
+          python3 run_step.py "Keep the engine build"
+          mv sticks-engine-out before; docker rmi -f "$KEPT" >/dev/null; : >out
+          python3 run_step.py "Fetch the kept engine build"; grep -q hit=true out
+          diff -r --no-dereference before sticks-engine-out && test -x sticks-engine-out/opt/sticks/bin/x && echo "PASS the engine build comes back the same"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        with:
+          driver-opts: network=host
+      - name: Build every image twice, the second time on an empty builder
+        run: |
+          cat >twice.py <<'P'
+          import re, subprocess, sys, time, yaml
+          jobs = yaml.safe_load(open("docker-context/.github/workflows/build.yml", encoding="utf-8-sig"))["jobs"]
+          todo = [s["with"] for s in jobs["docker-release"]["steps"] if "cache-to" in (s.get("with") or {})]
+          bad = 0
+          for turn in (1, 2):
+              for w in todo:
+                  name = re.search(r"occultation/([\w-]+):buildcache", w["cache-to"]).group(1)
+                  here = lambda v: v.replace("ghcr.io/rokctai/occultation", "localhost:5000")
+                  cmd = ["docker", "buildx", "build", "--progress", "plain", "-f", w["file"], "--cache-from", here(w["cache-from"]),
+                         "--cache-to", here(w["cache-to"]), "--push", "-t", f"localhost:5000/{name}:latest"]
+                  if w.get("target"): cmd += ["--target", w["target"]]
+                  if w.get("build-contexts"): cmd += ["--build-context", w["build-contexts"]]
+                  t = time.time()
+                  p = subprocess.run(cmd + [w["context"]], capture_output=True, text=True)
+                  steps = len(re.findall(r"^#\d+ \[.*\] (?:RUN|COPY)", p.stderr, re.M)); cached = len(re.findall(r"^#\d+ CACHED", p.stderr, re.M))
+                  made = len(re.findall(r"^#\d+ \d+\.\d+ ", p.stderr, re.M))
+                  err = "ERROR" in p.stderr.replace("cache importer", "") and "exporting cache" in p.stderr and re.search(r"error writing", p.stderr)
+                  print(f"build {turn} {name}: {'ok' if p.returncode == 0 else 'FAILED'} in {time.time()-t:.0f}s, {steps} steps, {cached} from the kept layers, output lines of running steps: {made}", flush=True)
+                  bad += p.returncode != 0 or bool(err) or (turn == 2 and made > 0)
+              subprocess.run(["docker", "buildx", "prune", "-af"], stdout=subprocess.DEVNULL, check=True)
+              subprocess.run("docker system prune -f", shell=True, stdout=subprocess.DEVNULL)
+          sys.exit(bool(bad))
+          P
+          python3 twice.py
