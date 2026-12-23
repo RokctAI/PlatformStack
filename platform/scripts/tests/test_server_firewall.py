@@ -343,7 +343,9 @@ class Guesser(unittest.TestCase):
         return "SSH-" in run("ip", "netns", "exec", "guesser", "python3", "-c", code, check=False).stdout
 
     def test_a_guesser_is_held_up_alone(self):
-        Path("/etc/ssh/sshd_config.d/00-drill.conf").write_text("PasswordAuthentication yes\nKbdInteractiveAuthentication no\n")
+        # newer logins make a guesser wait some seconds by themselves; off here, so that only our block is tried
+        own = "PerSourcePenalties no\n" if "persourcepenalties" in run("sshd", "-T", check=False).stdout else ""
+        Path("/etc/ssh/sshd_config.d/00-drill.conf").write_text(own + "PasswordAuthentication yes\nKbdInteractiveAuthentication no\n")
         run("systemctl", "restart", "ssh")
         for c in ("ip netns add guesser", "ip link add drill0 type veth peer name drill1 netns guesser", "ip addr add 10.213.8.1/24 dev drill0",
                   "ip link set drill0 up", "ip -n guesser addr add 10.213.8.2/24 dev drill1", "ip -n guesser addr add 10.213.8.3/24 dev drill1",
@@ -361,6 +363,7 @@ class Guesser(unittest.TestCase):
                 break
             time.sleep(1)
         self.assertFalse(self.greeted("10.213.8.2"))
+        self.assertIn("10.213.8.2", run("fail2ban-client", "status", "sshd").stdout)
         self.assertTrue(self.greeted("10.213.8.3"))
         self.assertIn("are blocked: no", self.ask("guess-block-off"))
         self.assertTrue(self.greeted("10.213.8.2"))
