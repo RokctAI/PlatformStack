@@ -139,6 +139,12 @@ def render_compose(sites):
             "      - AUTH_TRUST_HOST=true",
             # Site shots (base_sdk): the shell's own repo, which Vercel used to supply (VERCEL_GIT_REPO_*).
             f"      - SITE_SHOTS_REPO={s['repo'].split('github.com/', 1)[1]}",
+            # Signing in, signing up and codes go straight to the hub's container with the visitor's own address (core
+            # base/nextjs visitor-call.ts), so a guesser holds up only themselves and not everybody on this site. The
+            # hub believes an address only from inside (IGNITION_TRUSTED_PROXIES); port 8000 is never published. Business
+            # addresses go that way only when the hub serves them (BUSINESS_BASE_DOMAIN).
+            "      - ROKCT_INNER_ORIGIN=http://hub-app:8000",
+            "      - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}",
             # Non-secret settings named in sites.json (e.g. ROKCT_BASE_URL, the hub a site reads); secrets stay in the env file.
             *[f"      - {k}={v}" for k, v in sorted(s.get("env", {}).items())],
             "    networks:",
