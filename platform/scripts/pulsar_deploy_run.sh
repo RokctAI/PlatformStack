@@ -454,14 +454,12 @@ signup-diag)
   echo "hub container: $(docker compose exec -T app sh -c '[ -n "$IGNITION_SIGNUP_TOKEN" ] && [ -n "$IGNITION_SIGNUP_CMDS" ] && echo yes || echo no' 2>/dev/null || echo unknown)"
   echo "sticks container: $(docker compose --profile sites exec -T site-sticks sh -c '[ -n "$ROKCT_ADMIN_API_KEY" ] && echo yes || echo no' 2>/dev/null || echo unknown)"
   docker compose exec -T app python - <<'PY' 2>/dev/null || echo "probe: could not run"
-import json, os, secrets, urllib.request, urllib.error
+import json, os, urllib.request, urllib.error
 url = "http://127.0.0.1:%s/api/method/rokct.platform.api" % os.environ.get("PULSAR_PORT", "8000")
 auth = "token " + os.environ.get("IGNITION_SIGNUP_TOKEN", "")
-# A paid plan stops at the PayFast checkout link: nothing is charged and no site is made.
-full = {"plan": "Basic (Monthly)", "email": "signup-check-%s@example.com" % secrets.token_hex(4), "password": secrets.token_urlsafe(12),
-        "first_name": "Signup", "last_name": "Check", "company_name": "Signup Check %s" % secrets.token_hex(3),
-        "currency": "USD", "country": "South Africa", "industry": "", "profile_type": "business"}
-for label, payload in (("empty", {"plan": ""}), ("paid plan", full)):
+# Only what the hub refuses before it writes anything. It also asked for a paid plan as "Signup Check <code>", and each run
+# left that customer and its subscription on the live hub (queue item 575; Ray 2026-12-23: "customers already has few non existing").
+for label, payload in (("empty", {"plan": ""}),):
     body = json.dumps({"cmd": "control:provision_new_tenant", "payload": payload}).encode()
     req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Authorization": auth})
     try:
