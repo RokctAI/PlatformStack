@@ -181,6 +181,7 @@ take_turn() { # <action> [args]: waits for its turn, has it done and passes on w
   done
   [ $said -lt 0 ] || echo "One update at a time: $who has its turn after $((SECONDS - asked)) seconds" || exit 1
 
+  : >"$dir/out" # the loop below may look before the worker has begun
   setsid bash -c "$(declare -f work_turn); TURNS=$TURNS UPDATE_LOG=$UPDATE_LOG; work_turn \"\$@\"" work-turn \
     "$dir" "$who" "$limit" "$0" "$@" </dev/null >"$dir/out" 2>&1 &
   worker=$!
