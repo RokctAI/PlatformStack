@@ -84,7 +84,11 @@ class IngressRenderTest(unittest.TestCase):
     def test_sign_in_paths_are_rate_limited(self):
         hub = render(False)["hub"]
         self.assertRegex(hub, r"location ~ \^/api/method/\(login\|sign_up\|register_user[^{]*\{\n\s+limit_req zone=auth")
-        self.assertIn("limit_req_zone $binary_remote_addr zone=auth", render(False)["security"])
+        sec = render(False)["security"]
+        # signing up and codes, which send messages: as slow as ever; only signing in is wide enough for an office
+        self.assertIn('map $uri $signs_up { /api/method/login ""; default $binary_remote_addr; }', sec)
+        self.assertIn("limit_req_zone $signs_up zone=auth:10m rate=20r/m;", sec)
+        self.assertIn("limit_req zone=auth burst=20 nodelay;", hub)
 
     def test_one_visitor_address_is_held_back_and_an_office_is_not(self):
         out = render(True)
@@ -100,7 +104,7 @@ class IngressRenderTest(unittest.TestCase):
         self.assertIn("172.16.0.0/12 1;", sec)
         self.assertIn('map $our_own $visitor { 0 $binary_remote_addr; default ""; }', sec)
         # 60 people of one office sign in at the same moment
-        self.assertRegex(out["hub"], r"limit_req zone=auth burst=(6\d|[7-9]\d|\d{3,}) nodelay;")
+        self.assertRegex(out["hub"], r"limit_req zone=sign_in burst=(6\d|[7-9]\d|\d{3,}) nodelay;")
         self.assertIn("limit_conn_status 429;", sec)
         self.assertIn("client_header_timeout 15s;", sec)
         self.assertIn("worker_connections 8192;", script)

@@ -64,7 +64,8 @@ render() {
     location = / { root /rokct/status; try_files /index.html =404; add_header Cache-Control no-store; include /etc/nginx/security_headers.conf; $hsts }
     # Sign-in and sign-up: rate limited per client address (zone auth, 01-security.conf).
     location ~ ^/api/method/(login|sign_up|register_user|verify_phone_code|verify_email_code|send_phone_verification_code)\$ {
-        limit_req zone=auth burst=60 nodelay;
+        limit_req zone=auth burst=20 nodelay;
+        limit_req zone=sign_in burst=60 nodelay;
         include /etc/nginx/limits_hub.conf;
         proxy_pass \$hub_up;
         proxy_set_header Host \$host;
@@ -123,7 +124,8 @@ business_blocks() {
   bproxy="    resolver 127.0.0.11 valid=1s;
     set \$hub_up $UPSTREAM;
     location ~ ^/api/method/(login|sign_up|register_user|verify_phone_code|verify_email_code|send_phone_verification_code)\$ {
-        limit_req zone=auth burst=60 nodelay;
+        limit_req zone=auth burst=20 nodelay;
+        limit_req zone=sign_in burst=60 nodelay;
         include /etc/nginx/limits_hub.conf;
         proxy_pass \$hub_up;
         proxy_set_header Host \$host;
@@ -388,7 +390,11 @@ limit_req_zone $big_visitor zone=big:10m rate=5r/s;
 limit_conn_zone $visitor zone=conns:10m;
 limit_conn_zone $ours zone=ours_conns:1m;
 limit_conn_zone $big_visitor zone=big_conns:10m;
-limit_req_zone $binary_remote_addr zone=auth:10m rate=120r/m;
+# Signing in: 60 people of one office at one moment. Signing up and codes (each may send a message) stay at 20 a minute.
+map $uri $signs_in { /api/method/login $binary_remote_addr; default ""; }
+map $uri $signs_up { /api/method/login ""; default $binary_remote_addr; }
+limit_req_zone $signs_in zone=sign_in:10m rate=120r/m;
+limit_req_zone $signs_up zone=auth:10m rate=20r/m;
 limit_req_status 429;
 limit_conn_status 429;
 # Who connects and then says nothing is let go after 15 seconds (nginx's own: 60).
