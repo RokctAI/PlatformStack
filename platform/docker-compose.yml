@@ -71,6 +71,10 @@ services:
       - path: site-conf.env
         required: false
     environment: &hub-env
+      # Memory a big request took goes back to the machine once it is answered (item 593): left alone, every thread keeps
+      # its own store of it, and the hub stays large after a busy moment.
+      MALLOC_ARENA_MAX: "4"
+      MALLOC_MMAP_THRESHOLD_: "1048576"
       IGNITION_DB_HOST: db
       IGNITION_DB_PORT: "5432"
       IGNITION_DB_ROOT_USER: postgres
