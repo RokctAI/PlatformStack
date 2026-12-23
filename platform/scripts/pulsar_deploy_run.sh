@@ -59,11 +59,14 @@ export -f ghcr_compose
 #  - An update has a time limit. One that hangs is stopped there and the next one goes.
 #  - What comes on stdin is read whole before the turn is asked for, so a slow line holds nobody up.
 LOCK=/run/rokct-deploy.lock
-TURNS=/run/rokct-turns              # now: whose turn it is; hub-files-in: the hub update's files are here, it follows at once
+# now: whose turn it is; hub-files-in: the hub update's files are here, it follows at once
+TURNS=/run/rokct-turns
 UPDATE_LOG=/var/log/rokct-updates.log
-WAIT_MAX=${ROKCT_WAIT_MAX:-5400}    # longer than the longest limit below
+# in seconds: how long to wait (longer than the longest limit below), how long the hub may take to follow its files, and
+# the time between two lines of the one that waits (a silent line is cut on the way)
+WAIT_MAX=${ROKCT_WAIT_MAX:-5400}
 HUB_FOLLOWS=${ROKCT_HUB_FOLLOWS:-900}
-WAIT_SAYS=${ROKCT_WAIT_SAYS:-30}    # seconds between two lines of the one that waits (a silent line is cut on the way)
+WAIT_SAYS=${ROKCT_WAIT_SAYS:-30}
 
 turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin; 1 for an action that changes nothing here
   local name=${2:-}
