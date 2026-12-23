@@ -6,6 +6,7 @@ on:
     paths:
       - 'platform/scripts/pulsar_deploy_run.sh'
       - 'platform/scripts/server_firewall_on.sh'
+      - 'platform/scripts/server_doors.sh'
       - 'platform/scripts/tests/test_server_firewall.py'
       - 'platform/scripts/tests/test_server_check.py'
       - '.github/workflows/server-firewall*.yml'
