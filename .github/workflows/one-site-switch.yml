@@ -1,0 +1,70 @@
+name: One-site switch
+
+# Switch day on the Master VPS: one Pulsar site for the hub and every business (platform/scripts/one_site_switch.sh,
+# queue item 377). ONLY BY HAND, and only after Ray's yes for that day: it has no other trigger, and "switch" and
+# "go back" do nothing without their words with today's date (UTC).
+#   check    looks and changes nothing (the default)
+#   switch   words: switch YYYY-MM-DD       a step that fails undoes the switch by itself
+#   back     words: go back YYYY-MM-DD      once businesses have signed up on the one site it asks for more words
+#   status   where a switch stands
+# The work goes on on the server when this run is cancelled or loses its connection. The repo is public, so run logs
+# are too: the script prints counts, sizes, timings and HTTP codes only. Write access is needed to run it, and it never
+# runs on PRs, so forks never get the key.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "check and status change nothing"
+        required: true
+        default: check
+        type: choice
+        options: [check, status, switch, back]
+      words:
+        description: "only for switch and back, with today's date: 'switch 2027-01-31' or 'go back 2027-01-31'"
+        required: false
+        default: ""
+
+concurrency:
+  group: one-site-switch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  one-site:
+    if: github.repository == 'RokctAI/PlatformStack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout Occultation for VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Run on the VPS
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          ACTION: ${{ inputs.action }}
+          WORDS: ${{ inputs.words }}
+        run: |
+          set -e
+          . platform/scripts/vps_ssh.sh
+          case "$ACTION" in
+            check | status) RUN "one-site-$ACTION" ;;
+            switch | back) RUN "one-site-$ACTION" "$WORDS" ;;
+            *) exit 2 ;;
+          esac

@@ -60,7 +60,42 @@ class Smoke(unittest.TestCase):
     def test_two_factor_challenge_stops_after_login(self):
         post = fake({"/api/method/login": (200, {"tmp_id": "x", "verification": {"method": "Email"}})})
         self.assertIn("two-factor", s.run("https://hub.example", "a@x", "pw", post=post))
-        self.assertEqual(len(post.calls), 1)
+        self.assertEqual(len(post.calls), 2)  # which mode, then the login
+
+    BUSINESS = {"/api/method/api.platform.hub": (200, {"message": {"site": "https://sp.example"}}), "/api/method/login": (401, {"error": "invalid login"}),
+                "/internal/pulsar/sign-in": (401, {"error": "malformed"})}
+
+    def test_business_mode_never_signs_in_as_the_administrator(self):
+        # The first right password there shows the two-factor setup key, once: it belongs to the person.
+        sent = []
+        answers = fake(self.BUSINESS)
+
+        def post(url, body, headers=None):
+            sent.append((url, body, headers))
+            return answers(url, body, headers)
+        self.assertIn("business mode", s.run("https://hub.example", "owner@example.org", "pw-1", post=post))
+        self.assertNotIn("owner@example.org", str(sent))
+        self.assertNotIn("pw-1", str(sent))
+        self.assertEqual([u for u, _, _ in sent], ["https://hub.example/api/method/api.platform.hub", "https://hub.example/api/method/login",
+                                                   "https://sp.example/api/method/login", "https://hub.example/sticks-engine/internal/pulsar/sign-in"])
+
+    def test_business_mode_names_the_address_that_broke(self):
+        for step, key, reply in (("platform_login", "https://hub.example/api/method/login", (502, {})),
+                                 ("sticks_platforms_login", "https://sp.example/api/method/login", (404, {"error": "unknown site"})),
+                                 ("engine_sign_in", "/internal/pulsar/sign-in", (503, {"error": "moving"})),
+                                 ("hub_address", "/api/method/api.platform.hub", (200, {"message": {"site": "https://evil/path"}}))):
+            with self.assertRaises(s.Failed) as c:
+                s.run("https://hub.example", "a@x", "pw", post=fake({key: reply, **{k: v for k, v in self.BUSINESS.items() if k != key}}))
+            self.assertEqual(c.exception.step, step)
+
+    def test_a_hub_that_does_not_answer_is_never_signed_in_to(self):
+        # It may be in business mode: a real sign-in then would use up the setup key.
+        for status in (0, 502):
+            post = fake({"/api/method/api.platform.hub": (status, {})})
+            with self.assertRaises(s.Failed) as c:
+                s.run("https://hub.example", "a@x", "pw", post=post)
+            self.assertEqual(c.exception.step, "hub")
+            self.assertEqual(len(post.calls), 1)
 
     def test_env_file_is_read_and_missing_values_fail(self):
         with tempfile.NamedTemporaryFile("w", suffix=".env", delete=False) as f:

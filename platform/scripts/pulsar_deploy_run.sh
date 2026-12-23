@@ -16,6 +16,17 @@ die() {
   exit 2
 }
 
+# The one-site switch (scripts/one_site_switch.sh) and a deploy both change .env and the hub, so they never overlap.
+# An action that changes the server waits for a running switch, and refuses while one stands halfway: only its way
+# back may touch the server then.
+SWITCH_STATE=/etc/rokct/one-site/state
+switch_halfway() { grep -qE '^phase=(running|stuck)$' "$SWITCH_STATE" 2>/dev/null; }
+not_during_a_switch() {
+  switch_halfway || return 0
+  flock -w 2700 /run/rokct-one-site.lock true || die "the one-site switch is still running"
+  ! switch_halfway || die "the one-site switch stopped halfway: run its way back first (one-site-back)"
+}
+
 [ "$(id -u)" -eq 0 ] || {
   echo "pulsar-deploy-run: must run as root (through sudo)" >&2
   exit 1
@@ -23,6 +34,9 @@ die() {
 
 action=${1:-}
 [ $# -gt 0 ] && shift
+case "$action" in
+write-env | merge-hub-env | extract-platform | extract-sites-env | signup-token | site-up | sites-up | control-plane) not_during_a_switch ;;
+esac
 
 # Registry login per pull: the GitHub actor as an argument, the token as the first line of stdin.
 read_ghcr() {
@@ -73,9 +87,16 @@ write-env)
     umask 077
     mkdir -p "$ROOT_DIR" && cat >"$ROOT_DIR/site-conf.env.tmp" && mv "$ROOT_DIR/site-conf.env.tmp" "$ROOT_DIR/site-conf.env"
     ;;
-  gateway.env | github-app.env | engine-hub.env)
+  gateway.env | github-app.env)
     umask 077
     cat >"$ROOT_DIR/$1"
+    ;;
+  # In business mode the hub is Sticks Platforms at sp.<base>, not the platform's address the deploy sends.
+  engine-hub.env)
+    umask 077
+    base=
+    ! grep -q '^PULSAR_MULTI_TENANT=1$' "$ROOT_DIR/.env" 2>/dev/null || base=$(sed -n 's/^PULSAR_TENANT_BASE_DOMAIN=\([a-z0-9.-]*\)$/\1/p' "$ROOT_DIR/.env" | tail -1)
+    sed ${base:+-e "s/^STICKS_HUB_SITE=.*/STICKS_HUB_SITE=sp.$base/"} -e '' >"$ROOT_DIR/$1"
     ;;
   *) die "file not allowed: $1" ;;
   esac
@@ -499,8 +520,12 @@ sites-up)
   purge_site_cache
   ;;
 # The hub and engine deploy: the root-owned copy installed from the repo, run from the shipped tree.
+# It holds the deploy lock, so a one-site switch can't start in the middle of it.
 control-plane)
-  read_ghcr "$@" && cd "$ROOT_DIR" && bash "$CONTROL_PLANE"
+  exec 8>/run/rokct-deploy.lock
+  flock -w 2700 8 || die "another deploy or the one-site switch is still running"
+  not_during_a_switch
+  read_ghcr "$@" && cd "$ROOT_DIR" && bash "$CONTROL_PLANE" 8>&-
   ;;
   # Read-only mail check for the mail-ops workflow. This repo is public, so its run logs are too: it prints only
 # yes/no and counts, never a log line, address, subject, queue entry or secret.
@@ -575,6 +600,18 @@ one-site-rehearsal)
   ;;
 one-site-rehearsal-clean)
   cd "$ROOT_DIR" && bash scripts/one_site_rehearsal.sh --clean-only
+  ;;
+# Switch day: one Pulsar site for the hub and every business (scripts/one_site_switch.sh, one-site-switch workflow).
+# Only a person starts it: no deploy calls these actions, and the switch and the way back need their words with
+# today's date, which the script checks. "check" and "status" change nothing.
+one-site-check | one-site-status)
+  [ $# -eq 0 ] || die "$action takes no arguments"
+  cd "$ROOT_DIR" && bash scripts/one_site_switch.sh "${action#one-site-}"
+  ;;
+one-site-switch | one-site-back)
+  [ $# -eq 1 ] || die "$action needs its words"
+  [[ "$1" =~ ^(switch|go\ back)\ [0-9]{4}-[0-9]{2}-[0-9]{2}(\ and\ lose\ new\ businesses)?$ ]] || die "bad words"
+  cd "$ROOT_DIR" && bash scripts/one_site_switch.sh "${action#one-site-}" "$1"
   ;;
 *) die "unknown action: ${action:-(none)}" ;;
 esac

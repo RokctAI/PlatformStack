@@ -34,7 +34,7 @@ WORKFLOW = (ROOT / ".github/workflows/one-site-rehearsal.yml").read_text()
 LIVE_SECRET = "live-db-password-not-for-logs"  # compliance-ignore: py-hardcoded-secret (canary: tests assert it never reaches logs)
 
 # Answers like the Master VPS. State (what exists, what was moved) lives in $FAKE.
-FAKE_DOCKER = r"""#!/usr/bin/env python3
+FAKE_DOCKER = r"""#!/usr/bin/env -S python3 -SE
 import json, os, pathlib, sys, time
 fake = pathlib.Path(os.environ["FAKE"])
 args = sys.argv[1:]
@@ -52,6 +52,8 @@ cmd = args[0]
 if cmd == "compose":
     print("live-app"); sys.exit(0)
 if cmd == "inspect":
+    if "Health" in " ".join(args):
+        print("healthy"); sys.exit(0)
     print("sha256:image-of-" + args[-1]); sys.exit(0)
 if cmd == "info":
     print(os.environ["FAKE"]); sys.exit(0)
@@ -95,6 +97,8 @@ if cmd == "run":
         sys.exit(0)
     if "hosts" in args:
         print("sp.usesticks.com"); sys.exit(0)
+    if "platform-admin" in args:
+        print(json.dumps({"platform_admins": 1, "password_set": True})); sys.exit(0)
     if "platform" in args:
         print(json.dumps({"business": "sticks-platforms", "created": True})); sys.exit(0)
     sys.exit(0)
@@ -115,6 +119,8 @@ if cmd == "exec":
         sys.stdout.write("PGDMP-fake-dump"); sys.exit(0)
     if prog[:1] == ["pg_restore"]:
         sys.stdin.read(); sys.exit(0)
+    if prog[:1] == ["python"] and "tmp_id" in " ".join(prog):
+        print("in the engine they stay the owner they are today: OK"); sys.exit(0)
     if prog[:1] == ["python"]:
         print("sp.usesticks.com ping: HTTP 200"); print("unknown address ping: HTTP 404"); sys.exit(0)
     if prog[:1] == ["psql"]:
@@ -123,6 +129,7 @@ if cmd == "exec":
             f.write(sql + "\n")
         if "count(*) FROM pg_database" in sql: print(1)
         elif "pg_database_size" in sql: print(os.environ.get("DB_SIZE", "1000000"))
+        elif 'FROM "user" u' in sql: print(1)
         elif "pg_roles" in sql: print("p_platform_usesticks_com_1234abcd\nsticks_engine")
         elif "datdba" in sql: print("p_platform_usesticks_com_1234abcd")
         elif "information_schema.tables" in sql: print(42)
@@ -175,7 +182,7 @@ class Rehearsal(unittest.TestCase):
         self.run_it()
         flat = [" ".join(c) for c in self.calls()]
         order = ["pg_dump", "pg_restore", "--check", "rename-tenant sticks-platforms hub", "pulsar.business_mode_move",
-                 "--apply", "migrate", "engine_spaces platform", "serve"]
+                 "--apply", "migrate", "engine_spaces platform", "engine_spaces platform-admin", " all"]
         at = [next(i for i, c in enumerate(flat) if word in c) for word in order]
         self.assertEqual(at, sorted(at), list(zip(order, at)))
 

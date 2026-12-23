@@ -101,6 +101,11 @@ services:
       HUB_COMPANY_COUNTRY: South Africa
       HUB_FINANCIAL_YEAR_BEGINS: "03-01"
       PULSAR_SITE: ${SITE_NAME:-platform.usesticks.com}
+      # One site for every business (core pulsar.tenancy). Empty = off, as today. Only scripts/one_site_switch.sh writes
+      # these into platform/.env, together with the database move they need: set by hand on a database that was not
+      # moved, the hub refuses to start.
+      PULSAR_MULTI_TENANT: ${PULSAR_MULTI_TENANT:-}
+      PULSAR_TENANT_BASE_DOMAIN: ${PULSAR_TENANT_BASE_DOMAIN:-}
       PULSAR_SITE_EXTRA: '{"app_role": "control", "tenant_domain": "${TENANT_DOMAIN:-usesticks.com}", "tenant_engine": "pulsar", "host_name": "https://${SITE_NAME:-platform.usesticks.com}", "tenants_data_path": "/srv/pulsar/tenants-data"}'
       EMAIL_ENCRYPTION_KEY: ${EMAIL_ENCRYPTION_KEY:-}
       # The hub's outgoing mail (verification PINs, staff alerts, the tenant relay) through our mail server
