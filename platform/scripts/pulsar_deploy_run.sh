@@ -96,6 +96,11 @@ chosen() {
   }
   awk -v what="$1" '$1 == what { got = $2 } END { print got ? got : "new" }' "$CHOICES"
 }
+guess_fault() { # the kind of fault in what fail2ban says, never its whole words
+  local kind
+  kind=$(grep -oE 'Have not found any log file for [A-Za-z0-9_-]+ jail|No section|Unable to read the filter|Errors in jail|ModuleNotFoundError|ImportError' | sort -u | paste -sd, -)
+  echo "${kind:-another fault}"
+}
 FW_UNIT=/etc/systemd/system/rokct-firewall.service
 FW_UNDO=rokct-firewall-undo
 login_ports() { sshd -T 2>/dev/null | awk 'tolower($1)=="port" && $2 ~ /^[0-9]+$/ {print $2}' | sort -nu; }
@@ -710,6 +715,19 @@ firewall-off)
   ;;
 # Whoever gets the server's own login wrong six times in ten minutes waits an hour, longer each time (fail2ban, from the
 # server's own package list). A key that isn't ours is no wrong password, so a deploy is never counted.
+# Reading only, for a public log: what fail2ban on this server looks like, file names and kinds of fault, no content.
+guess-block-look)
+  command -v fail2ban-server >/dev/null || {
+    echo "fail2ban is there: no"
+    exit 0
+  }
+  echo "fail2ban is there: yes, $(fail2ban-server --version 2>/dev/null | grep -oE '[0-9]+\.[0-9.]+' | head -1), running: $(systemctl is-active fail2ban 2>/dev/null)"
+  echo "the journal reader is there: $(/usr/bin/python3 -c 'import systemd.journal' 2>/dev/null && echo yes || echo no)"
+  for f in /etc/fail2ban/jail.local /etc/fail2ban/fail2ban.local /etc/fail2ban/jail.d/*; do
+    if [ -f "$f" ]; then echo "settings: ${f#/etc/fail2ban/} $(sha256sum "$f" | cut -c1-12), on: $(awk '/^\[/ { j = $1 } /^enabled *= *(true|yes)/ { print j }' "$f" | paste -sd' ' -)"; fi
+  done
+  if said=$(fail2ban-client -t 2>&1); then echo "it takes its settings: yes"; else echo "it takes its settings: no ($(guess_fault <<<"$said"))"; fi
+  ;;
 guess-block-on)
   [ $# -eq 0 ] || die "guess-block-on takes nothing"
   login=$(login_ports | paste -sd, -)
@@ -745,7 +763,7 @@ JAIL
   done
   if [ -n "$said" ]; then
     rm -f /etc/fail2ban/jail.d/rokct-login.conf
-    die "fail2ban does not take our settings ($(grep -oE 'Have not found any log file|No section|Unable to read the filter|Errors in jail|ModuleNotFoundError|ImportError|command not found' <<<"$said" | sort -u | paste -sd, -)); they are taken out again"
+    die "fail2ban does not take our settings ($(guess_fault <<<"$said")); they are taken out again"
   fi
   systemctl enable --quiet fail2ban && systemctl restart fail2ban || die "fail2ban does not start"
   for _ in 1 2 3 4 5 6 7 8 9 10; do

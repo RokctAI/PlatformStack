@@ -367,8 +367,12 @@ class Guesser(unittest.TestCase):
 
         # an old mail jail whose log is gone, as exim4_bootstrap.sh left it on the main server: fail2ban alone won't start
         old = Path("/etc/fail2ban/jail.d/exim4.conf")
-        self.addCleanup(old.unlink, missing_ok=True)
-        old.write_text("[exim4-auth]\nenabled = true\nport = smtp,587\nfilter = exim\nlogpath = /var/log/exim4/mainlog\n")
+        for path in (old, Path("/etc/fail2ban/filter.d/exim4-rokct.conf")):  # word for word what that script writes
+            self.addCleanup(path.unlink, missing_ok=True)
+            path.write_text(WRAPPER.with_name("exim4_bootstrap.sh").read_text().split(f"cat >{path} <<'EOF'\n")[1].split("EOF\n")[0])
+        look = self.ask("guess-block-look")
+        self.assertIn("jail.d/exim4.conf", look)
+        self.assertIn("it takes its settings: no (Have not found any log file for exim4-auth jail)", look)
         without = run("fail2ban-client", "-t", check=False)
         self.assertNotEqual(without.returncode, 0, without.stdout + without.stderr)
         said = self.ask("guess-block-on")
