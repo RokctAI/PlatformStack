@@ -208,7 +208,7 @@ hub-check)
   { [ $# -eq 0 ] || [ "$*" = wait ]; } || die "hub-check takes nothing, or wait"
   cd "$ROOT_DIR" || die "no platform dir"
   docker compose exec -T -u pulsar app python - "$@" <<'PY' 2>/dev/null
-import contextlib, os, sys, time
+import contextlib, importlib.util, os, sys, time
 from datetime import datetime, timedelta
 
 GRACE = timedelta(minutes=10)  # a timed job may start this much after its minute
@@ -418,6 +418,18 @@ def phone_host(store, keys):
         bad.append("our phone host is not filled in")
 
 
+def for_the_admin(store):
+    """How much the hub has put to its own admin, who it emails itself; here only how many."""
+    if not importlib.util.find_spec("pulsar.own_records"):
+        print("records for the hub admin: not in this version of the hub yet")
+        return
+    from pulsar import own_records
+    n = len(own_records.look(store))
+    print("records for the hub admin: %d; businesses with a card account of their own: %d" % (n, own_records.own_card_accounts(store)))
+    if n:
+        bad.append("the hub admin has records to look at, told by email")
+
+
 def part(name, fn, *args):
     try:
         fn(*args)
@@ -444,6 +456,7 @@ def main(wait):
     part("mail", mail, store, keys)
     part("automations", automations, store, keys)
     part("phone host", phone_host, store, keys)
+    part("records for the hub admin", for_the_admin, store)
     print("needs a look: %s" % ("; ".join(bad) or "nothing"))
     return 1 if bad else 0
 

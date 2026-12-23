@@ -19,6 +19,7 @@ address, a record or an error's text; and that it changes nothing. RealHub runs 
 Postgres (the workflow's `code` job gives it the hub's own code in PULSAR_SRC and a Postgres in HUB_CHECK_PG_PORT)."""
 import contextlib
 import datetime
+import importlib.machinery
 import io
 import json
 import os
@@ -28,6 +29,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 WRAPPER = (ROOT / "platform/scripts/pulsar_deploy_run.sh").read_text()
@@ -132,6 +134,28 @@ class Parts(unittest.TestCase):
             ns["part"]("mail", fail)
         self.assertEqual(out.getvalue(), "mail: could not read (ValueError)\n")
         self.assertEqual(ns["bad"], ["mail could not be read"])
+
+    def hub_with(self, rows, accounts=0):
+        """What the check says of a hub whose own code gives these answers (None: a version without that code)."""
+        ns, out, hub = check(), io.StringIO(), types.ModuleType("pulsar")
+        hub.__path__ = []
+        mods = {"pulsar": hub}
+        if rows is not None:
+            own = hub.own_records = mods["pulsar.own_records"] = types.ModuleType("pulsar.own_records")
+            own.__spec__ = importlib.machinery.ModuleSpec("pulsar.own_records", None)
+            own.look, own.own_card_accounts = lambda store: rows, lambda store: accounts
+        with mock.patch.dict(sys.modules, mods), contextlib.redirect_stdout(out):
+            if rows is None:
+                sys.modules.pop("pulsar.own_records", None)
+            ns["part"]("records for the hub admin", ns["for_the_admin"], None)
+        return out.getvalue(), ns["bad"]
+
+    def test_records_for_the_hub_admin_are_a_number_here(self):
+        self.assertEqual(self.hub_with([], 1), ("records for the hub admin: 0; businesses with a card account of their own: 1\n", []))
+        rows = [("acme", "Thing", {"name": "person@example.com", "owner": "Thandi"})] * 2
+        self.assertEqual(self.hub_with(rows), ("records for the hub admin: 2; businesses with a card account of their own: 0\n",
+                                               ["the hub admin has records to look at, told by email"]))
+        self.assertEqual(self.hub_with(None), ("records for the hub admin: not in this version of the hub yet\n", []))
 
 
 SECRETS = ("person@example.com", "Dear Thandi", "sip.secret.example", "Thandi", "hub-check.example.test")
@@ -243,6 +267,7 @@ class RealHub(unittest.TestCase):
                      "tables missing: 0 of 5", "steps of the last update not done: 0 of", "every ready-made automation off: yes (on: 0)",
                      "our phone host filled in: yes", "mail waiting in the hub: 0,", "needs a look: nothing"):
             self.assertIn(line, out)
+        self.assertRegex(out, r"\nrecords for the hub admin: (0; businesses with a card account of their own: 0|not in this version of the hub yet)\n")
 
     def test_the_database_refuses_a_write(self):
         code = SOURCE.replace("if __name__ ==", "if 0 and __name__ ==") + (
