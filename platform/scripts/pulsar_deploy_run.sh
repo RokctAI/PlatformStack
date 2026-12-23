@@ -57,6 +57,59 @@ purge_site_cache() {
   docker exec rokct-ingress sh -c 'rm -rf /var/cache/nginx/sites/*' 2>/dev/null || true
 }
 
+# Every TCP port that listens on an address of the outside world, not only on this machine or a private network.
+open_doors() {
+  ss -ltnH 2>/dev/null | awk '{print $4}' | sed -E 's/%[^]:]+//' |
+    grep -vE '^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.|\[::1\]|\[fe80|\[f[cd])' | sed -E 's/.*:([0-9]+)$/\1/' | sort -nu
+}
+
+# --- The server's firewall (firewall-on, firewall-keep, firewall-off; run by .github/workflows/server-firewall.yml) ---
+# Our own two chains and nothing else, so taking them out is always the whole way back. ROKCT-DOORS hangs at the end of
+# INPUT (what the server itself answers); ROKCT-DOCKER hangs in DOCKER-USER, because a port that Docker publishes goes
+# past INPUT. Both let through: answers to what the server asked, the server itself, its containers, and new connections
+# to FW_PORTS and the login. Everything else from outside is dropped.
+FW_PORTS="80 443 25 587" # websites and mail, as platform/docker-compose.yml publishes them
+FW_UNIT=/etc/systemd/system/rokct-firewall.service
+FW_UNDO=rokct-firewall-undo
+login_ports() { sshd -T 2>/dev/null | awk 'tolower($1)=="port" && $2 ~ /^[0-9]+$/ {print $2}' | sort -nu; }
+fw_is_on() { iptables -w -C INPUT -j ROKCT-DOORS 2>/dev/null && ip6tables -w -C INPUT -j ROKCT-DOORS 2>/dev/null; }
+fw_clear() {
+  for t in iptables ip6tables; do
+    while $t -w -D INPUT -j ROKCT-DOORS 2>/dev/null; do :; done
+    while $t -w -D DOCKER-USER -j ROKCT-DOCKER 2>/dev/null; do :; done
+    for c in ROKCT-DOORS ROKCT-DOCKER; do
+      $t -w -F $c 2>/dev/null
+      $t -w -X $c 2>/dev/null
+    done
+  done
+  true
+}
+fw_fill() { # <login ports>
+  fw_clear
+  for t in iptables ip6tables; do
+    $t -w -N ROKCT-DOORS && $t -w -N ROKCT-DOCKER || return 1
+    $t -w -N DOCKER-USER 2>/dev/null # Docker makes it when it starts, and keeps what is in it
+    for c in ROKCT-DOORS ROKCT-DOCKER; do
+      $t -w -A $c -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN || return 1
+      for i in lo docker0 br-+ veth+; do $t -w -A $c -i $i -j RETURN || return 1; done
+    done
+    # "is it there" and the messages that a connection needs to work, and the address the hosting company hands out
+    if [ $t = iptables ]; then
+      $t -w -A ROKCT-DOORS -p icmp -j RETURN && $t -w -A ROKCT-DOORS -p udp --dport 68 -j RETURN || return 1
+    else
+      $t -w -A ROKCT-DOORS -p ipv6-icmp -j RETURN && $t -w -A ROKCT-DOORS -p udp --dport 546 -j RETURN || return 1
+    fi
+    for port in $1 $FW_PORTS; do $t -w -A ROKCT-DOORS -p tcp --dport "$port" -j RETURN || return 1; done
+    # the port as the visitor asked for it: Docker has already changed it to the container's own
+    for port in $FW_PORTS; do
+      $t -w -A ROKCT-DOCKER -p tcp -m conntrack --ctorigdstport "$port" --ctdir ORIGINAL -j RETURN || return 1
+    done
+    $t -w -A ROKCT-DOORS -j DROP && $t -w -A ROKCT-DOCKER -j DROP || return 1
+    # last in INPUT, so that a block on somebody (fail2ban puts its own first) still holds
+    $t -w -I DOCKER-USER -j ROKCT-DOCKER && $t -w -A INPUT -j ROKCT-DOORS || return 1
+  done
+}
+
 case "$action" in
 # Hash of this wrapper and the control-plane script; the deploy compares it with the repo copy.
 version)
@@ -483,6 +536,7 @@ server-check)
   # a firewall that somebody set up without ufw: whatever isn't let in is dropped
   if iptables -S INPUT 2>/dev/null | grep -qE '^-P INPUT (DROP|REJECT)'; then on=yes; fi
   if nft list ruleset 2>/dev/null | grep -qE 'hook input .*policy drop'; then on=yes; fi
+  if iptables -S INPUT 2>/dev/null | grep -qx -- '-A INPUT -j ROKCT-DOORS'; then on=yes; fi # our own, firewall-on
   say "firewall on" "$on" yes
   if fail2ban-client status sshd >/dev/null 2>&1; then guess=yes; else guess=no; fi
   say "password guessers at the server's own login are blocked" "$guess" yes
@@ -490,9 +544,7 @@ server-check)
   yes) pw=yes ;; no) pw=no ;; *) pw=unknown ;;
   esac
   echo "the server's own login takes a password: $pw"
-  # Every TCP port that listens on an address of the outside world, not only on this machine or a private network.
-  open=$(ss -ltnH 2>/dev/null | awk '{print $4}' | sed -E 's/%[^]:]+//' |
-    grep -vE '^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.|\[::1\]|\[fe80|\[f[cd])' | sed -E 's/.*:([0-9]+)$/\1/' | sort -nu)
+  open=$(open_doors)
   if [ -z "$open" ]; then
     echo "open doors: could not read"
     look="${look:+$look; }the open doors could not be read"
@@ -523,6 +575,121 @@ DOORS
   [ "$n" -eq 0 ] || look="${look:+$look; }other doors open: $n"
   echo "needs a look: ${look:-nothing}"
   exit 0
+  ;;
+# Switch the firewall on for a few minutes. It goes off again by itself unless firewall-keep comes in time over a new
+# login, which proves that we still get in. Nothing of it outlives a restart of the server until then.
+firewall-on)
+  [ $# -eq 0 ] || [ "$*" = close-others ] || die "firewall-on takes nothing, or close-others"
+  if ufw status 2>/dev/null | grep -q '^Status: active'; then die "another firewall (ufw) is on already; nothing changed"; fi
+  if ip route show default 2>/dev/null | grep -qE ' dev (lo|docker0|br-|veth)'; then die "the server's way out looks like one of Docker's networks; nothing changed"; fi
+  login=$(login_ports)
+  [ -n "$login" ] || die "the port of the server's own login could not be read; nothing changed"
+  open=$(open_doors)
+  [ -n "$open" ] || die "the open doors could not be read; nothing changed"
+  for port in $login $FW_PORTS 465; do open=$(grep -vx "$port" <<<"$open"); done
+  n=$(grep -c . <<<"$open")
+  echo "other doors this closes: $n"
+  if [ "$n" -gt 0 ] && [ "${1:-}" != close-others ]; then
+    # which ones is not for a public log
+    (umask 077 && printf '%s\n' "$open" >/root/rokct-firewall-other-doors)
+    die "something else is open to everybody; look at it first (listed on the server for root), then firewall-on close-others; nothing changed"
+  fi
+  systemctl stop "$FW_UNDO.timer" 2>/dev/null
+  systemctl reset-failed "$FW_UNDO.service" 2>/dev/null
+  systemd-run --quiet --collect --unit="$FW_UNDO" --on-active=5min "$WRAPPER" firewall-off >/dev/null 2>&1 ||
+    die "the safety catch could not be set; nothing changed"
+  if ! fw_fill "$login"; then
+    fw_clear
+    systemctl stop "$FW_UNDO.timer" 2>/dev/null
+    die "the firewall could not be switched on; it is off, as before"
+  fi
+  echo "firewall on: yes, for 5 minutes unless it is kept"
+  ;;
+firewall-keep)
+  [ $# -eq 0 ] || die "firewall-keep takes nothing"
+  fw_is_on || die "the firewall is not on; nothing to keep"
+  cat >"$FW_UNIT" <<UNIT
+# Written by pulsar-deploy-run firewall-keep, taken away by firewall-off.
+[Unit]
+Description=Only our own doors are open to the outside
+After=network-pre.target docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=$WRAPPER firewall-start
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload && systemctl enable --quiet rokct-firewall.service || die "it would not come back after a restart; not kept"
+  systemctl stop "$FW_UNDO.timer" || die "the safety catch could not be taken off; the firewall goes off by itself"
+  echo "firewall kept: yes, also after a restart of the server"
+  ;;
+# When the server starts (rokct-firewall.service). A login port that can't be read leaves the firewall off.
+firewall-start)
+  login=$(login_ports)
+  [ -n "$login" ] && fw_fill "$login" || {
+    fw_clear
+    die "the firewall is off"
+  }
+  ;;
+# The whole way back, also run by the safety catch.
+firewall-off)
+  systemctl disable --quiet rokct-firewall.service 2>/dev/null
+  rm -f "$FW_UNIT"
+  systemctl daemon-reload 2>/dev/null
+  fw_clear
+  systemctl stop "$FW_UNDO.timer" 2>/dev/null
+  if fw_is_on; then die "the firewall is still on"; fi
+  echo "firewall on: no"
+  ;;
+# Whoever gets the server's own login wrong six times in ten minutes waits an hour, longer each time (fail2ban, from the
+# server's own package list). A key that isn't ours is no wrong password, so a deploy is never counted.
+guess-block-on)
+  [ $# -eq 0 ] || die "guess-block-on takes nothing"
+  login=$(login_ports | paste -sd, -)
+  [ -n "$login" ] || die "the port of the server's own login could not be read; nothing changed"
+  if ! command -v fail2ban-server >/dev/null; then
+    (export DEBIAN_FRONTEND=noninteractive && apt-get update -qq && apt-get install -y -qq fail2ban python3-systemd) >/dev/null 2>&1 ||
+      die "fail2ban could not be installed"
+  fi
+  cat >/etc/fail2ban/jail.d/rokct-login.conf <<JAIL
+# Written by pulsar-deploy-run guess-block-on, taken away by guess-block-off.
+[sshd]
+enabled = true
+backend = systemd
+port = $login
+maxretry = 6
+findtime = 10m
+bantime = 1h
+bantime.increment = true
+bantime.maxtime = 1w
+ignoreip = 127.0.0.1/8 ::1
+JAIL
+  if ! fail2ban-client -t >/dev/null 2>&1; then
+    rm -f /etc/fail2ban/jail.d/rokct-login.conf
+    die "fail2ban does not take our settings; they are taken out again"
+  fi
+  systemctl enable --quiet fail2ban && systemctl restart fail2ban || die "fail2ban does not start"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if fail2ban-client status sshd >/dev/null 2>&1; then
+      echo "password guessers at the server's own login are blocked: yes"
+      exit 0
+    fi
+    sleep 1
+  done
+  die "fail2ban runs but does not watch the login"
+  ;;
+# Lets everybody it holds back in at once.
+guess-block-off)
+  rm -f /etc/fail2ban/jail.d/rokct-login.conf
+  if ls /etc/fail2ban/jail.d/exim4.conf >/dev/null 2>&1; then
+    fail2ban-client stop sshd >/dev/null 2>&1
+  else
+    systemctl disable --quiet --now fail2ban 2>/dev/null
+  fi
+  echo "password guessers at the server's own login are blocked: no"
   ;;
 # The server agent's registry token, in its own file it can read (not the hub's whole .env). Token on stdin.
 write-ghcr-env)
