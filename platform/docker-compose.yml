@@ -136,6 +136,12 @@ services:
       XERO_CLIENT_ID: ${XERO_CLIENT_ID:-}
       XERO_CLIENT_SECRET: ${XERO_CLIENT_SECRET:-}
       OAUTH_CALLBACK_BASE: ${OAUTH_CALLBACK_BASE:-https://platform.usesticks.com}
+      # The map and weather services Pulsar asks for the apps (zones map/pulsar and weather/pulsar): routes, address
+      # search and the longer forecast. GOOGLE_PLACES_KEY is a key for this server alone; until production.env has one,
+      # the maps key it already has is used. Empty: the apps show no route, no search and no longer forecast.
+      ROUTING_KEY: ${ROUTING_KEY:-}
+      GOOGLE_PLACES_KEY: ${GOOGLE_PLACES_KEY:-${GOOGLE_MAPS_API_KEY:-}}
+      OPEN_WEATHER_API_KEY: ${OPEN_WEATHER_API_KEY:-}
     # Web, job worker and scheduler in this one container (Ray 2026-12-18: Postgres, the engine and Pulsar); they
     # were the app-worker and app-scheduler containers (platform/pulsar/entrypoint.sh `all`).
     command: ["all"]
