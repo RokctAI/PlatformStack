@@ -14,6 +14,9 @@ on:
         required: true
         type: string
 
+# A newer version of the same site takes the place of an older run. On the server one update runs at a time, whichever
+# repo it comes from (pulsar_deploy_run.sh, "One update at a time"): this one waits there for another site or the hub and
+# says so in its log, and what has started on the server is finished there even when this run is cancelled.
 concurrency:
   group: deploy-site-${{ github.event.client_payload.repo || inputs.repo }}
   cancel-in-progress: true

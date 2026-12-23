@@ -17,6 +17,43 @@ die() {
   exit 1
 }
 
+# One update at a time (agent queue item 707): the same lock as the updates (scripts/pulsar_deploy_run.sh). A process of
+# its own holds it, for TURN_HOLDS seconds at most, so a backup that hangs never keeps an update waiting longer. When no
+# turn comes within TURN_WAITS seconds the backup goes ahead: a copy beside an update is better than none.
+TURN_LOCK=${ROKCT_DEPLOY_LOCK:-/run/rokct-deploy.lock}
+TURNS=${ROKCT_TURNS:-/run/rokct-turns}
+TURN_WAITS=${ROKCT_BACKUP_WAITS:-4500}
+TURN_HOLDS=${ROKCT_BACKUP_HOLDS:-2700}
+TURN_PID=
+turn_take() { # <who>
+  local i
+  mkdir -p -m 0700 "$TURNS"
+  rm -f "$TURNS/backup"
+  # shellcheck disable=SC2016 # read by the inner shell
+  flock -o -w "$TURN_WAITS" "$TURN_LOCK" sh -c 'echo "$1|$(date +%s)|$2" >"$3/now"; : >"$3/backup"; exec sleep "$2"' \
+    turn "$1" "$TURN_HOLDS" "$TURNS" </dev/null >/dev/null 2>&1 &
+  TURN_PID=$!
+  for ((i = 0; ; i++)); do
+    [ ! -e "$TURNS/backup" ] || return 0
+    kill -0 "$TURN_PID" 2>/dev/null || break
+    [ $i -ne 2 ] || log "waiting for an update that is running"
+    sleep 1
+  done
+  TURN_PID=
+  log "an update is still running after $((TURN_WAITS / 60)) minutes; the backup goes ahead beside it"
+}
+turn_end() { # does nothing when there is no turn to end
+  [ -n "$TURN_PID" ] || return 0
+  if kill -0 "$TURN_PID" 2>/dev/null; then
+    rm -f "$TURNS/now"
+    pkill -P "$TURN_PID" 2>/dev/null || true # the sleep, and the lock with it
+    kill "$TURN_PID" 2>/dev/null || true
+    wait "$TURN_PID" 2>/dev/null || true
+  fi
+  rm -f "$TURNS/backup"
+  TURN_PID=
+}
+
 env_value() {
   local v
   v=$(grep -m1 "^$1=" "$BACKUP_ENV_FILE" 2>/dev/null | cut -d= -f2- | tr -d '\r') || true

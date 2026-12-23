@@ -1,7 +1,20 @@
 #!/bin/sh
 # Daily VPS cleanup (Ray 2026-12-08), installed by deploy-master as /etc/cron.daily/rokct-docker-clean.
 # Never touches volumes, containers or data. Logs to /var/log/rokct-docker-clean.log.
-exec >>/var/log/rokct-docker-clean.log 2>&1
+exec >>"${ROKCT_CLEAN_LOG:-/var/log/rokct-docker-clean.log}" 2>&1
+# Never while an update runs (agent queue item 707): the image it has just pulled belongs to no container yet, so it
+# would be removed here before it starts. Takes its turn as the updates do (pulsar_deploy_run.sh): waits half an hour at
+# most, else tomorrow; an update waits for it no longer than 20 minutes.
+LOCK=${ROKCT_DEPLOY_LOCK:-/run/rokct-deploy.lock}
+TURNS=${ROKCT_TURNS:-/run/rokct-turns}
+if [ "${ROKCT_TURN:-}" != held ]; then
+  rc=0
+  ROKCT_TURN=held flock -E 75 -o -w "${ROKCT_CLEAN_WAIT:-1800}" "$LOCK" timeout --kill-after=60 1200 "$0" || rc=$?
+  [ $rc -ne 75 ] || echo "== $(date -u +%FT%TZ) not cleaned today: an update was running"
+  exit 0
+fi
+mkdir -p -m 0700 "$TURNS" && echo "the daily clean-up|$(date +%s)|1200" >"$TURNS/now"
+trap 'rm -f "$TURNS/now"' EXIT
 echo "== $(date -u +%FT%TZ) before: $(df -h / | awk 'NR==2{print $3" used, "$4" free"}')"
 # The hub's previous images (tagged :previous by each deploy) are kept at least a day for rollback (Ray).
 STAMP=/etc/rokct/hub-previous.stamp

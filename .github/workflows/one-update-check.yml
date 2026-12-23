@@ -1,0 +1,37 @@
+name: One update at a time check
+
+# Two updates started at the same moment, one that hangs, one that is cancelled, the nightly backup in between: on a
+# made-up server in a temporary folder and with real containers on this runner (agent queue item 707). Never the live server.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/one-update-check.yml'
+      - '.github/workflows/deploy-site.yml'
+      - 'platform/scripts/pulsar_deploy_run.sh'
+      - 'platform/scripts/deploy_master_control_plane.sh'
+      - 'platform/scripts/engine_switch.sh'
+      - 'platform/scripts/daily_clean.sh'
+      - 'platform/backup/**'
+      - 'platform/scripts/tests/test_one_update_at_a_time.py'
+      - 'platform/scripts/tests/test_engine_switch.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-update-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Two updates at once, a hung one, a cancelled one, the backup
+        run: |
+          docker pull -q busybox:latest
+          python3 -W ignore platform/scripts/tests/test_one_update_at_a_time.py -v
+      - name: The engine takes work again when its switch is stopped
+        run: python3 -W ignore platform/scripts/tests/test_engine_switch.py

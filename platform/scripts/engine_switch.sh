@@ -157,6 +157,10 @@ watch_engine() { # seconds, restart count before it took work -> 0 when the engi
   done
 }
 
+# Stopped at the update's time limit (pulsar_deploy_run.sh): never leave the engine drained, it would take no work until
+# the next deploy.
+trap 'trap - TERM; echo "The engine switch was stopped; the engine takes work again" >&2; wait_healthy 40 || true; engine_call POST /internal/resume >/dev/null; exit 143' TERM
+
 old_image=$(docker inspect -f '{{.Image}}' "$name" 2>/dev/null || true)
 engine_image=$("${compose[@]}" config --images | grep -m1 sticks-engine || true)
 "${compose[@]}" pull
