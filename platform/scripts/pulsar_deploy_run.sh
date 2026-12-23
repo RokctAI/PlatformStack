@@ -457,13 +457,27 @@ signup-diag)
 import json, os, secrets, urllib.request, urllib.error
 url = "http://127.0.0.1:%s/api/method/rokct.platform.api" % os.environ.get("PULSAR_PORT", "8000")
 auth = "token " + os.environ.get("IGNITION_SIGNUP_TOKEN", "")
+
+def business_mode():
+    try:
+        from pulsar import tenancy
+    except ImportError:
+        return False
+    return tenancy.enabled()
+
+# On the one site (business mode) the sign-up token counts at the platform address only, and there control runs its
+# sign-up cmds inside Sticks Platforms (queue item 251). 127.0.0.1 is no business's address, so name the platform's.
+headers = {"Content-Type": "application/json", "Authorization": auth}
+if business_mode():
+    from pulsar import tenant_hosts
+    headers["Host"] = "%s.%s" % (tenant_hosts.PLATFORM_LABEL, tenant_hosts.base_domain())
 # A paid plan stops at the PayFast checkout link: nothing is charged and no site is made.
 full = {"plan": "Basic (Monthly)", "email": "signup-check-%s@example.com" % secrets.token_hex(4), "password": secrets.token_urlsafe(12),
         "first_name": "Signup", "last_name": "Check", "company_name": "Signup Check %s" % secrets.token_hex(3),
         "currency": "USD", "country": "South Africa", "industry": "", "profile_type": "business"}
 for label, payload in (("empty", {"plan": ""}), ("paid plan", full)):
     body = json.dumps({"cmd": "control:provision_new_tenant", "payload": payload}).encode()
-    req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Authorization": auth})
+    req = urllib.request.Request(url, body, headers)
     try:
         r = urllib.request.urlopen(req, timeout=60); code, text = r.status, r.read()
     except urllib.error.HTTPError as e:
@@ -477,8 +491,35 @@ for label, payload in (("empty", {"plan": ""}), ("paid plan", full)):
     except Exception:
         msg = ""
     print("probe %s: HTTP %s %s" % (label, code, str(msg)[:200].replace("\n", " ")))
-# Capacity summary (counts and field names only): the hub's own admin login, read-only fleet board.
-try:
+
+def summary(rows, servers):
+    from collections import Counter
+    c = Counter((r.get("docker_type"), r.get("state"), r.get("hosting_tier"), r.get("heartbeat_status") or "-") for r in rows)
+    for k, n in sorted(c.items(), key=lambda kv: str(kv[0])):
+        print("dockers %s x%d" % (k, n))
+    print("servers: %s" % servers)
+
+def capacity_from_rows():
+    """The one site: the configured admin password no longer signs in (platform administrators only, with two-factor
+    sign-in), so read the hub's own rows straight from its database, inside Sticks Platforms. Read-only, counts only."""
+    from pulsar import db, platform_workspaces, tenancy
+    from pulsar.ignition import pulsar_api
+    from pulsar.sql_store import SqlStore
+    env = dict(os.environ)
+    if env.get("PULSAR_SITE"):
+        env.setdefault("IGNITION_SITE", env["PULSAR_SITE"])
+    database = db.connect(pulsar_api.db_url(env.get("IGNITION_ROOT") or "/srv/pulsar", env))
+    try:
+        store = SqlStore(database)
+        with tenancy.use(platform_workspaces.home()):
+            rows, hosts = store.rows_of("Docker Instance"), store.rows_of("Hosting Server")
+    finally:
+        database.close()
+    print("capacity: read inside Sticks Platforms")
+    summary(rows, [(h.get("max_dockers"), h.get("accepting_new_dockers")) for h in hosts])
+
+def capacity_over_login():
+    """Today's single hub: the hub's own admin login, read-only fleet board."""
     lb = json.dumps({"usr": "Administrator", "pwd": os.environ.get("IGNITION_ADMIN_PASSWORD", "")}).encode()
     lr = urllib.request.Request(url.rsplit("/", 1)[0] + "/login", lb, {"Content-Type": "application/json"})
     lj = json.loads(urllib.request.urlopen(lr, timeout=30).read())
@@ -498,11 +539,12 @@ try:
         elif isinstance(x, list):
             for v in x: walk(v)
     walk(board)
-    from collections import Counter
-    c = Counter((r.get("docker_type"), r.get("state"), r.get("hosting_tier"), r.get("heartbeat_status") or "-") for r in rows if "docker_type" in r)
-    for k, n in sorted(c.items(), key=lambda kv: str(kv[0])):
-        print("dockers %s x%d" % (k, n))
-    print("servers: %s" % [(r.get("max_dockers"), r.get("accepting") if "accepting" in r else "?") for r in rows if "max_dockers" in r])
+    summary([r for r in rows if "docker_type" in r],
+            [(r.get("max_dockers"), r.get("accepting") if "accepting" in r else "?") for r in rows if "max_dockers" in r])
+
+# Capacity summary (counts and field names only).
+try:
+    capacity_from_rows() if business_mode() else capacity_over_login()
 except Exception as e:
     # Say which step failed and the HTTP code, never the reply's body (it can carry a token or an address).
     print("capacity: could not read (%s%s)" % (type(e).__name__, (" HTTP %s" % e.code) if hasattr(e, "code") else ""))
