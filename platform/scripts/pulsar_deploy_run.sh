@@ -461,7 +461,8 @@ except Exception as e:
 PY
   ;;
 # Read-only look inside the hub for the hub-check workflow and after each deploy (agent queue item 543): do the timed
-# jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in. This
+# jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in, does
+# a business still stand here whose owner has left. This
 # repo is public, so its run logs are too: yes/no and counts only, never a name, address, record or error text. The
 # database itself refuses any write on this connection. "wait" gives a hub that just started up to 200 seconds to
 # finish its first timed job (some run every minute; a silent line longer than 4 minutes is cut on the way). Exits 1 when something needs a look now.
@@ -691,6 +692,30 @@ def for_the_admin(store):
         bad.append("the hub admin has records to look at, told by email")
 
 
+def gone(store, keys):
+    """Does a business still stand here whose owner deleted their account, or that was removed for not paying? From the
+    hub's own books, read as RokctAI/control fleet lib/account_purge.py reads them. Told, never a fault by itself."""
+    from pulsar import tenancy
+    with as_business(keys[0]):
+        subs = [r for r in store.own_rows_of("Company Subscription") if r.get("status") not in ("Dropped", "Setup Failed")]
+        events = {}
+        for e in store.own_rows_of("Lifecycle Event"):
+            events.setdefault(e.get("subscription"), []).append(e)
+
+    def last(sub):
+        into = [e for e in events.get(sub["name"], ()) if e.get("to_state") == "Canceled" and e.get("from_state") != "Canceled"]
+        return max(into, key=lambda e: str(e.get("at") or ""), default={}).get("reason") or ""
+
+    left = any(s.get("status") == "Canceled" and last(s) == "Account deleted by its owner" for s in subs)
+    asked = any(str(e.get("reason") or "").startswith("An account under the owner's email was deleted")
+                for s in subs for e in events.get(s["name"], ()))
+    removed = any(s.get("lifecycle_state") == "Removed" and s.get("status") in ("Grace Period", "Past Due", "Suspended", "Canceled")
+                  for s in subs)
+    print("one site for every business: %s" % yes(tenancy.enabled()))
+    print("a business still here whose owner deleted their account: %s, one that staff should check for that: %s" % (yes(left), yes(asked)))
+    print("a business still here that was removed for not paying: %s" % yes(removed))
+
+
 def part(name, fn, *args):
     try:
         fn(*args)
@@ -718,6 +743,7 @@ def main(wait):
     part("automations", automations, store, keys)
     part("phone host", phone_host, store, keys)
     part("records for the hub admin", for_the_admin, store)
+    part("businesses that left", gone, store, keys)
     print("needs a look: %s" % ("; ".join(bad) or "nothing"))
     return 1 if bad else 0
 
