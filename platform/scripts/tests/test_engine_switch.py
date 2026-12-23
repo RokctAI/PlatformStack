@@ -84,7 +84,7 @@ exec)
   case "$name" in
   rokct-sticks-engine)
     case "$*" in
-    *"/internal/idle"*) echo '{"idle": true}' ;;
+    *"/internal/idle"*) [ -f "$FAKE/busy" ] && echo '{"idle": false}' || echo '{"idle": true}' ;;
     *) echo '{}'; echo "${@: -1}" >>"$FAKE/engine-calls.log"
        case "$*" in *"/internal/resume"*) touch "$FAKE/resumed-$(cat "$FAKE/running")" ;; esac ;;
     esac
@@ -240,6 +240,20 @@ class Switch(Fixture):
         self.assertNotIn("engine-before-switch-20261201T000000Z.pgdump", kept)  # the oldest goes
         self.assertIn("engine-before-switch-20261203T000000Z.pgdump", kept)
         self.assertTrue(other.exists())
+
+
+class Stopped(Fixture):
+    """Queue item 707: an update stopped at its time limit never leaves the engine drained."""
+
+    def test_an_engine_that_was_draining_takes_work_again(self):
+        (self.fake / "busy").touch()
+        # as pulsar_deploy_run.sh stops an update: `timeout` ends the script and whatever it started
+        r = subprocess.run(["timeout", "3", "bash", str(SWITCH)], cwd=self.work, env={**self.env, "ENGINE_DRAIN_MAX": "60"},
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 124, r.stdout + r.stderr)
+        self.assertEqual(self.engine_calls(), ["/internal/drain", "/internal/resume"])
+        self.assertIn("the engine takes work again", r.stderr)
+        self.assertFalse((self.fake / "switched").exists())
 
 
 class Rollback(Fixture):

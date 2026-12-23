@@ -109,6 +109,15 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   # No-downtime hub switch (Ray 2026-12-08): start the new hub beside the old one, wait until it is
   # healthy, then remove the old one. The ingress resolves app by DNS per request (valid=1s), so it sends
   # traffic to whichever is up. If the new one never gets healthy it is removed and the old one keeps serving.
+  # An update that was cut off can leave two hubs beside each other, and then every next one stopped here. The healthy one
+  # that runs longest stays, because that one served; the other goes (agent queue item 707).
+  hubs=$(docker compose ps -q app) &&
+  if [ "$(wc -w <<<"$hubs")" -gt 1 ]; then
+    serves=$(printf '%s\n' "$hubs" | xargs docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.State.StartedAt}} {{.Id}}' |
+      sort -k2 | awk '$1 == "healthy" && !id { id = $3 } { last = $3 } END { print id ? id : last }') &&
+      echo 'Two hubs left by an update that was cut off: keeping the one that served' &&
+      printf '%s\n' "$hubs" | grep -vxF "$serves" | xargs -r docker rm -f >/dev/null
+  fi &&
   old=$(docker compose ps -q app) &&
   if [ -n "$old" ]; then
     docker compose up -d --no-deps --no-recreate --scale app=2 app &&

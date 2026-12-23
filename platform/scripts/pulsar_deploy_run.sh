@@ -48,6 +48,153 @@ ghcr_compose() {
 }
 export -f ghcr_compose
 
+# --- One update at a time (agent queue item 707) ---
+# Each website's own repository starts its update, and so does the hub's: two at the same moment used to trip over each
+# other's containers. So every action that changes the server takes its turn (turn_of); the others wait, and the log of
+# the one that waits says for whom.
+#  - The lock is the kernel's (flock on LOCK, which the nightly backup, the daily clean-up and the one-site switch take
+#    too). The process that does the work holds it, so it is free when that ends, however it ends, a restart included.
+#  - The work doesn't hang on the connection from GitHub: a run that is cancelled leaves a finished update, never half of
+#    one. A run that is cancelled while it waits gives up its place.
+#  - An update has a time limit. One that hangs is stopped there and the next one goes.
+#  - What comes on stdin is read whole before the turn is asked for, so a slow line holds nobody up.
+LOCK=/run/rokct-deploy.lock
+# now: whose turn it is; hub-files-in: the hub update's files are here, it follows at once
+TURNS=/run/rokct-turns
+UPDATE_LOG=/var/log/rokct-updates.log
+# in seconds: how long to wait (longer than the longest limit below), how long the hub may take to follow its files, and
+# the time between two lines of the one that waits (a silent line is cut on the way)
+WAIT_MAX=${ROKCT_WAIT_MAX:-5400}
+HUB_FOLLOWS=${ROKCT_HUB_FOLLOWS:-900}
+WAIT_SAYS=${ROKCT_WAIT_SAYS:-30}
+
+turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin; 1 for an action that changes nothing here
+  local name=${2:-}
+  name=${name//[^a-z0-9-]/}
+  case "$1" in
+  control-plane) who="the hub update" limit=3600 takes=line ;;
+  sites-up) who="the update of all websites" limit=2700 takes=line ;;
+  site-up) who="the update of website $name" limit=900 takes=line ;;
+  static-install) who="the update of website $name" limit=300 takes=archive ;;
+  extract-platform | extract-sites-env) who="the hub update (its files)" limit=300 takes=archive ;;
+  write-env | merge-hub-env) who="the hub update (its settings)" limit=300 takes=all ;;
+  auth-secrets | signup-token) who="the hub update (its settings)" limit=300 takes=nothing ;;
+  mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
+  *) return 1 ;;
+  esac
+  limit=${ROKCT_TURN_LIMIT:-$limit}
+}
+
+whose_turn() { # who has the lock now, for the log of the one that waits
+  local name start max
+  [ -s "$TURNS/now" ] || sleep 0.5 # it has only just got it
+  if IFS='|' read -r name start max 2>/dev/null <"$TURNS/now" && [[ "$start" =~ ^[0-9]+$ && "$max" =~ ^[0-9]+$ ]]; then
+    echo "$name, at work for $((($(date +%s) - start) / 60)) minutes (stopped after $((max / 60)))"
+  else
+    echo "another update"
+  fi
+}
+
+hub_follows() { # the hub update has sent its files and restarts the hub next: a website in between would start on half of it
+  local at
+  at=$(cat "$TURNS/hub-files-in" 2>/dev/null) && [[ "$at" =~ ^[0-9]+$ ]] && [ $(($(date +%s) - at)) -lt "$HUB_FOLLOWS" ]
+}
+
+# Runs apart from the connection, in a session of its own, and holds the lock (fd 8, which the work itself doesn't get).
+work_turn() { # <dir> <who> <limit> <command> <action> [args]
+  local dir=$1 who=$2 limit=$3 start rc pid i
+  shift 3
+  start=$(date +%s)
+  echo "$who|$start|$limit" >"$TURNS/now"
+  exec 7<"$dir/in"
+  rm -f "$dir/in" # it can hold a token
+  ROKCT_TURN=held timeout --kill-after=60 "$limit" "$@" <&7 7<&- 8>&- &
+  pid=$!
+  exec 7<&-
+  wait "$pid"
+  rc=$?
+  if [ $(($(date +%s) - start)) -ge "$limit" ] && { [ $rc -eq 124 ] || [ $rc -eq 137 ]; }; then
+    # what it started may still be ending (the engine is told to take work again): a minute, then it goes too
+    for ((i = 0; i < 60; i++)); do
+      kill -0 -- "-$pid" 2>/dev/null || break
+      sleep 1
+    done
+    kill -KILL -- "-$pid" 2>/dev/null
+    echo "::error title=Update stopped::$who took longer than $((limit / 60)) minutes and was stopped, so that the next one can go. Run it again."
+    rc=124
+  fi
+  case "$2:$rc" in
+  extract-platform:0) date +%s >"$TURNS/hub-files-in" ;;
+  control-plane:*) rm -f "$TURNS/hub-files-in" ;;
+  esac
+  rm -f "$TURNS/now"
+  echo "$(date -u +%FT%TZ) $who: $([ $rc -eq 0 ] && echo done || echo "failed ($rc)") after $(($(date +%s) - start)) seconds" >>"$UPDATE_LOG"
+  echo $rc >"$dir/rc.new" && mv "$dir/rc.new" "$dir/rc"
+}
+
+take_turn() { # <action> [args]: waits for its turn, has it done and passes on what it says and how it ended
+  local who limit takes dir asked=$SECONDS said=-1 pause=0 reason line worker pos=0 size over quiet
+  turn_of "$@"
+  mkdir -p -m 0700 "$TURNS" || die "cannot make $TURNS"
+  find "$TURNS" -mindepth 1 -maxdepth 1 -type d -mmin +1440 -exec rm -rf {} + # left by a run that was cut off
+  dir=$(mktemp -d "$TURNS/run.XXXXXX") || die "cannot make a folder in $TURNS"
+  # shellcheck disable=SC2064 # the folder of now
+  trap "rm -rf '$dir'" EXIT
+  case "$takes" in
+  line)
+    IFS= read -r line || true
+    (umask 077 && printf '%s\n' "$line" >"$dir/in")
+    ;;
+  nothing) : >"$dir/in" ;;
+  *) (umask 077 && cat >"$dir/in") || die "could not read what $who brings; nothing changed" ;;
+  esac
+  [ "$takes" != archive ] || gzip -t <"$dir/in" 2>/dev/null || die "the files for $who did not arrive whole; nothing changed"
+
+  exec 8>>"$LOCK"
+  while :; do
+    # at once the first time, so that the log says straight away for whom it waits
+    if flock -w "$pause" 8; then
+      [ "$1" = site-up ] && hub_follows || break
+      flock -u 8
+      reason="the hub update, which has sent its files and starts in a moment"
+      sleep 2
+    else
+      reason=$(whose_turn)
+    fi
+    [ $((SECONDS - asked)) -lt "$WAIT_MAX" ] || die "$who waited $((WAIT_MAX / 60)) minutes for $reason; nothing changed. Run it again."
+    if [ $said -lt 0 ] || [ $((SECONDS - said)) -ge "$WAIT_SAYS" ]; then
+      # a line that nobody reads any more ends the wait: the run was cancelled
+      echo "One update at a time: $who waits for $reason" || exit 1
+      said=$SECONDS
+    fi
+    pause=2
+  done
+  [ $said -lt 0 ] || echo "One update at a time: $who has its turn after $((SECONDS - asked)) seconds" || exit 1
+
+  setsid bash -c "$(declare -f work_turn); TURNS=$TURNS UPDATE_LOG=$UPDATE_LOG; work_turn \"\$@\"" work-turn \
+    "$dir" "$who" "$limit" "$0" "$@" </dev/null >"$dir/out" 2>&1 &
+  worker=$!
+  exec 8>&-
+  quiet=$SECONDS
+  while :; do
+    over=
+    if [ -e "$dir/rc" ] || ! kill -0 "$worker" 2>/dev/null; then over=1; fi
+    size=$(stat -c %s "$dir/out")
+    if [ "$size" -gt "$pos" ]; then
+      tail -c +$((pos + 1)) "$dir/out" | head -c $((size - pos)) || exit 1
+      pos=$size quiet=$SECONDS
+    elif [ $((SECONDS - quiet)) -ge 60 ]; then
+      echo "($who is still at work)" || exit 1
+      quiet=$SECONDS
+    fi
+    [ -z "$over" ] || break
+    sleep 0.3
+  done
+  [ -e "$dir/rc" ] || die "$who ended without a word; look at the server"
+  exit "$(cat "$dir/rc")"
+}
+if [ "${ROKCT_TURN:-}" != held ] && turn_of "$action" "$@"; then take_turn "$action" "$@"; fi
+
 # The ingress page cache (rokct-ingress, X-Site-Cache) keeps pages up to 7 days and serves an expired one while it
 # refreshes, so after a site deploy it would keep serving the old build's HTML (pointing at JS chunks the new
 # container no longer has). Empty it once the new container has had a moment to start (2026-12-13: usesticks.com kept
@@ -195,9 +342,27 @@ PYEOF
 extract-platform)
   mkdir -p "$ROOT_DIR" && tar -xz --no-same-owner -C "$ROOT_DIR"
   ;;
+# Each file is finished beside the live one and then moved over it: with the website's own sign-in secret and, where it
+# had one, its sign-up token (auth-secrets and signup-token, which follow, make what is new). So a website that starts
+# after a deploy that was cut off here still finds a whole file.
 extract-sites-env)
   umask 077
-  mkdir -p "$ROOT_DIR/sites" && tar -xz --no-same-owner -C "$ROOT_DIR/sites"
+  s="$ROOT_DIR/sites"
+  mkdir -p "$s" && n=$(mktemp -d "$s/.new-env.XXXXXX") && tar -xz --no-same-owner -C "$n" &&
+    for f in "$n"/*.env; do
+      [ -f "$f" ] || continue
+      b=${f##*/}
+      if [ -s "$s/.auth_secret_${b%.env}" ] && ! grep -q '^AUTH_SECRET=' "$f"; then
+        echo "AUTH_SECRET=$(cat "$s/.auth_secret_${b%.env}")" >>"$f"
+      fi
+      if grep -q '^ROKCT_ADMIN_API_KEY=signup' "$s/$b" 2>/dev/null; then
+        sed -i '/^ROKCT_ADMIN_API_\(KEY\|SECRET\)=/d' "$f" && grep -E '^ROKCT_ADMIN_API_(KEY|SECRET)=' "$s/$b" >>"$f"
+      fi
+      mv "$f" "$s/$b" || exit 1
+    done
+  rc=$?
+  [ -z "${n:-}" ] || rm -rf "$n"
+  exit $rc
   ;;
 auth-secrets)
   cd "$ROOT_DIR/sites" && umask 077 && for f in *.env; do
@@ -799,7 +964,7 @@ static-install)
   [ $# -eq 1 ] || die "static-install needs a site name"
   [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "bad site name"
   s="$ROOT_DIR/sites/static"
-  mkdir -p "$s/.new-$1" && tar -xz --no-same-owner -C "$s/.new-$1" && rm -rf "$s/.old-$1" && {
+  rm -rf "$s/.new-$1" && mkdir -p "$s/.new-$1" && tar -xz --no-same-owner -C "$s/.new-$1" && rm -rf "$s/.old-$1" && {
     if [ -d "$s/$1" ]; then mv "$s/$1" "$s/.old-$1"; fi
   } && mv "$s/.new-$1" "$s/$1"
   ;;
