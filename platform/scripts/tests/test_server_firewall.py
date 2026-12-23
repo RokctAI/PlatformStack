@@ -16,6 +16,7 @@
 # (never this computer's), real iptables, a real Docker with published ports in it, and a visitor on the outside who tries
 # every door. Only systemd is a stand-in, because a container has none: its timers are shortened and its units recorded.
 # Needs root and Docker, so it runs only with ROKCT_FIREWALL_DRILL=1 (pulsar-images-check.yml).
+import hashlib
 import os
 import subprocess
 import tempfile
@@ -331,6 +332,21 @@ RUN() {{ echo "$*" >>{d}/asked
         self.assertEqual((asked, warned), (["firewall-on", "guess-block-on"], 2))
 
 
+LEFTOVER = """[exim4-auth]
+enabled = true
+port = smtp,587
+filter = exim4
+logpath = /var/log/exim4/mainlog
+maxretry = 5
+bantime = -1
+findtime = 3600
+"""
+LEFTOVER_FILTER = """[Definition]
+failregex = authenticator failed for .*\\[<HOST>\\]
+ignoreregex =
+"""
+
+
 @unittest.skipUnless(os.environ.get("ROKCT_GUESS_DRILL") == "1", "changes this computer's own login: only on a throwaway one")
 class Guesser(unittest.TestCase):
     """The real login and the real fail2ban of a throwaway computer: whoever guesses is held up alone."""
@@ -368,11 +384,13 @@ class Guesser(unittest.TestCase):
         self.assertIn("are blocked: no", self.ask("guess-block-off"))
         self.assertTrue(self.greeted("10.213.8.2"))
 
-        # an old mail jail whose log is gone, as exim4_bootstrap.sh left it on the main server: fail2ban alone won't start
+        # an old mail jail whose log is gone, word for word as it lies on the main server (23 Dec 2026, by its checksum; an
+        # early exim4_bootstrap.sh wrote it, cc31316): fail2ban alone won't start
+        self.assertEqual(hashlib.sha256(LEFTOVER.encode()).hexdigest()[:12], "c55b4a87aeb8")
         old = Path("/etc/fail2ban/jail.d/exim4.conf")
-        for path in (old, Path("/etc/fail2ban/filter.d/exim4-rokct.conf")):  # word for word what that script writes
+        for path, text in ((old, LEFTOVER), (Path("/etc/fail2ban/filter.d/exim4.conf"), LEFTOVER_FILTER)):
             self.addCleanup(path.unlink, missing_ok=True)
-            path.write_text(WRAPPER.with_name("exim4_bootstrap.sh").read_text().split(f"cat >{path} <<'EOF'\n")[1].split("EOF\n")[0])
+            path.write_text(text)
         look = self.ask("guess-block-look")
         self.assertIn("jail.d/exim4.conf", look)
         self.assertIn("it takes its settings: no (Have not found any log file for exim4-auth jail)", look)
