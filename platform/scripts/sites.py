@@ -149,6 +149,8 @@ def render_compose(sites):
             "      resources:",
             "        limits:",
             f"          memory: {s.get('memory', '512m')}",
+            # At most one processor each: a busy website never takes the hub's (the containers share this server).
+            '          cpus: "1.0"',
         ]
     return "\n".join(out) + "\n"
 
