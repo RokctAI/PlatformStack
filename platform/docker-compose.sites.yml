@@ -29,6 +29,8 @@ services:
       - HOSTNAME=0.0.0.0
       - AUTH_TRUST_HOST=true
       - SITE_SHOTS_REPO=RokctAI/supacharge-web
+      - ROKCT_INNER_ORIGIN=http://hub-app:8000
+      - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
     networks:
       rokct_tenants:
         aliases:
@@ -58,6 +60,8 @@ services:
       - HOSTNAME=0.0.0.0
       - AUTH_TRUST_HOST=true
       - SITE_SHOTS_REPO=RokctAI/Juvo-platforms
+      - ROKCT_INNER_ORIGIN=http://hub-app:8000
+      - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
     networks:
       rokct_tenants:
         aliases:
@@ -87,6 +91,8 @@ services:
       - HOSTNAME=0.0.0.0
       - AUTH_TRUST_HOST=true
       - SITE_SHOTS_REPO=RokctAI/hosting
+      - ROKCT_INNER_ORIGIN=http://hub-app:8000
+      - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
     networks:
       rokct_tenants:
         aliases:
@@ -116,6 +122,8 @@ services:
       - HOSTNAME=0.0.0.0
       - AUTH_TRUST_HOST=true
       - SITE_SHOTS_REPO=RokctAI/telephony-frontend
+      - ROKCT_INNER_ORIGIN=http://hub-app:8000
+      - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
     networks:
       rokct_tenants:
         aliases:
@@ -145,6 +153,8 @@ services:
       - HOSTNAME=0.0.0.0
       - AUTH_TRUST_HOST=true
       - SITE_SHOTS_REPO=RokctAI/sticks-web
+      - ROKCT_INNER_ORIGIN=http://hub-app:8000
+      - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
       - ROKCT_BASE_URL=https://platform.usesticks.com
     networks:
       rokct_tenants:
@@ -175,6 +185,8 @@ services:
       - HOSTNAME=0.0.0.0
       - AUTH_TRUST_HOST=true
       - SITE_SHOTS_REPO=RokctAI/polaris-web
+      - ROKCT_INNER_ORIGIN=http://hub-app:8000
+      - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
     networks:
       rokct_tenants:
         aliases:
@@ -204,6 +216,8 @@ services:
       - HOSTNAME=0.0.0.0
       - AUTH_TRUST_HOST=true
       - SITE_SHOTS_REPO=RokctAI/rokctai_frontend
+      - ROKCT_INNER_ORIGIN=http://hub-app:8000
+      - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
     networks:
       rokct_tenants:
         aliases:
