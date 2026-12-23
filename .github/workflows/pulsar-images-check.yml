@@ -6,7 +6,8 @@ on:
   pull_request:
     paths:
       - 'platform/pulsar/**'
-      - 'platform/scripts/build_pulsar_images.sh'
+      - 'platform/scripts/build_ecosystem.sh'
+      - 'platform/scripts/tests/test_build_ecosystem.py'
       - '.github/workflows/build.yml'
       - '.github/workflows/pulsar-images-check.yml'
       - 'platform/tests/**'
@@ -27,21 +28,16 @@ jobs:
           path: docker-context
           persist-credentials: false
 
-      - name: Checkout Pulsar sources
+      - name: Test the build script
+        run: python3 docker-context/platform/scripts/tests/test_build_ecosystem.py
+
+      - name: Fetch the repos and put the apps together
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
         run: |
           set -eu
-          mkdir -p pulsar-src
-          for r in core control pay corporate zones agent hardware productivity commerce designer Users plugins; do
-            git -c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 -w0)" \
-              clone -q --depth 1 "https://github.com/RokctAI/$r" "pulsar-src/$r" || { { [ "$r" = core ] || [ "$r" = plugins ]; } && exit 1; echo "skip $r"; }
-          done
-
-      - name: Stage Pulsar build context
-        run: |
-          PULSAR_SRC="$PWD/pulsar-src" PULSAR_STAGE_ONLY="$PWD/pulsar-stage" \
-            bash docker-context/platform/scripts/build_pulsar_images.sh
+          FETCH=1 PULSAR_SRC="$PWD/pulsar-src" PULSAR_STAGE_ONLY="$PWD/pulsar-stage" \
+            bash docker-context/platform/scripts/build_ecosystem.sh
 
       - name: Build Sticks engine (pinned)
         env:
