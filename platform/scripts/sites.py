@@ -72,6 +72,8 @@ def load(path=SITES):
             raise SystemExit(f"{n}: static must be true or false")
         if not isinstance(s.get("signup", False), bool):
             raise SystemExit(f"{n}: signup must be true or false")
+        if not isinstance(s.get("mail", False), bool):
+            raise SystemExit(f"{n}: mail must be true or false")
         ds = s.get("domains") or []
         if not ds:
             raise SystemExit(f"{n}: needs at least one domain")
@@ -175,6 +177,9 @@ def main(argv):
     want = {COMPOSE: render_compose(sites), ROUTES: render_routes(sites)}
     if "--signup-list" in argv:
         print(" ".join(x["name"] for x in load() if x.get("signup")))
+        return 0
+    if "--mail-list" in argv:
+        print(" ".join(x["name"] for x in load() if x.get("mail")))
         return 0
     if "--image-list" in argv:
         for s in sites:

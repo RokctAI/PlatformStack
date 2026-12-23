@@ -78,7 +78,7 @@ turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin
   static-install) who="the update of website $name" limit=300 takes=archive ;;
   extract-platform | extract-sites-env) who="the hub update (its files)" limit=300 takes=archive ;;
   write-env | merge-hub-env) who="the hub update (its settings)" limit=300 takes=all ;;
-  auth-secrets | signup-token) who="the hub update (its settings)" limit=300 takes=nothing ;;
+  auth-secrets | signup-token | site-mail) who="the hub update (its settings)" limit=300 takes=nothing ;;
   mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
   *) return 1 ;;
   esac
@@ -352,7 +352,7 @@ extract-platform)
   mkdir -p "$ROOT_DIR" && tar -xz --no-same-owner -C "$ROOT_DIR"
   ;;
 # Each file is finished beside the live one and then moved over it: with the website's own sign-in secret and, where it
-# had one, its sign-up token (auth-secrets and signup-token, which follow, make what is new). So a website that starts
+# had one, its sign-up token and its mail login (auth-secrets, signup-token and site-mail, which follow, make what is new). So a website that starts
 # after a deploy that was cut off here still finds a whole file.
 extract-sites-env)
   umask 077
@@ -366,6 +366,9 @@ extract-sites-env)
       fi
       if grep -q '^ROKCT_ADMIN_API_KEY=signup' "$s/$b" 2>/dev/null; then
         sed -i '/^ROKCT_ADMIN_API_\(KEY\|SECRET\)=/d' "$f" && grep -E '^ROKCT_ADMIN_API_(KEY|SECRET)=' "$s/$b" >>"$f"
+      fi
+      if [ -s "$s/.mail_login_${b%.env}" ] && grep -q '^SMTP_USER=site-' "$s/$b" 2>/dev/null; then
+        sed -i '/^SMTP_\(HOST\|PORT\|USER\|PASS\)=/d' "$f" && grep -E '^SMTP_(HOST|PORT|USER|PASS)=' "$s/$b" >>"$f"
       fi
       mv "$f" "$s/$b" || exit 1
     done
@@ -384,6 +387,33 @@ auth-secrets)
 # written to the hub's .env as SIGNUP_TOKEN and appended to the env file of each named site (sites.json
 # "signup": true) as the credentials its sign-up provisions under. It reaches only the sign-up cmds, never the
 # admin login. Never printed: this repo is public and so are its run logs.
+# A login of its own on our mail server for each website named here ("mail": true in sites.json), so that its forms can
+# send. Made once on this server and kept, as the sign-in secrets are; never printed. The mail server reads the list of
+# logins per connection, so it is not restarted, and its other logins stay as they are.
+# To take one away: "mail": false, delete sites/.mail_login_<name> and its line in the mail server's /etc/exim4/passwd.
+site-mail)
+  for n in "$@"; do [[ "$n" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "bad site name"; done
+  cd "$ROOT_DIR" && umask 077 || exit 1
+  host=$(sed -n 's/^SMTP_SERVER=//p' .env 2>/dev/null | tail -n 1 | tr -d "\"' \r")
+  [[ "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]{1,252}$ ]] || die "the server has no mail server set (SMTP_SERVER); no website was given a login"
+  id=$(docker compose ps -q hub-mail 2>/dev/null)
+  [ -n "$id" ] || die "the mail server isn't running; no website was given a login"
+  for n in "$@"; do
+    [ -f "sites/$n.env" ] || continue
+    keep="sites/.mail_login_$n"
+    [ -s "$keep" ] || printf 'site-%s:%s\n' "$n" "$(openssl rand -hex 24)" >"$keep"
+    login=$(cat "$keep") && user=${login%%:*} pass=${login#*:}
+    hash=$(printf %s "$pass" | openssl passwd -6 -stdin) && [ -n "$hash" ] &&
+      printf '%s:%s\n' "$user" "$hash" | docker exec -i "$id" sh -c '
+        set -e; umask 077; f=/etc/exim4/passwd; IFS= read -r line; touch "$f"
+        { grep -v "^${line%%:*}:" "$f" || true; printf "%s\n" "$line"; } >"$f.new"
+        chown root:Debian-exim "$f.new"; chmod 640 "$f.new"; mv "$f.new" "$f"' ||
+      die "the mail server didn't take the login of website $n"
+    sed -i '/^SMTP_\(HOST\|PORT\|USER\|PASS\)=/d' "sites/$n.env"
+    printf 'SMTP_HOST=%s\nSMTP_PORT=587\nSMTP_USER=%s\nSMTP_PASS=%s\n' "$host" "$user" "$pass" >>"sites/$n.env"
+    echo "website $n has its login on the mail server"
+  done
+  ;;
 signup-token)
   for n in "$@"; do [[ "$n" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "bad site name"; done
   cd "$ROOT_DIR/sites" && umask 077 &&
@@ -1017,6 +1047,19 @@ mail-diag)
   else echo "ufw active: no"; fi
   [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ] || exit 0
   echo "queued messages: $(docker exec "$id" exim -bpc)"
+  # Each website with a login of its own signs in from its own container, as its forms do, and sends nothing.
+  for l in sites/.mail_login_*; do
+    [ -s "$l" ] || continue
+    n=${l#sites/.mail_login_}
+    # shellcheck disable=SC2016 # JavaScript, run in the website's container
+    echo "website $n can send: $(timeout 40 docker compose --profile sites exec -T "site-$n" node -e '
+      const e = process.env;
+      if (!e.SMTP_USER) { console.log("no (its container has no login)"); process.exit(0); }
+      require("nodemailer").createTransport({ host: e.SMTP_HOST, port: Number(e.SMTP_PORT), requireTLS: true, connectionTimeout: 10000,
+        greetingTimeout: 10000, auth: { user: e.SMTP_USER, pass: e.SMTP_PASS } }).verify()
+        .then(() => console.log("yes"), (err) => console.log("no (" + String(err.code || "unknown").replace(/[^A-Z_]/g, "") + ")"))
+        .finally(() => process.exit(0));' 2>/dev/null || echo "no (its container didn't answer)")"
+  done
   for d in juvo.app rokct.ai supacharge.school usesticks.com; do
     r=$(docker exec "$id" exim -bt "diagnostic-probe@$d" 2>&1 | grep -oE 'router = [a-z0-9_]+' | head -1)
     echo "routing $d: ${r:-none}"

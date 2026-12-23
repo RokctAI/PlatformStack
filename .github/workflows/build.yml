@@ -805,6 +805,11 @@ jobs:
           # on the server, given to the hub (.env SIGNUP_TOKEN) and those sites only. Never printed.
           read -ra SIGNUP_SITES <<<"$(python3 platform/scripts/sites.py --signup-list)"
           RUN signup-token "${SIGNUP_SITES[@]}"
+          # A login of its own on our mail server for each website with "mail": true, made and kept on the server.
+          # Never printed. Without it that website's forms say that their email isn't set up.
+          read -ra MAIL_SITES <<<"$(python3 platform/scripts/sites.py --mail-list)"
+          [ "${#MAIL_SITES[@]}" -eq 0 ] || RUN site-mail "${MAIL_SITES[@]}" ||
+            echo "::warning title=Website mail::A website got no login on the mail server; its forms can't send. See the deploy log."
           echo "✅ Sites runner files copied ($(grep -vc '^#' platform/sites/routes/routes.list || true) domain(s))"
           # Private GHCR images: no persistent login on the VPS; each pull logs in and out again (pulsar-deploy-run).
           # MONOREPO_PAT goes over stdin, never argv, never printed.
