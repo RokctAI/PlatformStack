@@ -333,6 +333,24 @@ class RealHub(unittest.TestCase):
         self.assertIn("every ready-made automation off: no (on: 1)", out)
         self.assertIn("messages to customers: 1 waiting, 1 sent; other automations on: 1", out)
 
+    def test_businesses_that_leave_are_two_numbers(self):
+        self.assertIn("\nevery business on the one site: no\nbusinesses waiting to be taken off: 0 after an account delete, 0 removed by staff\n",
+                      self.look()[1])
+        gone, back = "Account deleted by its owner", "Paid again"
+        for name, status, state, moves in (
+                ("Thandi", "Canceled", "Active", [("Active", "Canceled", gone), ("Canceled", "Canceled", "a note")]),
+                ("back", "Active", "Active", [("Active", "Canceled", gone), ("Canceled", "Active", back)]),
+                ("later", "Canceled", "ReadOnly", [("Active", "Canceled", gone), ("Canceled", "Active", back), ("Active", "Canceled", "By hand")]),
+                ("done", "Dropped", "Removed", [("Active", "Canceled", gone)]),
+                ("staff", "Past Due", "Removed", [])):
+            self.doc("Company Subscription", name, status=status, lifecycle_state=state)
+            for n, (old, new, why) in enumerate(moves):
+                self.doc("Lifecycle Event", "%s-%d" % (name, n), subscription=name, from_state=old, to_state=new, reason=why,
+                         at="2026-12-0%d 10:00:00" % (n + 1))
+        code, out = self.look()
+        self.assertEqual(code, 0, out)  # told, and no fault
+        self.assertIn("businesses waiting to be taken off: 1 after an account delete, 1 removed by staff\n", out)
+
     def test_no_phone_host(self):
         self.sql.execute("DELETE FROM \"tabPulsar Document\" WHERE doctype = 'Telephony Settings'")
         code, out = self.look()
@@ -355,6 +373,7 @@ class RealHub(unittest.TestCase):
         code, out = self.look(**one)
         self.assertEqual(code, 0, out)
         self.assertIn("businesses: 2", out)
+        self.assertIn("every business on the one site: yes\n", out)
         self.assertIn("never seen by the scheduler: 0, late: 0\n", out)
         self.mail("a", "acme", age=datetime.timedelta(hours=3))
         self.doc("Ready Automation", "one", "acme", on=1)

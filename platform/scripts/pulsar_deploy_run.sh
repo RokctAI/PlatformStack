@@ -679,6 +679,22 @@ def phone_host(store, keys):
         bad.append("our phone host is not filled in")
 
 
+def leavers(store, keys):
+    """How many businesses wait to be taken off the hub, because their owner deleted their account or staff removed them.
+    The hub's own job takes them, so before an update that changes that job these numbers are looked at."""
+    with as_business(keys[0]):
+        left = {r["name"] for r in store.rows_where("Company Subscription", {"status": "Canceled"})}
+        moves = {}
+        for r in sorted(store.rows_of("Lifecycle Event"), key=lambda r: str(r.get("at") or "")):
+            if r.get("subscription") in left and r.get("to_state") == "Canceled" and r.get("from_state") != "Canceled":
+                moves[r["subscription"]] = r.get("reason")  # the newest move into it counts, as it does for the hub
+        removed = [r for r in store.rows_where("Company Subscription", {"lifecycle_state": "Removed"})
+                   if r.get("status") in ("Grace Period", "Past Due", "Suspended", "Canceled")]
+    print("every business on the one site: %s" % yes(keys != [None]))
+    print("businesses waiting to be taken off: %d after an account delete, %d removed by staff" % (
+        list(moves.values()).count("Account deleted by its owner"), len(removed)))
+
+
 def for_the_admin(store):
     """How much the hub has put to its own admin, who it emails itself; here only how many."""
     if not importlib.util.find_spec("pulsar.own_records"):
@@ -717,6 +733,7 @@ def main(wait):
     part("mail", mail, store, keys)
     part("automations", automations, store, keys)
     part("phone host", phone_host, store, keys)
+    part("businesses that leave", leavers, store, keys)
     part("records for the hub admin", for_the_admin, store)
     print("needs a look: %s" % ("; ".join(bad) or "nothing"))
     return 1 if bad else 0
