@@ -1,5 +1,5 @@
 # Pulsar-engine stack: Postgres, the hub (control site) and one tenant docker. No bench, no Frappe.
-# Build the images first:  platform/scripts/build_pulsar_images.sh
+# Build the images first:  platform/scripts/build_ecosystem.sh
 # Then:                     docker compose -f platform/docker-compose.pulsar.yml --env-file platform/pulsar/.env up -d
 # Secrets come from the env file (see platform/pulsar/env.example); nothing here holds a real password.
 name: pulsar
@@ -65,7 +65,7 @@ services:
       hub: {condition: service_healthy}
 
   # The OCR service (core pulsar/services/ocr): PaddleOCR on CPU, reads receipt and invoice photos for every
-  # tenant. Internal only, no published port. Built by build_pulsar_images.sh as pulsar-ocr.
+  # tenant. Internal only, no published port. Built by build_ecosystem.sh as pulsar-ocr.
   ocr:
     image: ${PULSAR_OCR_IMAGE:-pulsar-ocr:local}
     restart: unless-stopped

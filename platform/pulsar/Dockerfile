@@ -17,12 +17,12 @@
 # Python, nothing else. No bench, no Frappe, no node, no nginx: a site is a Postgres database made by
 # `python -m pulsar.ignition new-site --engine pulsar`, served by `serve --engine pulsar`.
 #
-# The build context is a staged folder (platform/scripts/build_pulsar_images.sh makes it):
+# The build context is a staged folder (platform/scripts/build_ecosystem.sh makes it):
 #   framework/          RokctAI/core pulsar/ (the pulsar package, services/), no tests
 #   sdk/<repo>/<pkg>/pulsar   every SDK package of every repo, no tests
 #   plugins/plugins/<id>/pulsar   every RokctAI/plugins plugin (PULSAR_PLUGINS_ROOT), no tests
 #
-#   platform/scripts/build_pulsar_images.sh            # builds pulsar-hub and pulsar-tenant
+#   platform/scripts/build_ecosystem.sh                # builds every image
 #
 # Targets (also pulsar-supacharge, pulsar-tenant-composed, pulsar-drone below): pulsar-hub (PULSAR_ROLE=hub: makes its control site on first start) and pulsar-tenant (PULSAR_ROLE=tenant:
 # a tenant docker; the server agent adds sites to it with create_site engine "pulsar").
