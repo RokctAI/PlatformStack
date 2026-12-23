@@ -25,7 +25,8 @@
 #   3. adds the plugins (RokctAI/plugins)
 #   4. lays each app's private repo, <app>_private, over it: <repo>/<sdk>/pulsar/... there replaces or adds to the same
 #      folder here. That code goes into the image and nowhere else; the log says how many files, never which.
-#   5. refuses Frappe: no frappe/ folder and no module that imports frappe gets into an image
+#   5. refuses Frappe: no frappe/ folder and no module that imports frappe gets into an image; collects the Python
+#      packages that the SDKs ask for (sdk-requirements.txt)
 #   6. builds the images
 #
 #   platform/scripts/build_ecosystem.sh                          # from checkouts beside PlatformStack
@@ -186,6 +187,12 @@ else
   warn "built without the private code of the apps"
 fi
 no_frappe "$STAGE" || stop "the build holds a frappe/ folder or a frappe import"
+
+# The Python packages that the SDKs themselves ask for (<sdk>/pulsar/requirements.txt). The old build installed them with
+# each app; without them a part of an SDK fails on the server while its tests pass elsewhere.
+find "$STAGE/sdk" "$STAGE/plugins" -path '*/pulsar/requirements.txt' -print0 | sort -z |
+  xargs -0 -r awk 1 | tr -d '\r' | { grep -vE '^[[:space:]]*(#|$)' || true; } | sort -u >"$STAGE/sdk-requirements.txt"
+echo "$(wc -l <"$STAGE/sdk-requirements.txt") lines of packages from the SDKs go into the image"
 
 # ---- 6. the images ----
 cp "$HERE/pulsar/Dockerfile" "$HERE/pulsar/entrypoint.sh" "$HERE/pulsar/sticks-engine-entrypoint.sh" "$HERE/pulsar/sticks-init" "$STAGE/"

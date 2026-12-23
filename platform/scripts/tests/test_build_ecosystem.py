@@ -122,6 +122,21 @@ class Build(unittest.TestCase):
         self.assertNotEqual(self.build(), 0)
         self.assertIn("frappe import", self.log)
 
+    def test_packages_that_the_sdks_ask_for_go_into_the_image(self):
+        self.put("pay/wallet/pulsar/requirements.txt", "# why\nalpha==1.0\r\n\nbeta")
+        self.put("control/hub/pulsar/requirements.txt", "alpha==1.0\ngamma>=2\n")
+        self.put("plugins/plugins/mail/pulsar/requirements.txt", "delta\n")
+        self.put("rcore_private/pay/wallet/pulsar/hidden.py", "y = 1\n")
+        self.assertEqual(self.build(), 0, self.log)
+        self.assertEqual(self.files["sdk-requirements.txt"], b"alpha==1.0\nbeta\ndelta\ngamma>=2\n")
+        self.assertNotIn("alpha", self.log)
+        text = (SCRIPTS.parent / "pulsar" / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("-r /tmp/req/sdk-requirements.txt", text)
+
+    def test_no_packages_asked_for_is_fine(self):
+        self.assertEqual(self.build(), 0, self.log)
+        self.assertEqual(self.files["sdk-requirements.txt"], b"")
+
     def test_an_old_stage_is_not_built_on(self):
         old = self.tmp / "old"
         old.mkdir()

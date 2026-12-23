@@ -64,7 +64,8 @@ for people. It runs on Pulsar; the old Frappe build is gone (2026-11-27). What i
 3. **Adds the plugins.**
 4. **Lays each app's private repo, `<app>_private`, over it.** A folder `<repo>/<sdk>/pulsar` there replaces or adds to the same
    folder of the app. The log says how many files, never which.
-5. **Refuses Frappe**: no `frappe/` folder and no module that imports frappe gets into an image.
+5. **Refuses Frappe**: no `frappe/` folder and no module that imports frappe gets into an image. It also collects the Python
+   packages that the SDKs ask for in `<sdk>/pulsar/requirements.txt`, and they are installed with the server's own.
 6. **Builds the images** from `platform/pulsar/Dockerfile`: hub, tenant, supacharge, drone, and the OCR service.
 
 Settings and keys are not in the images. The deploy passes them to the running server (`build.yml`, `deploy-master`).

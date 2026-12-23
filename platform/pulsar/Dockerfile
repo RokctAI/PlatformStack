@@ -45,11 +45,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     PYTHONPATH=/opt/pulsar/framework
 # Fixed ids: the shared Sticks engine hands its secrets folder to group 999 (sticks-engine-entrypoint.sh HUB_GID).
 RUN groupadd --system --gid 999 pulsar && useradd --system --uid 999 --gid 999 --home-dir /srv/pulsar --shell /usr/sbin/nologin pulsar
-COPY framework/pulsar/requirements.txt framework/pulsar/requirements-extras.txt /tmp/req/
+# sdk-requirements.txt: what the SDKs ask for, put together by build_ecosystem.sh
+COPY framework/pulsar/requirements.txt framework/pulsar/requirements-extras.txt sdk-requirements.tx[t] /tmp/req/
 # wheels/ is empty unless the build script was given PULSAR_WHEELS (an offline or air-gapped build)
 COPY wheels/ /tmp/wheels/
 RUN if ls /tmp/wheels/*.whl >/dev/null 2>&1; then src="--no-index --find-links /tmp/wheels"; else src=""; fi; \
-    pip install --no-cache-dir $src -r /tmp/req/requirements.txt -r /tmp/req/requirements-extras.txt && rm -rf /tmp/req /tmp/wheels
+    if [ -f /tmp/req/sdk-requirements.txt ]; then more="-r /tmp/req/sdk-requirements.txt"; else more=""; fi; \
+    pip install -q --no-cache-dir $src -r /tmp/req/requirements.txt -r /tmp/req/requirements-extras.txt $more && rm -rf /tmp/req /tmp/wheels
 COPY --chown=root:root framework/ /opt/pulsar/framework/
 COPY --chown=root:root sdk/ /opt/pulsar/sdk/
 COPY --chown=root:root plugins/ /opt/pulsar/plugins/
