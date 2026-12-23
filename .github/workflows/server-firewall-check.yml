@@ -1,0 +1,29 @@
+name: Server firewall check
+
+# Tries the server's firewall and the block on password guessers on a made-up server (this throwaway runner).
+on:
+  pull_request:
+    paths:
+      - 'platform/scripts/pulsar_deploy_run.sh'
+      - 'platform/scripts/server_firewall_on.sh'
+      - 'platform/scripts/server_doors.sh'
+      - 'platform/scripts/tests/test_server_firewall.py'
+      - 'platform/scripts/tests/test_server_check.py'
+      - '.github/workflows/server-firewall*.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Every door from outside, the safety catch, and a guesser at the login
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass openssh-server >/dev/null
+          sudo ROKCT_FIREWALL_DRILL=1 ROKCT_GUESS_DRILL=1 python3 platform/scripts/tests/test_server_firewall.py -v
+          python3 platform/scripts/tests/test_server_check.py

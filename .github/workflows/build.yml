@@ -838,6 +838,13 @@ jobs:
           . platform/scripts/vps_ssh.sh
           RUN hub-check wait || echo "::warning title=Hub check::The hub is live, but something inside needs a look. The lines above say what."
 
+      # Is the server's own firewall on, and are password guessers at its login blocked? A new server gets both here.
+      - name: Look at the server's own doors
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+        run: bash platform/scripts/server_doors.sh
+
       - name: Save Master VPS host key
         if: always() && hashFiles('.vps-known-hosts/master') != ''
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4

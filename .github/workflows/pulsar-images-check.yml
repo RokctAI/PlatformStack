@@ -64,6 +64,16 @@ jobs:
           docker rm "$cid" >/dev/null
           test -f sticks-engine-out/opt/sticks/build/up/apps/sticks-engine/dist/sticks-engine.mjs
 
+      # The layers that build.yml keeps beside the images (WHERE BUILDS ARE KEPT there): read here, never written.
+      - name: Sign in to the image store
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.MONOREPO_PAT }}
+
       - name: Build Pulsar Tenant (no push)
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
@@ -74,6 +84,7 @@ jobs:
           push: false
           load: true
           tags: pulsar-tenant:check
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-tenant:buildcache
 
       - name: No engine in the tenant image (the shared engine docker serves it)
         run: |
@@ -89,6 +100,7 @@ jobs:
           push: false
           load: true
           tags: sticks-engine:check
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/sticks-engine:buildcache
 
       - name: Engine and its entrypoint are in the shared engine image
         run: |
@@ -104,6 +116,7 @@ jobs:
           push: false
           load: true
           tags: pulsar-hub:check
+          cache-from: type=registry,ref=ghcr.io/rokctai/occultation/pulsar-hub:buildcache
 
       - name: Build platform Postgres (no push)
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
