@@ -31,6 +31,11 @@ Runtime env per site: `platform/sites/<name>.env` on the VPS (gitignored). Priva
 `SITES_GIT_TOKEN` in Occultation `production.env`; deploy-master writes it to
 `platform/sites/.git_token` (gitignored), used only for the fetch.
 
+## Mail from a website
+Set `"mail": true` on a site whose forms send mail (Cortex's order form first). The next hub deploy gives it a login of
+its own on our mail server, made and kept on the VPS (`sites/.mail_login_<name>`), as `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USER` and `SMTP_PASS`. "Mail check" (diag) says per website whether it can send; it sends nothing itself.
+
 ## Not done yet
 Sites run all the time; there is no stop-when-idle. At about 150-250 MB per site, 9 sites
 fit on an 8 GB VPS beside the hub. Start-on-demand is the next step if many more sites come.

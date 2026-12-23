@@ -29,7 +29,8 @@
         "cortexagency.co",
         "www.cortexagency.co"
       ],
-      "memory": "256m"
+      "memory": "256m",
+      "mail": true
     },
     {
       "name": "telephony",

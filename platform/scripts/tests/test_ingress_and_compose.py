@@ -137,6 +137,16 @@ class IngressRenderTest(unittest.TestCase):
                 self.assertEqual(text.count("proxy_pass "),
                                  text.count("proxy_set_header X-Forwarded-For $remote_addr;"))
 
+    def test_a_website_is_told_the_address_it_was_asked_at(self):
+        # both headers carry it, and the front door writes both itself (agent queue item 797)
+        for tls in (False, True):
+            sites = render(tls)["sites"]
+            self.assertGreater(sites.count("proxy_pass "), 0)
+            for block in sites.split("proxy_pass ")[1:]:
+                block = block.split("}")[0]
+                self.assertEqual(block.count("proxy_set_header X-Forwarded-Host $host;"), 1)
+                self.assertEqual(block.count("proxy_set_header Host $host;"), 1)
+
 
 class ComposeSecretsTest(unittest.TestCase):
     def read(self, name):
