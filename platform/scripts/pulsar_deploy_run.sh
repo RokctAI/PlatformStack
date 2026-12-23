@@ -468,6 +468,62 @@ PY
   [ "$rc" -le 1 ] || echo "hub check: could not run"
   exit "$rc"
   ;;
+# Read-only look at the server's own doors for the hub-check workflow (agent queue item 724): is a firewall on, are
+# password guessers blocked, which doors stand open to everybody. It changes nothing and installs nothing. The run logs
+# are public: yes/no, the names and ports of our own services, and for anything else only how many. No address, no user.
+server-check)
+  [ $# -eq 0 ] || die "server-check takes nothing"
+  look=""
+  say() { # <text> <yes|no|unknown> <the answer that is right>
+    echo "$1: $2"
+    [ "$2" = "$3" ] || look="${look:+$look; }$1: $2"
+  }
+  on=no
+  if ufw status 2>/dev/null | grep -q '^Status: active'; then on=yes; fi
+  # a firewall that somebody set up without ufw: whatever isn't let in is dropped
+  if iptables -S INPUT 2>/dev/null | grep -qE '^-P INPUT (DROP|REJECT)'; then on=yes; fi
+  if nft list ruleset 2>/dev/null | grep -qE 'hook input .*policy drop'; then on=yes; fi
+  say "firewall on" "$on" yes
+  if fail2ban-client status sshd >/dev/null 2>&1; then guess=yes; else guess=no; fi
+  say "password guessers at the server's own login are blocked" "$guess" yes
+  case "$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication" {print tolower($2)}')" in
+  yes) pw=yes ;; no) pw=no ;; *) pw=unknown ;;
+  esac
+  echo "the server's own login takes a password: $pw"
+  # Every TCP port that listens on an address of the outside world, not only on this machine or a private network.
+  open=$(ss -ltnH 2>/dev/null | awk '{print $4}' | sed -E 's/%[^]:]+//' |
+    grep -vE '^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.|\[::1\]|\[fe80|\[f[cd])' | sed -E 's/.*:([0-9]+)$/\1/' | sort -nu)
+  if [ -z "$open" ]; then
+    echo "open doors: could not read"
+    look="${look:+$look; }the open doors could not be read"
+  fi
+  # port, name, should it be open to everybody
+  while read -r port name should; do
+    is=no
+    if grep -qx "$port" <<<"$open"; then is=yes; fi
+    if [ "$should" = no ]; then say "$name ($port) open to everybody" "$is" no; else echo "$name ($port) open to everybody: $is"; fi
+    open=$(grep -vx "$port" <<<"$open")
+  done <<'DOORS'
+80 websites yes
+443 websites yes
+25 mail yes
+465 mail yes
+587 mail yes
+5432 database no
+6379 cache no
+8000 hub no
+8001 hub no
+3000 websites-inside no
+3100 engine no
+8866 document-reader no
+DOORS
+  n=$(grep -c . <<<"$open")
+  if grep -qx 22 <<<"$open"; then n=$((n - 1)); echo "the server's own login (22) open to everybody: yes"; fi
+  echo "other doors open to everybody: $n"
+  [ "$n" -eq 0 ] || look="${look:+$look; }other doors open: $n"
+  echo "needs a look: ${look:-nothing}"
+  exit 0
+  ;;
 # The server agent's registry token, in its own file it can read (not the hub's whole .env). Token on stdin.
 write-ghcr-env)
   mkdir -p /etc/rokct && (umask 077 && sed -n '1s/^/MONOREPO_PAT=/p' >/etc/rokct/ghcr.env) &&
