@@ -1,0 +1,61 @@
+name: Server firewall
+
+# The server's own firewall and the block on password guessers at its login (agent queue item 724), started by hand only.
+# "look" changes nothing. "on" switches the firewall on for 5 minutes, then tries from here, over new connections, that we
+# still get in and that websites and mail still answer; only then it is kept. If anything is wrong it is switched off, and
+# if we can't get in at all the server switches it off by itself. "off" is the whole way back. The repo is public, so run
+# logs are too: yes/no and the ports of our own services only. Needs write access; never on PRs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "look, firewall on, firewall off, block guessers, stop blocking guessers"
+        required: true
+        default: look
+        type: choice
+        options: [look, firewall-on, firewall-on-close-others, firewall-off, guess-block-on, guess-block-off]
+
+concurrency:
+  group: server-firewall
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  firewall:
+    if: github.repository == 'RokctAI/PlatformStack'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout Occultation for VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Run on the VPS
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -e
+          . platform/scripts/vps_ssh.sh
+          case "$ACTION" in
+          look) RUN server-check ;;
+          firewall-on) bash platform/scripts/server_firewall_on.sh ;;
+          firewall-on-close-others) bash platform/scripts/server_firewall_on.sh close-others ;;
+          *) RUN "$ACTION" ;;
+          esac
