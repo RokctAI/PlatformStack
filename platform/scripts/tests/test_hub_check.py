@@ -364,6 +364,19 @@ class RealHub(unittest.TestCase):
         self.plan("removed", "Past Due", lifecycle_state="Removed")
         self.assertEqual(self.left(), ("no", "yes", "yes"))
 
+    def test_a_test_customer_that_a_check_left(self):
+        self.doc("Customer", "Thandi", customer_name="Thandi", customer_primary_email="thandi@shop.co.za")
+        self.assertIn("a test customer is there: no\n", self.look()[1])
+        for n, over in enumerate(({"customer_name": "Signup Check 0a1b2c"}, {"customer_name": "Probe Zz Check"},
+                                  {"customer_name": "Thandi", "customer_primary_email": "Person@Example.com"},
+                                  {"customer_name": "Thandi", "customer_primary_email": "a@made.example"})):
+            self.doc("Customer", "left-%d" % n, **over)
+            code, out = self.look()
+            self.assertEqual(code, 1, over)
+            self.assertIn("a test customer is there: yes\n", out)
+            self.assertIn("needs a look: a check left a test customer behind\n", out)
+            self.sql.execute("DELETE FROM \"tabPulsar Document\" WHERE name = 'left-%d'" % n)
+
     def test_no_phone_host(self):
         self.sql.execute("DELETE FROM \"tabPulsar Document\" WHERE doctype = 'Telephony Settings'")
         code, out = self.look()
