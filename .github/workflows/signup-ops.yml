@@ -62,6 +62,6 @@ jobs:
           test-customers-count) RUN test-customers-count ;;
           test-customers-delete)
             [[ "$COUNTED" =~ ^[0-9]{1,2}\ [0-9]{1,2}$ ]] || { echo "::error::give the two numbers of the count"; exit 1; }
-            RUN test-customers-delete ${COUNTED% *} ${COUNTED#* }
+            RUN test-customers-delete "${COUNTED% *}" "${COUNTED#* }"
             ;;
           esac
