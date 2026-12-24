@@ -1,10 +1,24 @@
 name: Sign-up check
 
-# Checks the Sticks sign-up token on the Master VPS (queue 67): read-only, yes/no and one status line only, as
-# this repo and its run logs are public. Manual runs only; never on PRs, so forks never get the key.
+# check: the Sticks sign-up token on the Master VPS (queue 67), read-only; it leaves nothing behind on the live hub.
+# test-customers-count, read-only, and test-customers-delete: the made-up customers that this check left in the hub's
+# books until 2026-12-24; the second needs the two numbers that the first gives, and makes a backup first.
+# Yes/no and counts only, as this repo and its run logs are public. Manual runs only; never on PRs, so forks never get
+# the key.
 
 on:
   workflow_dispatch:
+    inputs:
+      action:
+        description: "check, count the test customers our checks left, or delete them"
+        required: true
+        default: check
+        type: choice
+        options: [check, test-customers-count, test-customers-delete]
+      counted:
+        description: "for the delete: customers and subscriptions as counted, such as 9 9"
+        required: false
+        default: ""
 
 concurrency:
   group: signup-ops
@@ -38,7 +52,16 @@ jobs:
         env:
           SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
           SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          ACTION: ${{ inputs.action }}
+          COUNTED: ${{ inputs.counted }}
         run: |
           set -e
           . platform/scripts/vps_ssh.sh
-          RUN signup-diag
+          case "$ACTION" in
+          check) RUN signup-diag ;;
+          test-customers-count) RUN test-customers-count ;;
+          test-customers-delete)
+            [[ "$COUNTED" =~ ^[0-9]{1,2}\ [0-9]{1,2}$ ]] || { echo "::error::give the two numbers of the count"; exit 1; }
+            RUN test-customers-delete "${COUNTED% *}" "${COUNTED#* }"
+            ;;
+          esac

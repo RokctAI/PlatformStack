@@ -9,7 +9,8 @@ name: Hub check
 on:
   pull_request:
     paths: [".github/workflows/hub-check.yml", ".github/workflows/build.yml", "platform/scripts/pulsar_deploy_run.sh",
-            "platform/scripts/tests/test_hub_check.py", "platform/scripts/tests/test_server_check.py"]
+            "platform/scripts/tests/test_hub_check.py", "platform/scripts/tests/test_server_check.py",
+            "platform/scripts/tests/test_test_customers.py"]
   workflow_dispatch:
 
 permissions:
@@ -51,6 +52,11 @@ jobs:
           HUB_CHECK_PG_PORT: "5432"
           HUB_CHECK_PG_PASSWORD: admin
         run: PULSAR_SRC="$RUNNER_TEMP/src" python3 platform/scripts/tests/test_hub_check.py -v
+      - name: The test customers that our checks left, on a made-up hub
+        env:
+          HUB_CHECK_PG_PORT: "5432"
+          HUB_CHECK_PG_PASSWORD: admin
+        run: PULSAR_SRC="$RUNNER_TEMP/src" python3 platform/scripts/tests/test_test_customers.py -v
 
   live:
     if: github.repository == 'RokctAI/PlatformStack' && github.event_name == 'workflow_dispatch'

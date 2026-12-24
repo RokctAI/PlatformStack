@@ -90,6 +90,7 @@ turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin
   write-env | merge-hub-env) who="the hub update (its settings)" limit=300 takes=all ;;
   auth-secrets | signup-token | site-mail) who="the hub update (its settings)" limit=300 takes=nothing ;;
   mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
+  test-customers-delete) who="the removal of our own test customers" limit=900 takes=nothing ;;
   *) return 1 ;;
   esac
   limit=${ROKCT_TURN_LIMIT:-$limit}
@@ -454,14 +455,12 @@ signup-diag)
   echo "hub container: $(docker compose exec -T app sh -c '[ -n "$IGNITION_SIGNUP_TOKEN" ] && [ -n "$IGNITION_SIGNUP_CMDS" ] && echo yes || echo no' 2>/dev/null || echo unknown)"
   echo "sticks container: $(docker compose --profile sites exec -T site-sticks sh -c '[ -n "$ROKCT_ADMIN_API_KEY" ] && echo yes || echo no' 2>/dev/null || echo unknown)"
   docker compose exec -T app python - <<'PY' 2>/dev/null || echo "probe: could not run"
-import json, os, secrets, urllib.request, urllib.error
+import json, os, urllib.request, urllib.error
 url = "http://127.0.0.1:%s/api/method/rokct.platform.api" % os.environ.get("PULSAR_PORT", "8000")
 auth = "token " + os.environ.get("IGNITION_SIGNUP_TOKEN", "")
-# A paid plan stops at the PayFast checkout link: nothing is charged and no site is made.
-full = {"plan": "Basic (Monthly)", "email": "signup-check-%s@example.com" % secrets.token_hex(4), "password": secrets.token_urlsafe(12),
-        "first_name": "Signup", "last_name": "Check", "company_name": "Signup Check %s" % secrets.token_hex(3),
-        "currency": "USD", "country": "South Africa", "industry": "", "profile_type": "business"}
-for label, payload in (("empty", {"plan": ""}), ("paid plan", full)):
+# Only what the hub refuses before it writes anything. It also asked for a paid plan as "Signup Check <code>", and each run
+# left that customer and its subscription on the live hub (queue item 575; Ray 2026-12-23: "customers already has few non existing").
+for label, payload in (("empty", {"plan": ""}),):
     body = json.dumps({"cmd": "control:provision_new_tenant", "payload": payload}).encode()
     req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Authorization": auth})
     try:
@@ -508,9 +507,196 @@ except Exception as e:
     print("capacity: could not read (%s%s)" % (type(e).__name__, (" HTTP %s" % e.code) if hasattr(e, "code") else ""))
 PY
   ;;
+# The made-up customers that our own checks left in the live hub's books (Ray 2026-12-24: "Yes, delete those"): every
+# "Signup Check <code>" of the sign-up check above, with the unpaid subscription it made, and two that a session typed by
+# hand. By whole name only. -count changes nothing and says whether each one is what we think it is. -delete makes a
+# backup first and reads it back, then removes exactly as many as -count said (both numbers are given to it), in one
+# go or not at all. Anything unexpected (a payment, a business, another record that names one) stops it. The logs are
+# public: counts and kinds of record only.
+test-customers-count | test-customers-delete)
+  if [ "$action" = test-customers-delete ]; then
+    [[ "$*" =~ ^[0-9]{1,2}\ [0-9]{1,2}$ ]] || die "test-customers-delete needs the two numbers that test-customers-count gave"
+  else
+    [ $# -eq 0 ] || die "test-customers-count takes nothing"
+  fi
+  cd "$ROOT_DIR" || die "no platform dir"
+  if [ "$action" = test-customers-delete ]; then
+    # a folder of its own: the backups that the hub's updates keep stay as they are
+    HUB_DB_BACKUPS=/var/backups/rokct/test-customers bash scripts/hub_db_backup.sh >/dev/null 2>&1 || die "no backup could be made; nothing changed"
+    echo "backup made and read back: yes"
+  fi
+  docker compose exec -T -u pulsar app python - "$@" <<'PY' 2>/dev/null
+import contextlib, hashlib, json, os, re, sys
+
+SIGNUP = re.compile(r"Signup Check [0-9a-f]{6}")
+SIGNUP_EMAIL = re.compile(r"signup-check-[0-9a-f]{8}@example\.com")
+BY_HAND = ("Probe Zy Check", "Probe Zz Check")
+UNPAID = ("Provisioning", "Setup Failed", "Trialing", "Active", "Free", "Past Due", "Grace Period", "Suspended", "Canceled", "Dropped")
+SECRET, WALLET, STORY = "Pulsar Secret", "Customer Wallet", "Engram"
+MOST = 20
+
+
+class Stop(Exception):
+    """Its text holds counts and kinds of record only."""
+
+
+def yes(value):
+    return "yes" if value else "no"
+
+
+def is_test(row):
+    name = str(row.get("customer_name") or "")
+    return name == row["name"] and (name in BY_HAND or bool(SIGNUP.fullmatch(name)))
+
+
+def rows(store, doctype):
+    return {r["name"]: r for r in store.own_rows_of(doctype)}
+
+
+def companions(store, customers, subs):
+    """What the hub itself makes with each of them and nobody else uses: a subscription's own key, a customer's empty
+    wallet, and the "created by" line of each. {(kind, name): row}"""
+    from pulsar.engram import engram_name
+    mine = {(WALLET, n): r for n, r in rows(store, WALLET).items() if r.get("customer") in customers}
+    stories = {engram_name(d, n) for d, names in (("Customer", customers), ("Company Subscription", subs),
+                                                  (WALLET, [n for _, n in mine])) for n in names}
+    mine.update({(SECRET, n): r for n, r in rows(store, SECRET).items() if n.split("::")[:2] in [["Company Subscription", s] for s in subs]})
+    mine.update({(STORY, n): r for n, r in rows(store, STORY).items() if n in stories})
+    return mine
+
+
+def look_for(store, words, mine=()):
+    """{kind of record: how many} of every record, in every business and in the platform's own books, with one of these words
+    anywhere in it; ``mine`` are the ones of Sticks Platforms not to count."""
+    from pulsar import platform_workspaces, tenancy, tenant_hosts
+    from pulsar.sql_store import TABLE
+    keys = [platform_workspaces.home(), tenancy.PLATFORM]
+    keys += [k for k in tenant_hosts.businesses(store) if k not in keys]
+    found = {}
+    for key in keys if words else ():
+        with tenancy.use(key):
+            for r in store.db.all('SELECT doctype, name FROM "%s" WHERE tenant = %%s AND (%s)' % (
+                    TABLE, " OR ".join(["position(%s in lower(data)) > 0"] * len(words))), [key] + [w.lower() for w in words]):
+                if key != keys[0] or (r["doctype"], r["name"]) not in mine:
+                    kind = "%s%s" % (r["doctype"], "" if key == keys[0] else " (elsewhere)")
+                    found[kind] = found.get(kind, 0) + 1
+    return found
+
+
+def look(store):
+    """(the customers, their subscriptions, what the hub made with them, what doesn't fit). Run as Sticks Platforms, whose books they stand in."""
+    odd = []
+    customers = {n: r for n, r in rows(store, "Customer").items() if is_test(r)}
+    subs = {n: r for n, r in rows(store, "Company Subscription").items() if r.get("customer") in customers}
+    signup = [r for n, r in customers.items() if n not in BY_HAND]
+    print('customers "Signup Check <code>": %d, of these with the check\'s own made-up email: %d' % (
+        len(signup), sum(1 for r in signup if SIGNUP_EMAIL.fullmatch(str(r.get("customer_primary_email") or "")))))
+    for name in BY_HAND:
+        print('customer "%s": %s' % (name, yes(name in customers)))
+    states = {}
+    for r in subs.values():
+        state = r.get("status") if r.get("status") in UNPAID else "another"
+        states[state] = states.get(state, 0) + 1
+    print("their subscriptions: %d%s" % (len(subs), "".join(", %s %d" % kv for kv in sorted(states.items()))))
+    if any(not SIGNUP_EMAIL.fullmatch(str(r.get("customer_primary_email") or "")) for r in signup):
+        odd.append("one has an email that the check never made up")
+    if len(customers) > MOST or len(subs) > MOST:
+        odd.append("there are more than %d" % MOST)
+    if any(r.get("business") for r in subs.values()):
+        odd.append("a subscription has a business")
+    made = companions(store, customers, subs)
+    kinds = {d: sum(1 for k, _ in made if k == d) for d in (WALLET, SECRET, STORY)}
+    print("made by the hub with them: wallets %d, keys %d, history lines %d" % tuple(kinds.values()))
+    if any(float(r.get("balance") or 0) for (d, _), r in made.items() if d == WALLET):
+        odd.append("a wallet has money in it")
+    emails = {str(r.get("customer_primary_email") or "").strip().lower() for r in customers.values()} - {""}
+    shared = [r for n, r in rows(store, "Customer").items() if n not in customers and str(r.get("customer_primary_email") or "").strip().lower() in emails]
+    if shared:
+        odd.append("another customer has the same email")
+    found = look_for(store, sorted(set(customers) | set(subs) | emails | {n for d, n in made if d == WALLET}),
+                     {("Customer", n) for n in customers} | {("Company Subscription", n) for n in subs} | set(made))
+    print("other records that name one: %s" % (", ".join("%s %d" % kv for kv in sorted(found.items())) or "none"))
+    if found:
+        odd.append("other records name one")
+    return customers, subs, made, odd
+
+
+def others(store, customers, subs):
+    """A fingerprint of every other customer and subscription."""
+    return {(d, n): hashlib.sha256(json.dumps(r, sort_keys=True, default=str).encode()).hexdigest()
+            for d, gone in (("Customer", customers), ("Company Subscription", subs)) for n, r in rows(store, d).items() if n not in gone}
+
+
+def remove(reg, expected):
+    from pulsar import sdk_fx_v16 as fx
+    store = reg.store
+    with store.transaction():
+        customers, subs, made, odd = look(store)
+        if odd:
+            raise Stop("; ".join(odd))
+        if (len(customers), len(subs)) != expected:
+            raise Stop("not as many as the count said")
+        before = others(store, customers, subs)
+        with contextlib.redirect_stdout(sys.stderr):
+            for kind, name in [k for k in made if k[0] == SECRET]:
+                store.delete(kind, name)
+            for kind, names in (("Company Subscription", subs), (WALLET, [n for d, n in made if d == WALLET]), ("Customer", customers)):
+                for name in names:
+                    fx.delete_doc(kind, name)
+            for kind, name in companions(store, customers, subs) | {k: None for k in made if k[0] == STORY}:
+                if kind == STORY:
+                    store.delete(kind, name)  # last: each removal above writes a line in it
+        if any(look_for(store, sorted(set(customers) | set(subs) | {n for d, n in made if d == WALLET})).values()):
+            raise Stop("something of them would stay behind")
+        if others(store, (), ()) != before:
+            raise Stop("another customer or subscription would have changed")
+    return customers, subs, before
+
+
+def main(args):
+    os.environ.pop("PULSAR_STATUS_FILE", None)  # the hub's own note of its last start is not ours to touch
+    done = "stopped, nothing removed"
+    try:
+        with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
+            from pulsar import db, http_api, platform_workspaces, tenancy
+            from pulsar.ignition import pulsar_api
+            env = dict(os.environ, IGNITION_SITE=os.environ.get("IGNITION_SITE") or os.environ.get("PULSAR_SITE", ""))
+            url = pulsar_api.db_url(os.environ.get("IGNITION_ROOT", "/srv/pulsar"), env)
+            if not url.startswith("postgres") or not tenancy.enabled():
+                raise RuntimeError("not the one site")
+            options = "-c%20statement_timeout%3D60000" + ("" if args else "%20-c%20default_transaction_read_only%3Don")
+            database = db.connect(url + ("&" if "?" in url else "?") + "options=" + options)
+            database.ddl = lambda sql: None  # the store makes its tables when it opens; here nothing is made
+            reg = pulsar_api.make_registry(database)
+        with tenancy.use(platform_workspaces.home()), http_api.as_administrator(reg):
+            if not args:
+                customers, subs, _, odd = look(reg.store)
+                print("every one is ours to delete: %s" % (yes(not odd) if customers else "there is none"))
+                if odd:
+                    print("stop: %s" % "; ".join(odd))
+                return 1 if odd else 0
+            customers, subs, before = remove(reg, tuple(int(a) for a in args))
+            done = "removed, but the look afterwards failed"
+            left = others(reg.store, (), ())
+            print("removed: %d customers, %d subscriptions" % (len(customers), len(subs)))
+            print("still there: %d of them; every other customer and subscription is there and unchanged: %s" % (
+                sum(1 for _, n in left if n in customers or n in subs), yes(all(left.get(k) == v for k, v in before.items()))))
+            return 0
+    except Stop as e:
+        print("stopped, nothing removed: %s" % e)
+    except Exception as e:  # the kind of error only: its text can hold a record
+        print("%s (%s)" % (done, type(e).__name__))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+PY
+  exit $?
+  ;;
 # Read-only look inside the hub for the hub-check workflow and after each deploy (agent queue item 543): do the timed
 # jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in, does
-# a business still stand here whose owner has left. This
+# a business still stand here whose owner has left, did one of our own checks leave a test customer. This
 # repo is public, so its run logs are too: yes/no and counts only, never a name, address, record or error text. The
 # database itself refuses any write on this connection. "wait" gives a hub that just started up to 200 seconds to
 # finish its first timed job (some run every minute; a silent line longer than 4 minutes is cut on the way). Exits 1 when something needs a look now.
@@ -518,7 +704,7 @@ hub-check)
   { [ $# -eq 0 ] || [ "$*" = wait ]; } || die "hub-check takes nothing, or wait"
   cd "$ROOT_DIR" || die "no platform dir"
   docker compose exec -T -u pulsar app python - "$@" <<'PY' 2>/dev/null
-import contextlib, importlib.util, os, sys, time
+import contextlib, importlib.util, os, re, sys, time
 from datetime import datetime, timedelta
 
 GRACE = timedelta(minutes=10)  # a timed job may start this much after its minute
@@ -764,6 +950,18 @@ def gone(store, keys):
     print("a business still here that was removed for not paying: %s" % yes(removed))
 
 
+def test_customers(store, keys):
+    """Does a made-up customer of our own checks stand in the live books (Ray 2026-12-24: "Just make sure test customers
+    don't get left in production")? By the names that our checks have used, and by an email that nobody can have."""
+    with as_business(keys[0]):
+        there = any(re.fullmatch(r"Signup Check [0-9a-f]{6}|Probe Z[yz] Check", str(r.get("customer_name") or ""))
+                    or re.search(r"@example\.(com|org|net)$|\.(test|example|invalid)$", str(r.get("customer_primary_email") or "").strip().lower())
+                    for r in store.own_rows_of("Customer"))
+    print("a test customer is there: %s" % yes(there))
+    if there:
+        bad.append("a check left a test customer behind")
+
+
 def part(name, fn, *args):
     try:
         fn(*args)
@@ -792,6 +990,7 @@ def main(wait):
     part("phone host", phone_host, store, keys)
     part("records for the hub admin", for_the_admin, store)
     part("businesses that left", gone, store, keys)
+    part("test customers", test_customers, store, keys)
     print("needs a look: %s" % ("; ".join(bad) or "nothing"))
     return 1 if bad else 0
 
