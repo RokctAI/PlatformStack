@@ -32,6 +32,10 @@ LINK_SOURCE = LINK_SOURCE[LINK_SOURCE.index("\n") + 1:LINK_SOURCE.index("\nPY\n"
 WORKFLOW = (HERE.parents[2] / ".github" / "workflows" / "signup-ops.yml").read_text()
 
 
+EXEC = ("docker compose exec -T -u pulsar -e STICKS_ENGINE_URL=http://sticks-engine:3100 "
+        "-e STICKS_ENGINE_SECRET_FILE=/sticks-engine/secrets/engine_secret -e STICKS_PULSAR_LISTEN=0.0.0.0:8001 app python - ")
+
+
 class Action(unittest.TestCase):
     def run_block(self, action, *args, backup=0):
         script = ("die() { echo \"$*\" >&2; exit 2; }\nROOT_DIR=/\naction=$1; shift\n"
@@ -42,15 +46,22 @@ class Action(unittest.TestCase):
 
     def test_the_look_takes_nothing_and_makes_no_backup(self):
         self.assertEqual(self.run_block("own-businesses-look"),
-                         (0, "docker compose exec -T -u pulsar app python - own-businesses-look\n"))
+                         (0, EXEC + "own-businesses-look\n"))
         self.assertEqual(self.run_block("own-businesses-look", "x"), (2, ""))
 
     def test_the_add_makes_a_backup_first_and_stops_without_one(self):
         backup = "/var/backups/rokct/own-businesses scripts/hub_db_backup.sh\n"
         self.assertEqual(self.run_block("own-businesses-add", backup=1), (2, backup))
         self.assertEqual(self.run_block("own-businesses-add"),
-                         (0, backup + "backup made and read back: yes\ndocker compose exec -T -u pulsar app python - own-businesses-add\n"))
+                         (0, backup + "backup made and read back: yes\n" + EXEC + "own-businesses-add\n"))
         self.assertEqual(self.run_block("own-businesses-add", "all"), (2, ""))
+
+    def test_the_engine_is_named_as_the_hubs_start_script_names_it(self):
+        """A business made without it is one that the Sticks engine never heard of (2026-12-25)."""
+        start = (HERE.parents[1] / "pulsar" / "entrypoint.sh").read_text()
+        for value in ("http://sticks-engine:3100", "/sticks-engine/secrets/engine_secret", "0.0.0.0:8001"):
+            self.assertIn(value, start)
+            self.assertIn("=" + value, EXEC)
 
     def test_the_add_takes_its_turn(self):
         self.assertIn('own-businesses-add) who="adding Ray\'s own businesses"', WRAPPER)

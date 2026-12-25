@@ -701,6 +701,9 @@ PY
 # lib/own_businesses.py). -look changes nothing, on a read-only connection, and says what it would make. -add makes a
 # backup first and reads it back, then makes what is missing; a second run makes nothing new. The logs are public: each
 # business's short name with yes/no and counts only, never an email, address or error text.
+# The hub's own processes know the Sticks engine from their start script; a command beside them doesn't, so it is named
+# here as admin_password.sh does. Without it the engine never heard of the three made on 2026-12-25, and Ray's home said
+# that some of his team didn't load.
 own-businesses-look | own-businesses-add)
   [ $# -eq 0 ] || die "$action takes nothing"
   cd "$ROOT_DIR" || die "no platform dir"
@@ -708,7 +711,9 @@ own-businesses-look | own-businesses-add)
     HUB_DB_BACKUPS=/var/backups/rokct/own-businesses bash scripts/hub_db_backup.sh >/dev/null 2>&1 || die "no backup could be made; nothing changed"
     echo "backup made and read back: yes"
   fi
-  docker compose exec -T -u pulsar app python - "$action" <<'PY' 2>/dev/null
+  docker compose exec -T -u pulsar \
+    -e STICKS_ENGINE_URL=http://sticks-engine:3100 -e STICKS_ENGINE_SECRET_FILE=/sticks-engine/secrets/engine_secret \
+    -e STICKS_PULSAR_LISTEN=0.0.0.0:8001 app python - "$action" <<'PY' 2>/dev/null
 import contextlib, os, sys
 
 CMD = "control:setup_own_businesses"
@@ -1087,6 +1092,19 @@ def test_customers(store, keys):
         bad.append("a check left a test customer behind")
 
 
+def without_sticks(store):
+    """Has the Sticks engine taken every business (core pulsar.engine_spaces)? The hub asks again every 5 minutes, so
+    one that still waits after GRACE needs a look: the app can't sign its people in to their Sticks."""
+    from pulsar import engine_spaces, tenancy, tenant_hosts
+    with tenancy.use(tenancy.PLATFORM):
+        since = [str(r[engine_spaces.WAITING]) for r in store.rows_of(tenant_hosts.BUSINESS_DOCTYPE)
+                 if r.get(engine_spaces.WAITING) and not r.get("disabled")]
+    late = sum(datetime.fromisoformat(s) < datetime.now() - GRACE for s in since)
+    print("businesses that the Sticks engine has not taken yet: %d, for more than 10 minutes: %d" % (len(since), late))
+    if late:
+        bad.append("a business has no Sticks yet")
+
+
 def part(name, fn, *args):
     try:
         fn(*args)
@@ -1115,6 +1133,8 @@ def main(wait):
     part("phone host", phone_host, store, keys)
     part("records for the hub admin", for_the_admin, store)
     part("businesses that left", gone, store, keys)
+    if keys != [None]:
+        part("businesses without Sticks", without_sticks, store)
     part("test customers", test_customers, store, keys)
     print("needs a look: %s" % ("; ".join(bad) or "nothing"))
     return 1 if bad else 0

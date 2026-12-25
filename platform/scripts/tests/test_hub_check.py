@@ -400,9 +400,20 @@ class RealHub(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("businesses: 2", out)
         self.assertIn("one site for every business: yes\n", out)
+        self.assertIn("businesses that the Sticks engine has not taken yet: 0, for more than 10 minutes: 0\n", out)
         self.plan("left", "Canceled", (9, "Active", "Canceled", "Account deleted by its owner"), tenant="sticks-platforms")
         self.assertEqual(self.left(**one), ("yes", "no", "no"))
         self.assertIn("never seen by the scheduler: 0, late: 0\n", out)
+        for minutes, late in ((1, 0), (40, 1)):
+            self.py("from pulsar.ignition import pulsar_api as a\nfrom pulsar import db, tenancy\nimport datetime, os\n"
+                    "s = a.make_registry(db.connect(os.environ['IGNITION_DB_URL'])).store\n"
+                    "at = datetime.datetime.now() - datetime.timedelta(minutes=%d)\n"
+                    "with tenancy.use(tenancy.PLATFORM):\n"
+                    "    s.update('Business', 'acme', dict(s.get('Business', 'acme'), engine_waiting=at.isoformat(sep=' ', timespec='seconds')))"
+                    % minutes, **one)
+            code, out = self.look(**one)
+            self.assertIn("not taken yet: 1, for more than 10 minutes: %d\n" % late, out)
+            self.assertEqual((code, "a business has no Sticks yet" in out), (late, bool(late)))
         self.mail("a", "acme", age=datetime.timedelta(hours=3))
         self.doc("Ready Automation", "one", "acme", on=1)
         code, out = self.look(**one)
