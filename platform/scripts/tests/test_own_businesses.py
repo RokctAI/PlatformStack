@@ -25,6 +25,10 @@ BLOCK = WRAPPER[WRAPPER.index("\nown-businesses-look | own-businesses-add)\n") +
 BLOCK = BLOCK[:BLOCK.index("\n  exit $?\n  ;;\n") + 15]
 SOURCE = BLOCK[BLOCK.index("<<'PY'"):]
 SOURCE = SOURCE[SOURCE.index("\n") + 1:SOURCE.index("\nPY\n") + 1]
+LINK = WRAPPER[WRAPPER.index("\nown-businesses-link)\n") + 1:]
+LINK = LINK[:LINK.index("\n  exit $?\n  ;;\n") + 15]
+LINK_SOURCE = LINK[LINK.index("<<'PY'"):]
+LINK_SOURCE = LINK_SOURCE[LINK_SOURCE.index("\n") + 1:LINK_SOURCE.index("\nPY\n") + 1]
 WORKFLOW = (HERE.parents[2] / ".github" / "workflows" / "signup-ops.yml").read_text()
 
 
@@ -58,8 +62,21 @@ class Action(unittest.TestCase):
         for word in ("owner", "email", "address", "needs\") or ()))"):
             self.assertNotIn('row.get("%s")' % word, SOURCE.replace('row.get("needs") or ()', ""))
 
-    def test_the_workflow_offers_both(self):
-        for action in ("own-businesses-look", "own-businesses-add"):
+    def test_the_link_takes_nothing_takes_its_turn_and_never_prints_his_email(self):
+        script = ("die() { echo \"$*\" >&2; exit 2; }\nROOT_DIR=/\naction=$1; shift\n"
+                  "docker() { cat >/dev/null; echo \"docker $*\"; }\ncase $action in\n%s\nesac\n" % LINK)
+        run = lambda *a: subprocess.run(["bash", "-c", script, "x", *a], capture_output=True, text=True)
+        self.assertEqual((run("own-businesses-link").returncode, run("own-businesses-link").stdout),
+                         (0, "docker compose exec -T -u pulsar app python -\n"))
+        self.assertEqual(run("own-businesses-link", "x").returncode, 2)
+        self.assertIn('own-businesses-link) who="linking Ray\'s own businesses', WRAPPER)
+        compile(LINK_SOURCE, "own-businesses-link", "exec")
+        self.assertIn("pw.add(store, admin, key, by=admin)", LINK_SOURCE)
+        self.assertNotIn("print(admin", LINK_SOURCE.replace(" ", ""))
+        self.assertNotIn("%s" % "admin)", [l.strip() for l in LINK_SOURCE.splitlines() if l.strip().startswith("print(")])
+
+    def test_the_workflow_offers_all_three(self):
+        for action in ("own-businesses-look", "own-businesses-add", "own-businesses-link"):
             self.assertIn(action, WORKFLOW)
             self.assertIn("%s) RUN %s ;;" % (action, action), WORKFLOW)
 
