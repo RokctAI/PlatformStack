@@ -4,7 +4,7 @@ name: Sign-up check
 # test-customers-count, read-only, and test-customers-delete: the made-up customers that this check left in the hub's
 # books until 2026-12-24; the second needs the two numbers that the first gives, and makes a backup first.
 # own-businesses-look, read-only, and own-businesses-add: Ray's own businesses on the one site (Supacharge, Cortex
-# Agency, Polaris); the add makes a backup first.
+# Agency, Polaris); the add makes a backup first. own-businesses-link puts them on Ray's platform list (rows on his home).
 # Yes/no and counts only, as this repo and its run logs are public. Manual runs only; never on PRs, so forks never get
 # the key.
 
@@ -16,7 +16,7 @@ on:
         required: true
         default: check
         type: choice
-        options: [check, test-customers-count, test-customers-delete, own-businesses-look, own-businesses-add]
+        options: [check, test-customers-count, test-customers-delete, own-businesses-look, own-businesses-add, own-businesses-link]
       counted:
         description: "for the delete: customers and subscriptions as counted, such as 9 9"
         required: false
@@ -64,6 +64,7 @@ jobs:
           test-customers-count) RUN test-customers-count ;;
           own-businesses-look) RUN own-businesses-look ;;
           own-businesses-add) RUN own-businesses-add ;;
+          own-businesses-link) RUN own-businesses-link ;;
           test-customers-delete)
             [[ "$COUNTED" =~ ^[0-9]{1,2}\ [0-9]{1,2}$ ]] || { echo "::error::give the two numbers of the count"; exit 1; }
             RUN test-customers-delete "${COUNTED% *}" "${COUNTED#* }"

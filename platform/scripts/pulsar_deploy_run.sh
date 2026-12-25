@@ -92,6 +92,7 @@ turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin
   mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
   test-customers-delete) who="the removal of our own test customers" limit=900 takes=nothing ;;
   own-businesses-add) who="adding Ray's own businesses" limit=900 takes=nothing ;;
+  own-businesses-link) who="linking Ray's own businesses to his platform sign-in" limit=300 takes=nothing ;;
   *) return 1 ;;
   esac
   limit=${ROKCT_TURN_LIMIT:-$limit}
@@ -760,6 +761,61 @@ def main(action):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1]))
+PY
+  exit $?
+  ;;
+# Ray's own businesses on the list of the platform's own administrator (Ray 2026-12-25: "Link them"), so they show as
+# rows on his home: core platform_workspaces.add for Supacharge, Cortex Agency and Polaris. Safe to repeat; the way back
+# is api.platform.remove_business. A business that is not on the one site is left out and named. Public logs: short
+# names and yes/no only, never his email.
+own-businesses-link)
+  [ $# -eq 0 ] || die "$action takes nothing"
+  cd "$ROOT_DIR" || die "no platform dir"
+  docker compose exec -T -u pulsar app python - <<'PY' 2>/dev/null
+import contextlib, os, sys
+
+KEYS = ("supacharge", "cortex", "polaris")
+
+
+def main():
+    try:
+        with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
+            from pulsar import db, platform_workspaces as pw, tenancy, tenant_hosts
+            from pulsar.ignition import pulsar_api
+            env = dict(os.environ, IGNITION_SITE=os.environ.get("IGNITION_SITE") or os.environ.get("PULSAR_SITE", ""))
+            url = pulsar_api.db_url(os.environ.get("IGNITION_ROOT", "/srv/pulsar"), env)
+            if not url.startswith("postgres") or not tenancy.enabled():
+                raise RuntimeError("not the one site")
+            database = db.connect(url + ("&" if "?" in url else "?") + "options=-c%20statement_timeout%3D60000")
+            database.ddl = lambda sql: None  # the store makes its tables when it opens; here nothing is made
+            store = pulsar_api.make_registry(database).store
+            admin = pw.own_admin()
+            if not admin or not pw.is_admin(store, admin):
+                print("the platform's own administrator: not found, nothing linked")
+                return 1
+            there = set(tenant_hosts.businesses(store))
+            before = set(pw.businesses_of(store, admin))
+        missing = []
+        for key in KEYS:
+            if key not in there:
+                missing.append(key)
+                continue
+            with contextlib.redirect_stdout(sys.stderr):
+                pw.add(store, admin, key, by=admin)
+        after = set(pw.businesses_of(store, admin))
+        for key in KEYS:
+            print("%s: on his list %s%s" % (key, "yes" if key in after else "no",
+                                          " (already)" if key in before else ""))
+        print("not on the one site, left out: %s" % (", ".join(missing) or "none"))
+        print("businesses on his list: %d" % len(after))
+        return 1 if missing else 0
+    except Exception as e:  # the kind of error only: its text can hold a record
+        print("stopped (%s)" % type(e).__name__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
 PY
   exit $?
   ;;
