@@ -91,6 +91,7 @@ turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin
   auth-secrets | signup-token | site-mail) who="the hub update (its settings)" limit=300 takes=nothing ;;
   mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
   test-customers-delete) who="the removal of our own test customers" limit=900 takes=nothing ;;
+  own-businesses-add) who="adding Ray's own businesses" limit=900 takes=nothing ;;
   *) return 1 ;;
   esac
   limit=${ROKCT_TURN_LIMIT:-$limit}
@@ -691,6 +692,68 @@ def main(args):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+PY
+  exit $?
+  ;;
+# Ray's own businesses on the one site (Ray 2026-12-25: "Cortex should have been added already and polaris and
+# supacharge", then "Go on. Juvo stay out Polaris in"): the hub's control:setup_own_businesses (RokctAI/control fleet
+# lib/own_businesses.py). -look changes nothing, on a read-only connection, and says what it would make. -add makes a
+# backup first and reads it back, then makes what is missing; a second run makes nothing new. The logs are public: each
+# business's short name with yes/no and counts only, never an email, address or error text.
+own-businesses-look | own-businesses-add)
+  [ $# -eq 0 ] || die "$action takes nothing"
+  cd "$ROOT_DIR" || die "no platform dir"
+  if [ "$action" = own-businesses-add ]; then
+    HUB_DB_BACKUPS=/var/backups/rokct/own-businesses bash scripts/hub_db_backup.sh >/dev/null 2>&1 || die "no backup could be made; nothing changed"
+    echo "backup made and read back: yes"
+  fi
+  docker compose exec -T -u pulsar app python - "$action" <<'PY' 2>/dev/null
+import contextlib, os, sys
+
+CMD = "control:setup_own_businesses"
+
+
+def show(out):
+    print("business mode: %s; coupon: %s" % ("on" if out.get("business_mode") else "off", out.get("coupon_state")))
+    for row in out.get("businesses") or ():
+        print("%s: %s, subscription %s, on the one site %s, still needed %d" % (
+            row.get("business"), "nothing to do" if str(row.get("action")).startswith("nothing") else "to make",
+            "yes" if row.get("subscription") else "no", "yes" if row.get("business_row") else "no",
+            len(row.get("needs") or ())))
+    if "made" in out:
+        print("made now: %s" % (", ".join(out["made"]) or "none"))
+        print("could not be made: %s" % (", ".join(sorted(out.get("failed") or {})) or "none"))
+
+
+def main(action):
+    add = action == "own-businesses-add"
+    try:
+        with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
+            from pulsar import db, http_api, platform_workspaces, tenancy
+            from pulsar.ignition import pulsar_api
+            env = dict(os.environ, IGNITION_SITE=os.environ.get("IGNITION_SITE") or os.environ.get("PULSAR_SITE", ""))
+            url = pulsar_api.db_url(os.environ.get("IGNITION_ROOT", "/srv/pulsar"), env)
+            if not url.startswith("postgres") or not tenancy.enabled():
+                raise RuntimeError("not the one site")
+            options = "-c%20statement_timeout%3D60000" + ("" if add else "%20-c%20default_transaction_read_only%3Don")
+            database = db.connect(url + ("&" if "?" in url else "?") + "options=" + options)
+            database.ddl = lambda sql: None  # the store makes its tables when it opens; here nothing is made
+            reg = pulsar_api.make_registry(database)
+            fn = http_api.WHITELIST[CMD]["fn"]
+        with tenancy.use(platform_workspaces.home()), http_api.as_administrator(reg):
+            with contextlib.redirect_stdout(sys.stderr):
+                out = fn(apply=1 if add else 0)
+        show(out)
+        return 1 if out.get("failed") else 0
+    except KeyError:
+        print("the hub has no %s yet (RokctAI/control #340 is not on it)" % CMD)
+    except Exception as e:  # the kind of error only: its text can hold a record
+        print("stopped (%s)" % type(e).__name__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))
 PY
   exit $?
   ;;
