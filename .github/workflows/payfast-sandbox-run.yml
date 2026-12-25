@@ -1,0 +1,254 @@
+name: PayFast sandbox run (one-off)
+
+# One-off: a temporary sandbox-mode hub on the production VPS, its own database and volume, a distinct compose
+# project (payfast-sandbox), reached through the existing ingress on a temporary vhost. The payment steps are
+# reported PASS / FAIL / NOT_POSSIBLE_IN_SANDBOX / NOT_VERIFIED in the job summary. Teardown always runs.
+# Triggers: workflow_dispatch, and pushes to payfast-sandbox-run. Nothing merges from this workflow.
+# Touches no live container (platform-*, rokct-*, sticks-engine-*, rakazo-*), no mail, no ports 25 or 587.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [payfast-sandbox-run]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payfast-sandbox-run
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SBX_PROJECT: payfast-sandbox
+      SBX_HOST_NAME: payfast-sandbox.cortexagency.co
+      # Hard total cap: db 512M + hub 1G = 1536 MB (the deploy limits below). The gate aborts unless the VPS keeps
+      # at least 1536 MB free after this cap.
+      CAP_MB: "1536"
+      # PayFast public sandbox merchant. UNVERIFIED: developers.payfast.co.za/docs was unreadable when this was
+      # written; confirm before the first run.
+      PAYFAST_MERCHANT_ID: "10000100"
+      PAYFAST_MERCHANT_KEY: "46f0cd694581a"
+      PAYFAST_SANDBOX_HOST: sandbox.payfast.co.za
+    steps:
+      - name: Checkout PlatformStack
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout Occultation (credentials source, same as vps-survey)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        continue-on-error: true
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT || github.token }}
+
+      - name: Load VPS login and set up tools
+        id: creds
+        env:
+          S_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          S_USER: ${{ secrets.MASTER_VPS_USER }}
+          S_PASS: ${{ secrets.MASTER_VPS_PASSWORD }}
+        run: |
+          set -eu
+          H="$S_HOST"; U="${S_USER:-root}"; P="$S_PASS"; SRC=secrets
+          F=overrides/occultation/.env/production.env
+          if [ -z "$H$P" ] && [ -f "$F" ]; then
+            H=$(grep -E '^MASTER_VPS_HOST=' "$F" | head -1 | cut -d= -f2- | tr -d "'\"\r ")
+            U=$(grep -E '^MASTER_VPS_USER=' "$F" | head -1 | cut -d= -f2- | tr -d "'\"\r "); U=${U:-root}
+            P=$(grep -E '^MASTER_VPS_PASSWORD=' "$F" | head -1 | cut -d= -f2- | sed "s/\r$//; s/^'\(.*\)'$/\1/; s/^\"\(.*\)\"$/\1/")
+            SRC=production.env
+          fi
+          if [ -z "$H" ] || [ -z "$P" ]; then
+            echo "::error title=VPS login::MASTER_VPS_HOST / MASTER_VPS_PASSWORD not found in secrets or production.env"
+            exit 1
+          fi
+          echo "::add-mask::$H"; echo "::add-mask::$P"
+          { echo "VPS_HOST=$H"; echo "VPS_USER=$U"; echo "VPS_PASS=$P"; } >> "$GITHUB_ENV"
+          echo "creds_source=$SRC"
+          sudo apt-get install -y -qq sshpass >/dev/null
+          # Random per-run secrets, kept in the runner only (masked, passed to the VPS over the SSH stdin script).
+          RAND() { python3 -c 'import secrets; print(secrets.token_urlsafe(24))'; }
+          for v in SBX_DB_PASSWORD SBX_ADMIN_PASSWORD SBX_HUB_TOKEN SBX_PASS_PHRASE SBX_SECRET; do
+            val=$(RAND); echo "::add-mask::$val"; echo "$v=$val" >> "$GITHUB_ENV"
+          done
+
+      - name: Memory gate and preflight (abort if the live stack would be squeezed)
+        env:
+          SSHP: sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o PubkeyAuthentication=no
+        run: |
+          set -eu -o pipefail
+          export SSHPASS="$VPS_PASS"
+          { echo "export CAP_MB=$CAP_MB"; cat <<'REMOTE'
+          set -eu
+          avail=$(free -m | awk '/^Mem:/{print $7}')
+          echo "free_available_mb=$avail cap_mb=$CAP_MB"
+          if [ $((avail - CAP_MB)) -lt 1536 ]; then echo "ABORT: available minus cap is under 1536 MB"; exit 3; fi
+          # Ingress must be the live one, with the host's conf.d mounted, and the tenants network it joins.
+          src=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/etc/nginx/conf.d"}}{{.Source}}{{end}}{{end}}' rokct-ingress)
+          [ -n "$src" ] || { echo "ABORT: rokct-ingress does not mount /etc/nginx/conf.d"; exit 4; }
+          net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' rokct-ingress | tr ' ' '\n' | grep 'rokct_tenants' | head -1)
+          [ -n "$net" ] || { echo "ABORT: rokct-ingress is not on a rokct_tenants network"; exit 5; }
+          echo "conf_d_source=$src tenants_network=$net"
+          echo "live_containers=$(docker ps --format '{{.Names}}' | grep -cE '^(platform-|rokct-|sticks-engine-|rakazo-)' || true)"
+          REMOTE
+          } | $SSHP "$VPS_USER@$VPS_HOST" 'bash -s' | tee preflight.txt
+          grep -q 'ABORT' preflight.txt && exit 1 || true
+          grep -q 'conf_d_source=' preflight.txt || { echo "::error::preflight produced no result"; exit 1; }
+
+      - name: Start the sandbox stack (own project, own database, memory capped)
+        env:
+          SSHP: sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o PubkeyAuthentication=no
+        run: |
+          set -eu
+          export SSHPASS="$VPS_PASS"
+          { echo "export SBX_PROJECT=$SBX_PROJECT SBX_HOST_NAME=$SBX_HOST_NAME CAP_MB=$CAP_MB"
+            echo "export PAYFAST_MERCHANT_ID=$PAYFAST_MERCHANT_ID PAYFAST_MERCHANT_KEY=$PAYFAST_MERCHANT_KEY"
+            echo "export SBX_DB_PASSWORD='$SBX_DB_PASSWORD' SBX_ADMIN_PASSWORD='$SBX_ADMIN_PASSWORD'"
+            echo "export SBX_HUB_TOKEN='$SBX_HUB_TOKEN' SBX_PASS_PHRASE='$SBX_PASS_PHRASE'"
+            cat <<'REMOTE'
+          set -eu
+          D=/root/payfast-sandbox; mkdir -p "$D"; cd "$D"
+          net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' rokct-ingress | tr ' ' '\n' | grep 'rokct_tenants' | head -1)
+          # Compose file for the sandbox only: no published ports, the two memory limits sum to CAP_MB (1536 by default).
+          cat > docker-compose.yml <<YAML
+          name: ${SBX_PROJECT}
+          services:
+            db:
+              image: ghcr.io/rokctai/occultation/rpanel-db:latest
+              restart: "no"
+              environment:
+                POSTGRES_PASSWORD: "${SBX_DB_PASSWORD}"
+                POSTGRES_USER: postgres
+              volumes: [sbx-db:/var/lib/postgresql/data]
+              deploy: {resources: {limits: {memory: 512M}}}
+            hub:
+              image: ghcr.io/rokctai/occultation/pulsar-hub:latest
+              restart: "no"
+              depends_on: [db]
+              environment:
+                IGNITION_DB_HOST: db
+                IGNITION_DB_PORT: "5432"
+                IGNITION_DB_ROOT_USER: postgres
+                IGNITION_DB_ROOT_PASSWORD: "${SBX_DB_PASSWORD}"
+                IGNITION_ADMIN_PASSWORD: "${SBX_ADMIN_PASSWORD}"
+                IGNITION_SMTP_HOST: ""
+                PULSAR_SITE: "${SBX_HOST_NAME}"
+                PULSAR_SITE_EXTRA: '{"app_role": "control", "tenant_domain": "sandbox.invalid", "tenant_engine": "pulsar", "host_name": "https://${SBX_HOST_NAME}"}'
+                PAYFAST_SANDBOX: "1"
+                PAYFAST_MERCHANT_ID: "${PAYFAST_MERCHANT_ID}"
+                PAYFAST_MERCHANT_KEY: "${PAYFAST_MERCHANT_KEY}"
+                PAYFAST_PASS_PHRASE: "${SBX_PASS_PHRASE}"
+                PAYFAST_CREDIT_PACK_PRICES: '{"credits_500": "49.00"}'
+                PLAY_CREDIT_PACKS: '{"credits_500": 500}'
+                IGNITION_API_TOKEN: "${SBX_HUB_TOKEN}"
+              volumes: [sbx-hub:/srv/pulsar]
+              deploy: {resources: {limits: {memory: 1G}}}
+              networks: [default, tenants]
+          volumes:
+            sbx-db:
+              name: ${SBX_PROJECT}_sbx-db
+            sbx-hub:
+              name: ${SBX_PROJECT}_sbx-hub
+          networks:
+            tenants:
+              external: true
+              name: ${net}
+          YAML
+          docker compose -p "$SBX_PROJECT" -f docker-compose.yml up -d
+          for _ in $(seq 1 60); do
+            s=$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose -p "$SBX_PROJECT" -f docker-compose.yml ps -q hub 2>/dev/null)" 2>/dev/null || echo none)
+            [ "$s" = healthy ] && break
+            sleep 5
+          done
+          echo "hub_health=$s"
+          [ "$s" = healthy ] || { docker compose -p "$SBX_PROJECT" -f docker-compose.yml ps; exit 6; }
+          REMOTE
+          } | $SSHP "$VPS_USER@$VPS_HOST" 'bash -s'
+
+      - name: Add the temporary ingress vhost (nginx -t before any reload; removed on teardown)
+        env:
+          SSHP: sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o PubkeyAuthentication=no
+        run: |
+          set -eu
+          export SSHPASS="$VPS_PASS"
+          { echo "export SBX_PROJECT=$SBX_PROJECT SBX_HOST_NAME=$SBX_HOST_NAME"
+            cat <<'REMOTE'
+          set -eu
+          VH=/etc/nginx/conf.d/custom-${SBX_HOST_NAME}.conf
+          cat > "$VH" <<CONF
+          # payfast-sandbox one-off (removed by the workflow teardown)
+          server { listen 80; server_name ${SBX_HOST_NAME};
+            location / { resolver 127.0.0.11 valid=1s; set \$sbx_up http://${SBX_PROJECT}-hub-1:8000; proxy_pass \$sbx_up;
+              proxy_set_header Host \$host; proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto \$scheme; client_max_body_size 50m; } }
+          CONF
+          if docker exec rokct-ingress nginx -t >/tmp/sbx_nginx_t.txt 2>&1; then
+            docker exec rokct-ingress nginx -s reload && echo "vhost_added=$VH"
+          else
+            echo "nginx -t failed; vhost removed, no reload"; rm -f "$VH"; cat /tmp/sbx_nginx_t.txt; exit 7
+          fi
+          REMOTE
+          } | $SSHP "$VPS_USER@$VPS_HOST" 'bash -s'
+
+      - name: Run the PayFast sandbox steps (inside the sandbox hub)
+        env:
+          SSHP: sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o PubkeyAuthentication=no
+        run: |
+          set -eu -o pipefail
+          export SSHPASS="$VPS_PASS"
+          $SSHP "$VPS_USER@$VPS_HOST" "docker exec -i -e PAYFAST_SANDBOX_HUB_TOKEN='$SBX_HUB_TOKEN' ${SBX_PROJECT}-hub-1 python3 -" < platform/tests/payfast_sandbox_run.py | tee steps.jsonl
+
+      - name: Job summary (pass/fail per step)
+        if: always()
+        run: |
+          {
+            echo "## PayFast sandbox run"
+            echo "| step | status | evidence |"
+            echo "|---|---|---|"
+            if [ -s steps.jsonl ]; then
+          python3 - <<'PY'
+          import json
+          for line in open("steps.jsonl"):
+              line = line.strip()
+              if not line.startswith("{"):
+                  continue
+              d = json.loads(line)
+              print("| %s | %s | %s |" % (d["step"], d["status"], d["evidence"].replace("|", "/")))
+          PY
+            else
+              echo "| (no steps ran) | FAIL | see earlier steps |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -s steps.jsonl ]; then cat steps.jsonl; fi
+
+      - name: Teardown (always runs)
+        if: always()
+        env:
+          SSHP: sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o PubkeyAuthentication=no
+        run: |
+          export SSHPASS="$VPS_PASS"
+          { echo "export SBX_PROJECT=$SBX_PROJECT SBX_HOST_NAME=$SBX_HOST_NAME"
+            cat <<'REMOTE'
+          D=/root/payfast-sandbox
+          if [ -f "$D/docker-compose.yml" ]; then
+            (cd "$D" && docker compose -p "$SBX_PROJECT" -f docker-compose.yml down -v --remove-orphans) || true
+          fi
+          # Belt and braces: remove any volume or container still carrying the sandbox project name.
+          for c in $(docker ps -aq --filter "label=com.docker.compose.project=$SBX_PROJECT"); do docker rm -f "$c" >/dev/null 2>&1 || true; done
+          for v in $(docker volume ls -q --filter "label=com.docker.compose.project=$SBX_PROJECT"); do docker volume rm "$v" >/dev/null 2>&1 || true; done
+          rm -rf "$D"
+          VH=/etc/nginx/conf.d/custom-${SBX_HOST_NAME}.conf
+          rm -f "$VH"
+          if docker exec rokct-ingress nginx -t >/tmp/sbx_nginx_t.txt 2>&1; then
+            docker exec rokct-ingress nginx -s reload && echo "vhost_removed_and_ingress_reloaded"
+          else
+            echo "ingress config not clean after removal; reload skipped:"; cat /tmp/sbx_nginx_t.txt
+          fi
+          echo "leftover_sandbox_containers=$(docker ps -aq --filter "label=com.docker.compose.project=$SBX_PROJECT" | wc -l)"
+          echo "leftover_sandbox_volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$SBX_PROJECT" | wc -l)"
+          echo "live_containers=$(docker ps --format '{{.Names}}' | grep -cE '^(platform-|rokct-|sticks-engine-|rakazo-)' || true)"
+          REMOTE
+          } | $SSHP "$VPS_USER@$VPS_HOST" 'bash -s'
