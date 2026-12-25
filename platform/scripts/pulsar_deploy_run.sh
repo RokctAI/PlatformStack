@@ -730,7 +730,8 @@ def main(action):
     try:
         with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
             from pulsar import db, http_api, platform_workspaces, tenancy
-            from pulsar.ignition import pulsar_api
+            from pulsar.ignition import pulsar_api, services
+            from pulsar.tenant_guards import file_conf
             env = dict(os.environ, IGNITION_SITE=os.environ.get("IGNITION_SITE") or os.environ.get("PULSAR_SITE", ""))
             url = pulsar_api.db_url(os.environ.get("IGNITION_ROOT", "/srv/pulsar"), env)
             if not url.startswith("postgres") or not tenancy.enabled():
@@ -738,7 +739,10 @@ def main(action):
             options = "-c%20statement_timeout%3D60000" + ("" if add else "%20-c%20default_transaction_read_only%3Don")
             database = db.connect(url + ("&" if "?" in url else "?") + "options=" + options)
             database.ddl = lambda sql: None  # the store makes its tables when it opens; here nothing is made
-            reg = pulsar_api.make_registry(database)
+            root = os.environ.get("IGNITION_ROOT", "/srv/pulsar")
+            reg = services.attach_services(pulsar_api.make_registry(database), root, env)  # as the hub itself starts
+            if os.environ.get("PULSAR_SITE_CONFIG"):  # the hub's own settings: its role, the engine's key
+                reg.conf = file_conf(os.environ["PULSAR_SITE_CONFIG"])
             fn = http_api.WHITELIST[CMD]["fn"]
         with tenancy.use(platform_workspaces.home()), http_api.as_administrator(reg):
             with contextlib.redirect_stdout(sys.stderr):
@@ -747,8 +751,10 @@ def main(action):
         return 1 if out.get("failed") else 0
     except KeyError:
         print("the hub has no %s yet (RokctAI/control #340 is not on it)" % CMD)
-    except Exception as e:  # the kind of error only: its text can hold a record
-        print("stopped (%s)" % type(e).__name__)
+    except Exception as e:  # the kind of error and its fixed heading only: its text can hold a record
+        title = getattr(e, "title", "") or ""  # a fixed heading such as "Business Mode Off", never the message
+        print("stopped (%s%s)" % (type(e).__name__, ": " + str(title)[:60] if title else ""))
+        return 1
     return 1
 
 
