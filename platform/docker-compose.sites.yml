@@ -39,6 +39,7 @@ services:
       resources:
         limits:
           memory: 256m
+          cpus: "1.0"
   site-juvo-platforms:
     image: "ghcr.io/rokctai/site-juvo-platforms:latest"
     logging: *default-logging
@@ -70,6 +71,7 @@ services:
       resources:
         limits:
           memory: 512m
+          cpus: "1.0"
   site-hosting:
     image: "ghcr.io/rokctai/site-hosting:latest"
     logging: *default-logging
@@ -101,6 +103,7 @@ services:
       resources:
         limits:
           memory: 256m
+          cpus: "1.0"
   site-telephony:
     image: "ghcr.io/rokctai/site-telephony:latest"
     logging: *default-logging
@@ -132,6 +135,7 @@ services:
       resources:
         limits:
           memory: 256m
+          cpus: "1.0"
   site-sticks:
     image: "ghcr.io/rokctai/site-sticks:latest"
     logging: *default-logging
@@ -164,6 +168,7 @@ services:
       resources:
         limits:
           memory: 512m
+          cpus: "1.0"
   site-polaris:
     image: "ghcr.io/rokctai/site-polaris:latest"
     logging: *default-logging
@@ -195,6 +200,7 @@ services:
       resources:
         limits:
           memory: 256m
+          cpus: "1.0"
   site-rokctai:
     image: "ghcr.io/rokctai/site-rokctai:latest"
     logging: *default-logging
@@ -226,3 +232,4 @@ services:
       resources:
         limits:
           memory: 256m
+          cpus: "1.0"

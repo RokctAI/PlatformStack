@@ -39,7 +39,7 @@ class SitesTest(unittest.TestCase):
         self.assertIn("site-polaris:", c)
         self.assertIn('image: "ghcr.io/rokctai/site-polaris:latest"', c)
         self.assertNotIn("build:", c)
-        self.assertIn("memory: 512m", c)
+        self.assertIn('memory: 512m\n          cpus: "1.0"', c)  # a busy site leaves the hub its processors
         r = sites.render_routes(s)
         self.assertIn("polaris.example.co.za http://site-polaris:3000", r)
         self.assertIn("www.polaris.example.co.za http://site-polaris:3000", r)
