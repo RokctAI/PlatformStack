@@ -1,30 +1,89 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== item 85 read-only pass 5, marker item85-1797706383, 2026-12-19T18:53:03Z ==
--- containers
-platform-site-sticks-1	ghcr.io/rokctai/site-sticks:latest	Up 2 hours
-platform-app-worker-1	ghcr.<long>:latest	Up 7 hours
-platform-app-scheduler-1	ghcr.<long>:latest	Up 7 hours
-platform-app-99	ghcr.<long>:latest	Up 7 hours (healthy)
-rokct-sticks-engine	ghcr.<long>:latest	Up 7 hours (healthy)
-platform-ocr-1	ghcr.<long>:latest	Up 4 days (healthy)
-sticks-engine-model-gateway-1	nginx:1.27-alpine	Up 4 days
-rakazo-postgres-1	postgres:16	Up 4 days (healthy)
+== item 85 week read (read-only), marker item85w-1798288378, 2026-12-26T12:32:58Z ==
+platform-app-133 platform-db-1 platform-hub-cert-1 platform-hub-mail-1 platform-juvo-shell-1 platform-ocr-1 platform-redis-1 platform-site-hosting-1 platform-site-juvo-platforms-1 platform-site-polaris-1 platform-site-rokctai-1 platform-site-sticks-1 platform-site-supacharge-1 platform-site-telephony-1 rokct-ingress rokct-sticks-engine sticks-engine-model-gateway-1 
 engine=rokct-sticks-engine
-platform-app-99 platform-app-scheduler-1 platform-app-worker-1 platform-db-1 platform-hub-cert-1 platform-hub-mail-1 platform-juvo-shell-1 platform-ocr-1 platform-redis-1 platform-site-hosting-1 platform-site-juvo-platforms-1 platform-site-polaris-1 platform-site-rokctai-1 platform-site-sticks-1 platform-site-supacharge-1 platform-site-telephony-1 rakazo-api-1 rakazo-postgres-1 rakazo-supervisor-1 rakazo-web-1 rakazo-worker-1 rokct-ingress rokct-sticks-engine sticks-engine-model-gateway-1 
-STICKS_DB_PASSWORD STICKS_DB_HOST 
-  platform-db-1 postgres runs/starts=false/false
-  platform-db-1 p_platform_usesticks_com_a96ced1e runs/starts=false/false
-  platform-db-1 sticks_shared runs/starts=true/true
-  rakazo-postgres-1 postgres runs/starts=false/false
-  rakazo-postgres-1 rakazo runs/starts=true/false
+started 2026-12-24T09:45:20.598358692Z restarts 0
+  candidate platform-db-1/sticks_shared
 engdb=platform-db-1 engine_db=sticks_shared
--- the 7 failed runs of 17 to 18 Dec: when | model | error message from the provider
-12-17 07:30 | anthropic/claude-sonnet-5-5 | routine | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci6uUy9GQXXoj7yi7VLT1\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
-12-17 11:00 | anthropic/claude-sonnet-5-5 | follow_up | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci7BY9bm4XEt2BCyWzoyw\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
-12-17 11:01 | anthropic/claude-sonnet-5-5 | user | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci7BeKWyjAjzttLQ3LiPz\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
-12-17 14:19 | anthropic/claude-sonnet-5-5 | user | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci7SgfNskuS21DRb96obx\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
-12-18 07:30 | anthropic/claude-sonnet-5-5 | routine | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci8oHtQkqAqLgqobU5Ava\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
-12-18 15:00 | anthropic/claude-sonnet-5-5 | routine | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci9PcEXCPKmvDb8w1828i\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
-12-18 19:10 | anthropic/claude-sonnet-5-5 | user | {"modelFallbackVersion":1,"primaryError":"400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Ci9ih7Y743dqhUqa8B71s\"}","backups":[{"provider":"anthropic","modelId":"claude-opus-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider":"anthropic","modelId":"claude-haiku-5-5","status":"skipped","reason":"The backup connection or request could not be prepared."},{"provider
-== end item85-1797706383 ==
+-- runs per day 9 to 26 Dec: day | status | stuck-cancel | class | count
+2026-12-09 | failed | f | engine | 4
+2026-12-10 | failed | f | engine | 4
+2026-12-11 | completed | f | - | 5
+2026-12-11 | failed | f | engine | 2
+2026-12-12 | completed | f | - | 3
+2026-12-12 | failed | f | engine | 2
+2026-12-13 | completed | f | - | 9
+2026-12-14 | cancelled | f | - | 2
+2026-12-14 | completed | f | - | 27
+2026-12-15 | completed | f | - | 23
+2026-12-16 | completed | f | - | 19
+2026-12-17 | completed | f | - | 3
+2026-12-17 | failed | f | model_credit | 4
+2026-12-18 | completed | f | - | 4
+2026-12-18 | failed | f | model_credit | 3
+2026-12-19 | completed | f | - | 6
+2026-12-20 | completed | f | - | 6
+2026-12-21 | completed | f | - | 6
+2026-12-21 | failed | f | model_credit | 10
+2026-12-22 | completed | f | - | 6
+2026-12-22 | failed | f | model_credit | 5
+2026-12-23 | completed | f | - | 6
+2026-12-23 | failed | f | model_credit | 4
+2026-12-24 | completed | f | - | 4
+2026-12-24 | failed | f | model_credit | 11
+2026-12-25 | completed | f | - | 4
+2026-12-25 | failed | f | model_credit | 8
+2026-12-26 | completed | f | - | 1
+2026-12-26 | failed | f | model_credit | 2
+2026-12-26 | waiting_input | f | - | 3
+-- week 19 Dec 12:07 to 26 Dec 12:07: status | stuck-cancel | class | count
+completed | f | - | 36
+failed | f | model_credit | 40
+waiting_input | f | - | 3
+-- engine failures in the week: day | count | reason (first line)
+-- engine failures in the week: when | model | trigger (one line each, max 40)
+-- stuck cancels in the week: when | reason
+-- model out-of-credit in the week: day | count
+12-21 | 10
+12-22 | 5
+12-23 | 4
+12-24 | 11
+12-25 | 8
+12-26 | 2
+-- still running or waiting now: status | count | oldest
+waiting_input | 3 | 12-26 08:45
+-- engine starts since 19 Dec: when | jobs restored
+12-19 12:07 | 0
+12-19 21:52 | 0
+12-20 08:36 | 0
+12-20 09:59 | 0
+12-22 09:11 | 6
+12-22 12:06 | 6
+12-22 19:06 | 6
+12-23 08:09 | 6
+12-23 09:25 | 6
+12-23 12:44 | 6
+12-23 15:37 | 6
+12-24 08:16 | 6
+12-24 09:45 | 6
+-- durable jobs by state; dead jobs by name
+queued | 8
+-- DNS words in run errors since 19 Dec
+-- heap since the engine's last start: every 6th hour, then min and max
+2026-12-24T09:46:35.474Z used=235MB limit=864MB draining=false
+2026-12-24T15:00:36.162Z used=254MB limit=864MB draining=false
+2026-12-24T21:00:36.930Z used=271MB limit=864MB draining=false
+2026-12-25T03:00:37.925Z used=272MB limit=864MB draining=false
+2026-12-25T09:00:38.898Z used=267MB limit=864MB draining=false
+2026-12-25T15:00:40.089Z used=271MB limit=864MB draining=false
+2026-12-25T21:00:41.269Z used=266MB limit=864MB draining=false
+2026-12-26T03:00:42.451Z used=269MB limit=864MB draining=false
+2026-12-26T09:00:43.466Z used=286MB limit=864MB draining=false
+lines=3047 min=235MB max=316MB draining_lines=0
+2026-12-26T12:32:44.187Z 269 864 false
+-- container memory now
+sticks-engine-model-gateway-1	6.434MiB / 128MiB
+rokct-sticks-engine	576.4MiB / 2GiB
+platform-db-1	207MiB / 1.25GiB
+== end item85w-1798288378 ==
