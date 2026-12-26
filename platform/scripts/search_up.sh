@@ -34,12 +34,8 @@ until [ "$(docker inspect -f '{{.State.Health.Status}}' "$name" 2>/dev/null)" = 
   sleep 3
 done
 # One question, as the engine asks it. Sources that turn us away for the moment are no reason to leave it out.
-found=$(timeout 40 docker exec -i "$name" python3 - <<'PY' 2>/dev/null
-import json, urllib.request
-d = json.load(urllib.request.urlopen("http://127.0.0.1:8080/search?q=South+Africa&format=json", timeout=30))
-print(len(d["results"]))
-PY
-) || without "our own search gives no usable answer"
+ask='import json, urllib.request as u; print(len(json.load(u.urlopen("http://127.0.0.1:8080/search?q=South+Africa&format=json", timeout=30))["results"]))'
+found=$(timeout 40 docker exec "$name" python3 -c "$ask" 2>/dev/null) || without "our own search gives no usable answer"
 [[ "$found" =~ ^[0-9]+$ ]] || without "our own search gives no usable answer"
 # DuckDuckGo's free page stays second, for a search that ours is too busy for.
 printf 'WEB_PROVIDER=searxng,keyless\nWEB_SEARCH_URL=http://search:8080/search\n' >"$out.new" && mv "$out.new" "$out" || without "its settings could not be written"

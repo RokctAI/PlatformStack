@@ -35,7 +35,7 @@ echo "$*" >>"$FAKE/calls"
 case "$*" in
   *" up "*) exit "$(cat "$FAKE/up" 2>/dev/null || echo 0)" ;;
   inspect*) cat "$FAKE/health" 2>/dev/null || echo healthy ;;
-  exec*) cat >/dev/null; cat "$FAKE/found" 2>/dev/null || echo 10; exit "$(cat "$FAKE/exec" 2>/dev/null || echo 0)" ;;
+  exec*) cat "$FAKE/found" 2>/dev/null || echo 10; exit "$(cat "$FAKE/exec" 2>/dev/null || echo 0)" ;;
 esac
 """
 
@@ -55,7 +55,7 @@ class Script(unittest.TestCase):
 
     def run_it(self):
         env = dict(os.environ, PATH=f"{self.tmp}:{os.environ['PATH']}", FAKE=str(self.fake), SEARCH_WAIT="1")
-        done = subprocess.run(["bash", "scripts/search_up.sh"], cwd=self.platform, env=env, capture_output=True, text=True, timeout=60)
+        done = subprocess.run(["bash", "scripts/search_up.sh"], cwd=self.platform, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
         self.out = done.stdout + done.stderr
         self.assertEqual(done.returncode, 0, self.out)
         return (self.platform / "search.env").read_text()
@@ -177,7 +177,7 @@ class RealContainer(unittest.TestCase):
 
     def test_5_the_engine_file_leaves_it_alone(self):
         listed = subprocess.run(["docker", "compose", "-f", "docker-compose.sticks-engine.yml", "--env-file", "sticks-engine.env", "config", "--services"],
-                                cwd=self.tmp, capture_output=True, text=True, timeout=60)
+                                cwd=self.tmp, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
         self.assertEqual(sorted(listed.stdout.split()), ["model-gateway", "sticks-engine"], listed.stderr)
 
 
