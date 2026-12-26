@@ -12,7 +12,7 @@ umask 077
 # Ensure the split-config directories exist before writing into them. On a fresh
 # Docker VOLUME the package dirs are masked, so writes would fail under set -e.
 mkdir -p /etc/exim4/conf.d/main /etc/exim4/conf.d/acl /etc/exim4/conf.d/auth \
-  /etc/exim4/conf.d/transport /etc/exim4/conf.d/router
+  /etc/exim4/conf.d/transport /etc/exim4/conf.d/router /etc/exim4/conf.d/retry
 
 # =============================================================================
 # COLORS
@@ -74,6 +74,9 @@ DKIM_SELECTOR = ${DKIM_SELECTOR}
 # which expects a priority string, not an OpenSSL cipher list.
 acl_smtp_auth = acl_check_auth
 CHECK_RCPT_LOCAL_ACL_FILE = /etc/exim4/acl_rcpt_local
+# Debian's selection without retry_defer: the queue is looked at every minute (entrypoint.sh), and each look would
+# otherwise write a "retry time not reached" line for every waiting mail.
+MAIN_LOG_SELECTOR = +smtp_protocol_error +smtp_syntax_error +tls_certificate_verified +tls_peerdn -retry_defer
 EOF
 
 # Catch-all stays (Ray 2026-12-07), but mail from known spam senders is refused before it is
@@ -87,6 +90,50 @@ deny
   dnslists = zen.spamhaus.org=127.0.0.2,127.0.0.3,127.0.0.4,127.0.0.9,127.0.0.10,127.0.0.11 : bl.spamcop.net=127.0.0.2
   message = Rejected: $sender_host_address is listed as a spam source at $dnslist_domain
 EOF
+# Junk sent in our own name: our domains send only through this server, signed in (their SPF records end in -all).
+cat >>/etc/exim4/acl_rcpt_local <<EOF
+deny
+  !authenticated = *
+  !hosts = +relay_from_hosts
+  sender_domains = $(echo "${MAIL_DOMAINS}" | tr ' ' ':')
+  message = Rejected: mail from \$sender_address_domain is only taken here after signing in
+EOF
+# Mail that proves its sender by neither SPF nor DKIM is refused at the door (queue item 542). Gmail asks the same of
+# every sender (https://support.google.com/a/answer/81126), and each such mail we passed on counted against this
+# server, so Gmail put off our own mail with it (4.7.28). The sender is told why. Not judged: bounces (no sender), a
+# lookup that failed (temperror), and private addresses, which hide the real sender's address behind Docker's proxy.
+rm -f /etc/exim4/acl_data_local
+if exim -bV 2>/dev/null | grep -qw SPF; then
+  cat >>/etc/exim4/acl_rcpt_local <<'EOF'
+warn
+  !authenticated = *
+  spf = pass:temperror
+  set acl_m_spf = ok
+EOF
+  cat >/etc/exim4/acl_data_local <<'EOF'
+deny
+  !authenticated = *
+  !hosts = +relay_from_hosts : 10.0.0.0/8 : 172.16.0.0/12 : 192.168.0.0/16
+  !senders = :
+  condition = ${if and{{!eq{$acl_m_spf}{ok}}{!eq{$acl_m_dkim}{ok}}}}
+  message = Rejected: this mail passes neither SPF nor DKIM, so we can't tell who sent it
+EOF
+  chmod 644 /etc/exim4/acl_data_local
+  cat >>/etc/exim4/conf.d/main/00_local_macros <<'EOF'
+CHECK_DATA_LOCAL_ACL_FILE = /etc/exim4/acl_data_local
+acl_smtp_dkim = acl_check_dkim
+EOF
+  cat >/etc/exim4/conf.d/acl/35_exim4-config_dkim <<'EOF'
+acl_check_dkim:
+  warn
+    dkim_status = pass
+    set acl_m_dkim = ok
+  accept
+EOF
+else
+  echo "exim has no SPF: mail without SPF or DKIM is not refused"
+  rm -f /etc/exim4/conf.d/acl/35_exim4-config_dkim
+fi
 # umask 077 above would leave it root-only; Exim (Debian-exim) must read it when validating the config.
 chmod 644 /etc/exim4/acl_rcpt_local
 
@@ -321,6 +368,10 @@ done_ok
 step "Generating DKIM keys"
 
 mkdir -p "${DKIM_BASE}"
+# umask 077 above makes this folder root's alone, and Exim, which signs as ${EXIM_USER}, then can't reach the keys in it:
+# it sends the mail unsigned and only notes it in its log (found by platform/mail/tests, queue item 542).
+chown root:"${EXIM_USER}" "${DKIM_BASE}"
+chmod 750 "${DKIM_BASE}"
 
 for domain in ${MAIL_DOMAINS}; do
   DOMAIN_DIR="${DKIM_BASE}/${domain}"
@@ -381,6 +432,14 @@ remote_smtp_dkim:
   # Paces outbound (Ray 2026-12-15): Gmail defers with 4.7.28 when many messages go in one connection.
   max_rcpt = 1
   connection_max_messages = 5
+
+# Mail that is only passed on (the catch-all) and bounces. A transport of its own, because Exim keeps the list of
+# mails waiting for a host per transport and may send them over a connection that is already open. This way a
+# sign-up code never shares its connection to Gmail with junk (queue item 542).
+remote_smtp_forward:
+  driver = smtp
+  max_rcpt = 1
+  connection_max_messages = 1
 EOF
 
 done_ok
@@ -393,9 +452,30 @@ step "Patching primary router"
 
 ROUTER_FILE="/etc/exim4/conf.d/router/200_exim4-config_primary"
 
-if ! grep -q "transport = remote_smtp_dkim" "${ROUTER_FILE}"; then
-  sed -i 's/^\(\s*\)transport = remote_smtp$/\1transport = remote_smtp_dkim/' "${ROUTER_FILE}"
-fi
+# Our own mail is what came in signed in, with a sender (the hub, or Ray's "Send mail as"); the rest is passed on.
+# The file sits in a volume, so it may hold Debian's line or the one an earlier version wrote.
+# shellcheck disable=SC2016 # Exim expansion, expanded by Exim not bash
+OWN_OR_FORWARD='${if and{{def:authenticated_id}{def:sender_address}}{remote_smtp_dkim}{remote_smtp_forward}}'
+sed -i -E 's/^(\s*)transport = remote_smtp(_dkim)?$/\1transport = '"${OWN_OR_FORWARD}"'/' "${ROUTER_FILE}"
+grep -qF "transport = ${OWN_OR_FORWARD}" "${ROUTER_FILE}" || fail "router patch: own and forwarded mail not told apart"
+
+done_ok
+
+# =============================================================================
+# 13b. RETRY TIMES
+# =============================================================================
+
+step "Configuring retry times"
+
+# A sign-up or reset code works for 15 minutes, and Debian's rule tries again after 15 at the earliest, so a code put
+# off once always came too late (queue item 542). Our own mail is tried again within 2 minutes, then every 3, then less
+# often for four days as before. Mail that is only passed on is tried far less than before: 8,134 tries for 99
+# delivered mails is itself what Gmail calls an unusual rate. The first rule that fits is used; Debian's stays last.
+OWN_SENDERS="*@$(echo "${MAIL_DOMAINS}" | sed 's/ /:*@/g')"
+cat >/etc/exim4/conf.d/retry/10_exim4-config_own_and_forwarded <<EOF
+*  *  senders=${OWN_SENDERS}  F,3m,45s; F,24m,3m; F,2h,15m; G,16h,1h,1.5; F,4d,6h
+*  *  F,6h,1h; G,2d,2h,1.5; F,4d,8h
+EOF
 
 done_ok
 

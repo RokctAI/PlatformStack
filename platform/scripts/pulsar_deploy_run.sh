@@ -1445,6 +1445,8 @@ mail-diag)
   # Why forwards wait: only the SMTP status codes and a few fixed reason words are counted, never the text.
   echo "deferral reasons (count code):"
   grep ' == ' "$t" | grep -oE '\b[45]\.[0-9]\.[0-9]{1,3}\b|Connection timed out|Network is unreachable|Connection refused|retry time not reached' | sort | uniq -c | sort -rn | head -10
+  # Our own mail apart from mail we pass on: how long it took, and Gmail's reason in a fixed word (scripts/mail_diag.py).
+  python3 scripts/mail_diag.py <"$t" || echo "own and passed-on mail: not counted"
   echo "queued oldest age: $(docker exec "$id" exim -bp 2>/dev/null | awk 'NF>3 {print $1; exit}')"
   echo "panic log lines: $(docker exec "$id" sh -c 'wc -l </var/log/exim4/paniclog 2>/dev/null || echo 0')"
   rm -f "$t"

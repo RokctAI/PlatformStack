@@ -19,4 +19,6 @@ SKIP_EXIM=1 SKIP_FAIL2BAN=1 /usr/local/bin/exim4_bootstrap.sh || {
 chown -R Debian-exim:Debian-exim /var/spool/exim4 /var/log/exim4 2>/dev/null || true
 # Deploys leave hub-mail running, so pick up certbot renewals every 6 hours without a restart.
 (while sleep 21600; do /usr/local/bin/refresh_certs.sh || true; done) &
-exec exim -bdf -q30m
+# Every minute: a mail that Gmail put off waits for its own retry time (exim4_bootstrap.sh, 13b), not for the next look
+# at the queue. At 30 minutes a sign-up code that was put off once had always run out before the second try.
+exec exim -bdf -q1m
