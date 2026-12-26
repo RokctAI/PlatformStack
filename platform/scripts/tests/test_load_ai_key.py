@@ -6,6 +6,7 @@ Runs the real script beside stand-ins for docker, curl and journalctl. `bad` in 
 provider (the new key is refused), up (the gateway never gets healthy with the new key), call (the call through it fails)."""
 import os
 import pathlib
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -18,13 +19,18 @@ echo "docker $*" >>"$FAKE/calls"
 bad=$(cat "$FAKE/bad" 2>/dev/null)
 live=$(cat "$FAKE/live")
 case "$1" in
-compose) sed -n 's/^GATEWAY_ANTHROPIC_KEY=//p' gateway.env >"$FAKE/live"; [ -e "$FAKE/also" ] && echo later >"$FAKE/hub"; true ;;
+compose)
+  case "$*" in *--hash*) echo "model-gateway $(cat "$FAKE/hash")"; exit 0 ;; esac
+  sed -n 's/^GATEWAY_ANTHROPIC_KEY=//p' gateway.env >"$FAKE/live"; [ -e "$FAKE/also" ] && echo later >"$FAKE/hub"; true ;;
 ps) echo x ;;
-inspect) case "$*" in *Health*) echo healthy ;; *) printf '/hub %s\n/sticks-engine-model-gateway-1 %s\n' "$(cat "$FAKE/hub")" "$RANDOM" ;; esac ;;
+inspect) case "$*" in *config-hash*) echo same ;; *Health*) echo healthy ;; *) printf '/hub %s\n/sticks-engine-model-gateway-1 %s\n' "$(cat "$FAKE/hub")" "$RANDOM" ;; esac ;;
 exec)
   case "$*" in
+  *printenv*) echo "$live" ;;
+  *"command -v curl"*) [ "$bad" = tools ] || echo yes ;;
   *wget*) [ "$bad" != up ] || [ "$live" = old-key-0123456789abcdef ] ;;
-  *) if [ "$bad" = call ]; then printf '{"error":{"message":"Your credit balance is too low %s"}}\n400' "$live"; else printf '{}\n200'; fi ;;
+  *) if [ -e "$FAKE/stop" ]; then kill -"$(cat "$FAKE/stop")" "$(cat "$FAKE/pid")"; rm "$FAKE/stop"; fi
+    if [ "$bad" = call ]; then printf '{"error":{"message":"Your credit balance is too low %s"}}\n400' "$live"; else printf '{}\n200'; fi ;;
   esac ;;
 esac
 """
@@ -54,6 +60,7 @@ class LoadKey(unittest.TestCase):
         self.env.chmod(0o600)
         (self.dir / "live").write_text(OLD + "\n")
         (self.dir / "hub").write_text("earlier\n")
+        (self.dir / "hash").write_text("same\n")
         bin_ = self.dir / "bin"
         bin_.mkdir()
         for name, text in (("docker", DOCKER), ("curl", CURL), ("journalctl", JOURNAL)):
@@ -65,13 +72,16 @@ class LoadKey(unittest.TestCase):
         env = {**os.environ, "PATH": f"{self.dir}/bin:{os.environ['PATH']}", "FAKE": str(self.dir),
                "LOAD_KEY_ROOT": str(self.root), "LOAD_KEY_LOCK": str(self.dir / "lock"),
                "LOAD_KEY_SWITCH_STATE": str(self.dir / "switch"), "LOAD_KEY_WAIT": "0"}
-        r = subprocess.run(["bash", str(SCRIPT), mode], input=key + "\n", capture_output=True, text=True, env=env)
-        out = r.stdout + r.stderr
+        # Python ignores SIGPIPE and hands that on; the server's shell doesn't.
+        r = subprocess.Popen(["bash", str(SCRIPT), mode], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, env=env, restore_signals=True)
+        (self.dir / "pid").write_text(str(r.pid))
+        out = r.communicate(key + "\n")[0]
         calls = (self.dir / "calls").read_text() if (self.dir / "calls").exists() else ""
         for secret in (OLD, NEW):
             self.assertNotIn(secret, out)
             self.assertNotIn(secret, calls)
-        self.composed = "docker compose" in calls
+        self.composed = " up -d " in calls
         self.calls = calls
         return r.returncode, out
 
@@ -83,7 +93,7 @@ class LoadKey(unittest.TestCase):
     def test_look_changes_nothing(self):
         rc, out = self.run_it("look")
         self.assertEqual(rc, 0, out)
-        self.assertIn("another key than the server: yes", out)
+        self.assertIn("another key than the gateway works with: yes", out)
         self.assertIn("1 worked, 1 with code 401\n", out)
         self.assertFalse(self.composed)
         self.old_stands()
@@ -121,6 +131,34 @@ class LoadKey(unittest.TestCase):
         rc, out = self.run_it("load", key=OLD)
         self.assertEqual(rc, 0, out)
         self.assertFalse(self.composed)
+
+    def test_a_key_the_gateway_has_not_read_yet_is_no_same_key(self):
+        self.env.write_text(f"GATEWAY_ANTHROPIC_KEY={NEW}\n")  # an update that stopped after writing its settings
+        rc, out = self.run_it("load")
+        self.assertEqual(rc, 2, out)
+        self.assertNotIn("already", out)
+
+    def test_refused_when_more_would_change(self):
+        for what in ("hash", "tools", "copy"):
+            with self.subTest(what):
+                (self.dir / "hash").write_text("other\n" if what == "hash" else "same\n")
+                copy = self.root / "gateway.env.before-key"
+                if what == "copy":
+                    copy.write_text("kept\n")
+                self.assertEqual(self.run_it("load", bad="tools" if what == "tools" else "")[0], 2)
+                self.assertFalse(self.composed)
+                if what == "copy":
+                    self.assertEqual(copy.read_text(), "kept\n")
+                    copy.unlink()
+                self.old_stands()
+
+    def test_cut_off_halfway(self):
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGPIPE):
+            with self.subTest(sig):
+                (self.dir / "stop").write_text(str(int(sig)))
+                rc, out = self.run_it("load")
+                self.assertNotEqual(rc, 0, out)
+                self.old_stands()
 
     def test_never_beside_an_update(self):
         with open(self.dir / "lock", "w") as held:

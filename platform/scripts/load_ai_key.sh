@@ -90,11 +90,38 @@ healthy() { # the gateway answers with a key loaded
 
 start_gateway() { "${compose[@]}" up -d --no-deps --pull never model-gateway >/dev/null 2>&1 && healthy; }
 
-old=$(sed -n "s/^$NAME=//p" gateway.env)
+write_key() { # key, file made from, file made: only this one line changes, and the file is never half written
+  local line
+  rm -f "$3.new"
+  cp -p "$2" "$3.new" && while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in "$NAME="*) printf '%s=%s\n' "$NAME" "$1" ;; *) printf '%s\n' "$line" ;; esac
+  done <"$2" >"$3.new" && mv -f "$3.new" "$3"
+}
+
+print_of() { printf %s "$1" | sha256sum | cut -d' ' -f1; } # keys are only compared by their fingerprints
+
+kept=gateway.env.before-key
+new_print=$(print_of "$key")
+stored=$(print_of "$(sed -n "s/^$NAME=//p" gateway.env)")
+# What the gateway works with now: it read the file when it started, so the two can differ.
+old=$(docker exec "$GATEWAY" printenv "$NAME" 2>/dev/null) || refuse "the running gateway could not be read"
+old=$(print_of "$old")
 same=no
-[ "$(printf %s "$key" | sha256sum)" != "$(printf %s "$old" | sha256sum)" ] || same=yes
-unset old
-echo "The settings file holds another key than the server: $([ $same = yes ] && echo no || echo yes)"
+[ "$new_print" != "$stored" ] || [ "$new_print" != "$old" ] || same=yes
+echo "The settings file holds another key than the gateway works with: $([ "$new_print" = "$old" ] && echo no || echo yes)"
+# Compose starts it anew with all that is in its files, so nothing but the key may differ from what runs.
+only_key=yes
+if [ "$stored" = "$old" ]; then
+  now=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$GATEWAY" 2>/dev/null)
+  [ -n "$now" ] && [ "$("${compose[@]}" config --hash model-gateway 2>/dev/null)" = "model-gateway $now" ] || only_key=no
+else
+  only_key=unknown
+fi
+echo "Nothing but the key would change on the gateway: $only_key"
+# shellcheck disable=SC2016 # expanded inside the container
+tools=$(docker exec "$ENGINE" sh -c 'command -v curl >/dev/null && [ -s /data/secrets/gateway_key ] && [ -n "$STICKS_GATEWAY_URL" ] && echo yes' 2>/dev/null)
+echo "The engine's container can make the small call: ${tools:-no}"
+echo "A copy from a load that was cut off is there: $([ -e "$kept" ] && echo yes || echo no)"
 echo "The engine's calls in the last 12 hours: $(calls_since '12 hours ago')"
 taken=0
 said=$(ask_provider) || taken=1
@@ -102,17 +129,20 @@ echo "The key from the settings file, asked straight at the provider: $said"
 [ "$mode" = load ] || exit 0
 [ "$taken" = 0 ] || refuse "the provider does not answer to the key in the settings file"
 if [ "$same" = yes ]; then
-  echo "The server has this key already; nothing to load"
+  echo "The gateway works with this key already; nothing to load"
   exit 0
 fi
+[ ! -e "$kept" ] || refuse "a load was cut off before; its copy of the old key must be looked at first"
+[ "$only_key" = yes ] || refuse "more than the key would change on the gateway"
+[ "$tools" = yes ] || refuse "the small call can't be made from the engine's container"
 
-kept=gateway.env.before-key
 changed=no
 put_back() {
-  trap - TERM INT HUP EXIT
+  trap '' TERM INT HUP PIPE
+  trap - EXIT
   [ "$changed" = yes ] || return 0
   changed=no
-  if cat "$kept" >gateway.env && start_gateway; then
+  if cp -p "$kept" gateway.env.new && mv -f gateway.env.new gateway.env && start_gateway; then
     rm -f "$kept"
     echo "The old key is back and the gateway is up"
   else
@@ -121,13 +151,10 @@ put_back() {
 }
 before=$(others)
 cp -p gateway.env "$kept" || refuse "could not keep the old settings"
-trap 'put_back; exit 1' TERM INT HUP
+trap 'put_back; exit 1' TERM INT HUP PIPE
 trap put_back EXIT
 changed=yes
-# Only this one line changes; the other settings stay as they are.
-while IFS= read -r line || [ -n "$line" ]; do
-  case "$line" in "$NAME="*) printf '%s=%s\n' "$NAME" "$key" ;; *) printf '%s\n' "$line" ;; esac
-done <"$kept" >gateway.env || exit 1
+write_key "$key" "$kept" gateway.env || exit 1
 unset key
 start_gateway || {
   echo "::error title=AI key::the gateway did not come up with the new key"
@@ -140,7 +167,7 @@ said=$(ask_gateway) || {
 }
 echo "A small call through the gateway, as the engine makes it: $said"
 changed=no
-trap - TERM INT HUP EXIT
+trap - TERM INT HUP PIPE EXIT
 rm -f "$kept"
 echo "The old key is taken off the server"
 if [ "$before" = "$(others)" ]; then echo "Nothing else was restarted"; else echo "::warning title=AI key::another container started or stopped meanwhile"; fi

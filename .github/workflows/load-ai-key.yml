@@ -40,7 +40,7 @@ jobs:
       - run: python3 platform/scripts/tests/test_load_ai_key.py -v
 
   live:
-    if: github.repository == 'RokctAI/PlatformStack' && github.event_name == 'workflow_dispatch' && github.ref_name == 'main'
+    if: github.repository == 'RokctAI/PlatformStack' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -74,7 +74,8 @@ jobs:
           SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
           ACTION: ${{ inputs.action }}
         run: |
-          set -o pipefail
+          # Never a server that an update hasn't met before: the key goes there.
+          [ -s .vps-known-hosts/master ] || { echo "::error::The server's host key is not at hand; nothing changed."; exit 1; }
           . platform/scripts/vps_ssh.sh
           case "$ACTION" in look | load) ;; *) exit 2 ;; esac
           # Read as build.yml reads it. Masked first; it goes to the server over stdin only.
@@ -84,5 +85,6 @@ jobs:
           admin_login
           # The script goes along for this one call and leaves nothing on the server.
           script=$(base64 -w0 platform/scripts/load_ai_key.sh)
+          set -o pipefail
           printf '%s\n' "$key" |
             ADMIN_RUN "f=\$(mktemp) && printf %s $script | base64 -d >\$f && bash \$f $ACTION; rc=\$?; rm -f \$f; exit \$rc"
