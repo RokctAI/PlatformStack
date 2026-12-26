@@ -79,22 +79,6 @@ jobs:
           key: master-vps-known-hosts-${{ github.run_id }}
           restore-keys: master-vps-known-hosts-
 
-      # Can a Stick reach GitHub: the engine's own address says "not set up" (503) without the Sticks GitHub App, and
-      # refuses a visitor without a link (400) with it. Then which of its five lines are filled in, yes or no only.
-      - name: Is the Sticks GitHub App set up
-        run: |
-          f=overrides/occultation/.env/production.env
-          for k in ID SLUG CLIENT_ID CLIENT_SECRET PRIVATE_KEY_B64; do
-            if grep -qE "^STICKS_GITHUB_APP_${k}=[\"']?[^\"'[:space:]]" "$f"; then echo "GitHub App $k filled in: yes"; else echo "GitHub App $k filled in: no"; fi
-          done
-          host=$(grep -E '^PLATFORM_DOMAIN=' "$f" | tail -1 | cut -d= -f2- | tr -d "\"'\r ")
-          code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://$host/sticks-engine/internal/github/setup" || true)
-          case "$code" in
-            400) echo "the live engine has the GitHub App: yes" ;;
-            503) echo "the live engine has the GitHub App: no" ;;
-            *) echo "the live engine has the GitHub App: unknown ($code)" ;;
-          esac
-
       - name: Look inside the hub
         env:
           SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
