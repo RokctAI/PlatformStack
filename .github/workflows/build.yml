@@ -550,8 +550,11 @@ jobs:
             ghcr.io/rokctai/occultation/rpanel-db:latest
             ghcr.io/rokctai/occultation/rpanel-db:${{ steps.meta.outputs.version }}
 
+  # Tries the new hub beside the one before it, on the same data, and goes back again, before anything goes live.
+  # It waits for the images only, never for the lint pipeline: when that pipeline was red (14 to 26 December 2026) this
+  # test was skipped without a word and every update went live untried.
   upgrade-test:
-    needs: [pipeline, docker-release]
+    needs: docker-release
     # Pulsar blue-green job (needs the shared-workflows PR with the engine input merged first).
     uses: RokctAI/shared-workflows/.github/workflows/universal-upgrade-test.yml@017822602e17e124bc6e8dafdf38a7693c791da0 # shared-workflows main @ 2026-11-27
     with:
@@ -929,7 +932,16 @@ jobs:
           git config --global user.email "rokctbot[bot]@users.noreply.github.com"
           git add version.json build_state.json
           git commit -m "chore: auto-bump version and update build state [skip ci]" || echo "No changes to commit"
-          git push origin "HEAD:${GITHUB_REF#refs/}"
+          # The pipeline's scanner saves its own log to the branch while the images build, so the branch has often moved:
+          # put the new version on top of it, never over it.
+          for try in 1 2 3 4 5; do
+            git push origin "HEAD:${GITHUB_REF#refs/}" && exit 0
+            git fetch origin "$GITHUB_REF"
+            git rebase FETCH_HEAD || { git rebase --abort; break; }
+            sleep "$try"
+          done
+          echo "::error::The new version number could not be saved to the branch."
+          exit 1
 
       - name: Trigger Frontend Schema Sync (Repository Dispatch)
         env:

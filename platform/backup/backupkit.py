@@ -108,11 +108,16 @@ def write_manifest(folder, date):
     return out
 
 
+def is_safe_path(root, path):
+    """True for a path below `root`. Both must be resolved already (links and `..` followed)."""
+    return path != root and os.path.commonpath([root, path]) == root
+
+
 def _inside(folder, name):
     """Path of a manifest name inside `folder`; refuses names that leave it."""
     root = os.path.realpath(folder)
     path = os.path.realpath(os.path.join(folder, name))
-    if os.path.commonpath([root, path]) != root or path == root:
+    if not is_safe_path(root, path):
         raise ValueError("manifest name outside the backup folder: " + repr(name))
     return path
 
