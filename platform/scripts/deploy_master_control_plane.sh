@@ -101,6 +101,8 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   # The old stand-alone Rakazo install: its data is kept in the hub Postgres as rakazo_archive, then its five
   # containers are stopped and kept (scripts/rakazo_archive.sh; Ray 2026-12-18 "Prepare it"). Never blocks a deploy.
   bash scripts/rakazo_archive.sh &&
+  # The Sticks' own web search, before the engine so that it starts with it. Never blocks a deploy (scripts/search_up.sh).
+  (timeout --kill-after=30 660 bash scripts/search_up.sh || echo '::warning title=Search::search_up.sh stopped; Sticks search the web as they did') &&
   # Drain, switch, health-check and roll back the shared engine (scripts/engine_switch.sh).
   bash scripts/engine_switch.sh &&
   # Containers of services now folded into the hub container (Ray 2026-12-18: three containers). Compose leaves a
