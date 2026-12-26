@@ -20,16 +20,15 @@ bad=$(cat "$FAKE/bad" 2>/dev/null)
 live=$(cat "$FAKE/live")
 case "$1" in
 compose)
-  case "$*" in *--hash*) echo "model-gateway $(cat "$FAKE/hash")"; exit 0 ;; esac
+  case "$*" in *--dry-run*) echo " Container sticks-engine-model-gateway-1 $(cat "$FAKE/plan")"; exit 0 ;; esac
   sed -n 's/^GATEWAY_ANTHROPIC_KEY=//p' gateway.env >"$FAKE/live"; [ -e "$FAKE/also" ] && echo later >"$FAKE/hub"; true ;;
 ps) echo x ;;
-image) cat "$FAKE/image" ;;
-inspect) case "$*" in *config-hash*) echo same ;; *.Image*) echo "$IMG" ;; *Health*) echo healthy ;; *) printf '/hub %s\n/sticks-engine-model-gateway-1 %s\n' "$(cat "$FAKE/hub")" "$RANDOM" ;; esac ;;
+inspect) case "$*" in *Health*) echo healthy ;; *) printf '/hub %s\n/sticks-engine-model-gateway-1 %s\n' "$(cat "$FAKE/hub")" "$RANDOM" ;; esac ;;
 exec)
   case "$*" in
   *printenv*) echo "$live" ;;
   *"command -v curl"*) [ "$bad" = tools ] || echo yes ;;
-  *envsubst*) [ "$bad" != template ] ;;
+  *envsubst*) [ "$bad" = template ] || echo yes ;;
   *wget*) [ "$bad" != up ] || [ "$live" = old-key-0123456789abcdef ] ;;
   *) if [ -e "$FAKE/stop" ]; then kill -"$(cat "$FAKE/stop")" "$(cat "$FAKE/pid")"; rm "$FAKE/stop"; fi
     if [ "$bad" = call ]; then printf '{"error":{"message":"Your credit balance is too low %s"}}\n400' "$live"; else printf '{}\n200'; fi ;;
@@ -46,6 +45,7 @@ cat <<'L'
 10.0.0.2 - - [26/Dec/2026:05:00:00 +0000] "POST /anthropic/v1/messages HTTP/1.1" 200 12 "-" "node" "-"
 10.0.0.2 - - [26/Dec/2026:05:01:00 +0000] "POST /anthropic/v1/messages HTTP/1.1" 401 12 "-" "node" "-"
 10.0.0.2 - - [26/Dec/2026:05:01:00 +0000] "POST /anthropic/v1/messages HTTP/1.1" 401 12 "-" "curl/8" "-"
+2026/12/26 05:01:00 [warn] 30#30: *7 a request body is buffered, request: "POST /anthropic/v1/messages HTTP/1.1", host: "model-gateway:8080"
 L
 """
 
@@ -62,8 +62,7 @@ class LoadKey(unittest.TestCase):
         self.env.chmod(0o600)
         (self.dir / "live").write_text(OLD + "\n")
         (self.dir / "hub").write_text("earlier\n")
-        (self.dir / "hash").write_text("same\n")
-        (self.dir / "image").write_text("img\n")
+        (self.dir / "plan").write_text("Running \n")
         bin_ = self.dir / "bin"
         bin_.mkdir()
         for name, text in (("docker", DOCKER), ("curl", CURL), ("journalctl", JOURNAL)):
@@ -74,7 +73,7 @@ class LoadKey(unittest.TestCase):
         (self.dir / "bad").write_text(bad)
         env = {**os.environ, "PATH": f"{self.dir}/bin:{os.environ['PATH']}", "FAKE": str(self.dir),
                "LOAD_KEY_ROOT": str(self.root), "LOAD_KEY_LOCK": str(self.dir / "lock"),
-               "LOAD_KEY_SWITCH_STATE": str(self.dir / "switch"), "LOAD_KEY_WAIT": "0", "IMG": "img"}
+               "LOAD_KEY_SWITCH_STATE": str(self.dir / "switch"), "LOAD_KEY_WAIT": "0"}
         # Python ignores SIGPIPE and hands that on; the server's shell doesn't.
         r = subprocess.Popen(["bash", str(SCRIPT), mode], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, env=env, restore_signals=True)
@@ -84,7 +83,7 @@ class LoadKey(unittest.TestCase):
         for secret in (OLD, NEW):
             self.assertNotIn(secret, out)
             self.assertNotIn(secret, calls)
-        self.composed = " up -d " in calls
+        self.composed = "up -d --no-deps" in calls
         self.calls = calls
         return r.returncode, out
 
@@ -142,10 +141,9 @@ class LoadKey(unittest.TestCase):
         self.assertNotIn("already", out)
 
     def test_refused_when_more_would_change(self):
-        for what in ("hash", "tools", "template", "image", "copy"):
+        for what in ("plan", "tools", "template", "copy"):
             with self.subTest(what):
-                (self.dir / "hash").write_text("other\n" if what == "hash" else "same\n")
-                (self.dir / "image").write_text("other\n" if what == "image" else "img\n")
+                (self.dir / "plan").write_text("Recreate \n" if what == "plan" else "Running \n")
                 copy = self.root / "gateway.env.before-key"
                 if what == "copy":
                     copy.write_text("kept\n")
