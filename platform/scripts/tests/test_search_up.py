@@ -1,4 +1,16 @@
-#!/usr/bin/env python3
+# Copyright (c) 2026 ROKCT INTELLIGENCE (PTY) LTD
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, version 3.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
 """The Sticks' own web search (scripts/search_up.sh, agent queue item 302): the engine is told to use it only once it
 answers, a search that won't start never holds up a deploy, and nobody outside the engine's own network reaches it.
 With ROKCT_SEARCH_DRILL=1 (search-check.yml) the real container is started and asked as well."""
