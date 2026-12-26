@@ -1,89 +1,22 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== item 85 week read (read-only), marker item85w-1798288378, 2026-12-26T12:32:58Z ==
+== item 85 week read pass 2 (read-only), marker item85w-1798289082, 2026-12-26T12:44:42Z ==
 platform-app-133 platform-db-1 platform-hub-cert-1 platform-hub-mail-1 platform-juvo-shell-1 platform-ocr-1 platform-redis-1 platform-site-hosting-1 platform-site-juvo-platforms-1 platform-site-polaris-1 platform-site-rokctai-1 platform-site-sticks-1 platform-site-supacharge-1 platform-site-telephony-1 rokct-ingress rokct-sticks-engine sticks-engine-model-gateway-1 
 engine=rokct-sticks-engine
 started 2026-12-24T09:45:20.598358692Z restarts 0
   candidate platform-db-1/sticks_shared
 engdb=platform-db-1 engine_db=sticks_shared
--- runs per day 9 to 26 Dec: day | status | stuck-cancel | class | count
-2026-12-09 | failed | f | engine | 4
-2026-12-10 | failed | f | engine | 4
-2026-12-11 | completed | f | - | 5
-2026-12-11 | failed | f | engine | 2
-2026-12-12 | completed | f | - | 3
-2026-12-12 | failed | f | engine | 2
-2026-12-13 | completed | f | - | 9
-2026-12-14 | cancelled | f | - | 2
-2026-12-14 | completed | f | - | 27
-2026-12-15 | completed | f | - | 23
-2026-12-16 | completed | f | - | 19
-2026-12-17 | completed | f | - | 3
-2026-12-17 | failed | f | model_credit | 4
-2026-12-18 | completed | f | - | 4
-2026-12-18 | failed | f | model_credit | 3
-2026-12-19 | completed | f | - | 6
-2026-12-20 | completed | f | - | 6
-2026-12-21 | completed | f | - | 6
-2026-12-21 | failed | f | model_credit | 10
-2026-12-22 | completed | f | - | 6
-2026-12-22 | failed | f | model_credit | 5
-2026-12-23 | completed | f | - | 6
-2026-12-23 | failed | f | model_credit | 4
-2026-12-24 | completed | f | - | 4
-2026-12-24 | failed | f | model_credit | 11
-2026-12-25 | completed | f | - | 4
-2026-12-25 | failed | f | model_credit | 8
-2026-12-26 | completed | f | - | 1
-2026-12-26 | failed | f | model_credit | 2
-2026-12-26 | waiting_input | f | - | 3
--- week 19 Dec 12:07 to 26 Dec 12:07: status | stuck-cancel | class | count
-completed | f | - | 36
-failed | f | model_credit | 40
-waiting_input | f | - | 3
--- engine failures in the week: day | count | reason (first line)
--- engine failures in the week: when | model | trigger (one line each, max 40)
--- stuck cancels in the week: when | reason
--- model out-of-credit in the week: day | count
-12-21 | 10
-12-22 | 5
-12-23 | 4
-12-24 | 11
-12-25 | 8
-12-26 | 2
--- still running or waiting now: status | count | oldest
-waiting_input | 3 | 12-26 08:45
--- engine starts since 19 Dec: when | jobs restored
-12-19 12:07 | 0
-12-19 21:52 | 0
-12-20 08:36 | 0
-12-20 09:59 | 0
-12-22 09:11 | 6
-12-22 12:06 | 6
-12-22 19:06 | 6
-12-23 08:09 | 6
-12-23 09:25 | 6
-12-23 12:44 | 6
-12-23 15:37 | 6
-12-24 08:16 | 6
-12-24 09:45 | 6
--- durable jobs by state; dead jobs by name
-queued | 8
--- DNS words in run errors since 19 Dec
--- heap since the engine's last start: every 6th hour, then min and max
-2026-12-24T09:46:35.474Z used=235MB limit=864MB draining=false
-2026-12-24T15:00:36.162Z used=254MB limit=864MB draining=false
-2026-12-24T21:00:36.930Z used=271MB limit=864MB draining=false
-2026-12-25T03:00:37.925Z used=272MB limit=864MB draining=false
-2026-12-25T09:00:38.898Z used=267MB limit=864MB draining=false
-2026-12-25T15:00:40.089Z used=271MB limit=864MB draining=false
-2026-12-25T21:00:41.269Z used=266MB limit=864MB draining=false
-2026-12-26T03:00:42.451Z used=269MB limit=864MB draining=false
-2026-12-26T09:00:43.466Z used=286MB limit=864MB draining=false
-lines=3047 min=235MB max=316MB draining_lines=0
-2026-12-26T12:32:44.187Z 269 864 false
--- container memory now
-sticks-engine-model-gateway-1	6.434MiB / 128MiB
-rokct-sticks-engine	576.4MiB / 2GiB
-platform-db-1	207MiB / 1.25GiB
-== end item85w-1798288378 ==
+-- queued durable jobs: name | queue | attempts/max | due | created | updated | last error (first line)
+routine.wakeup |  | 0/25 | 12-28 06:00 | 12-21 05:59 | 12-21 06:00 | 
+routine.wakeup |  | 0/25 | 12-28 06:00 | 12-21 05:59 | 12-21 06:00 | 
+routine.wakeup |  | 0/25 | 12-28 07:00 | 12-21 07:00 | 12-21 07:00 | 
+routine.wakeup |  | 0/25 | 12-28 07:00 | 12-21 06:59 | 12-21 07:00 | 
+routine.wakeup |  | 0/25 | 12-28 07:30 | 12-25 07:30 | 12-25 07:30 | 
+routine.wakeup |  | 0/25 | 12-28 07:30 | 12-25 07:30 | 12-25 07:30 | 
+routine.wakeup |  | 0/25 | 01-01 15:00 | 12-25 15:00 | 12-25 15:00 | 
+routine.wakeup |  | 0/25 | 01-01 15:00 | 12-25 14:59 | 12-25 15:00 | 
+-- latest model out-of-credit run
+12-26 03:14
+-- latest completed run
+12-26 00:45 | 1
+== end item85w-1798289082 ==
