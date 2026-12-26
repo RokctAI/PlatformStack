@@ -31,6 +31,7 @@ services:
       - SITE_SHOTS_REPO=RokctAI/supacharge-web
       - ROKCT_INNER_ORIGIN=http://hub-app:8000
       - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
+      - SITE_CHAT_URL=https://platform.usesticks.com
     networks:
       rokct_tenants:
         aliases:
@@ -93,6 +94,7 @@ services:
       - SITE_SHOTS_REPO=RokctAI/hosting
       - ROKCT_INNER_ORIGIN=http://hub-app:8000
       - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
+      - SITE_CHAT_URL=https://platform.usesticks.com
     networks:
       rokct_tenants:
         aliases:
@@ -187,6 +189,7 @@ services:
       - SITE_SHOTS_REPO=RokctAI/polaris-web
       - ROKCT_INNER_ORIGIN=http://hub-app:8000
       - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
+      - SITE_CHAT_URL=https://platform.usesticks.com
     networks:
       rokct_tenants:
         aliases:
