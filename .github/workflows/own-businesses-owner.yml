@@ -1,0 +1,87 @@
+name: Own businesses owner
+
+# Makes the platform's own administrator an owner of his own three businesses, beside the owner each was made with
+# (platform/scripts/own_businesses_owner.sh; Ray 2026-12-26: "Yes"). take-back is the way back.
+#  - live: only by hand (write access needed), from main, and never beside a hub update. The repo is public and so are
+#    its run logs: short names, yes/no and counts only.
+#  - code: the script on a made-up hub, for pull requests that change it.
+on:
+  pull_request:
+    paths: [".github/workflows/own-businesses-owner.yml", "platform/scripts/own_businesses_owner.sh",
+            "platform/scripts/tests/test_own_businesses_owner.py"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again"
+        required: true
+        default: look
+        type: choice
+        options: [look, give, take-back]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: own-businesses-owner-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  code:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh
+      - run: python3 platform/scripts/tests/test_own_businesses_owner.py -v
+
+  live:
+    if: github.repository == 'RokctAI/PlatformStack' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: No hub update is running or waiting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?per_page=20" \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          [ "$n" = 0 ] || { echo "::error::A hub update is running or waiting; try again after it."; exit 1; }
+
+      - name: Checkout Occultation for the VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Look, give or take back
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          # Never a server that an update hasn't met before.
+          [ -s .vps-known-hosts/master ] || { echo "::error::The server's host key is not at hand; nothing changed."; exit 1; }
+          # Only its admin login: the part after this line can renew the deploy login's files on the server.
+          stop='^# Deploy login: the key from MASTER_VPS_DEPLOY_KEY_B64'
+          [ "$(grep -c "$stop" platform/scripts/vps_ssh.sh)" = 1 ] || { echo "::error::vps_ssh.sh has changed; nothing changed on the server."; exit 1; }
+          sed "/$stop/,\$d" platform/scripts/vps_ssh.sh >"$RUNNER_TEMP/admin_login.sh"
+          . "$RUNNER_TEMP/admin_login.sh"
+          case "$ACTION" in look | give | take-back) ;; *) exit 2 ;; esac
+          admin_login
+          # The script goes along for this one call and leaves nothing on the server.
+          script=$(base64 -w0 platform/scripts/own_businesses_owner.sh)
+          ADMIN_RUN "f=\$(mktemp) && printf %s $script | base64 -d >\$f && bash \$f $ACTION; rc=\$?; rm -f \$f; exit \$rc" </dev/null
