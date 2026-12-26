@@ -65,7 +65,10 @@
         "polaris.cortexagency.co"
       ],
       "memory": "256m",
-      "app": "POLARIS"
+      "app": "POLARIS",
+      "env": {
+        "ROKCT_BASE_URL": "https://polaris.usesticks.com"
+      }
     },
     {
       "name": "southriver",
