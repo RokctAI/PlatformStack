@@ -165,7 +165,10 @@ class Owner(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(self.job["main"]("look", broken), 1)
-        self.assertEqual(out.getvalue(), "stopped (RuntimeError)\n")
+        self.assertEqual(out.getvalue(), "stopped (RuntimeError); nothing changed\n")
+        with mock.patch.object(self.s, "log", None), contextlib.redirect_stdout(out):  # breaks off after the first
+            self.assertEqual(self.job["main"]("give", lambda write: (self.s, {k: "hello@%s.example" % k for k in KEYS})), 1)
+        self.assertTrue(out.getvalue().endswith("stopped (AttributeError); some may be changed, run look\n"), out.getvalue())
 
 
 class Script(unittest.TestCase):
@@ -200,7 +203,15 @@ class Script(unittest.TestCase):
         self.assertEqual(self.run_it("give", switch="phase=running\n"), (2, ""))
 
     def test_the_look_cannot_write_and_the_workflow_is_by_hand_from_main(self):
-        self.assertIn('open_hub(mode != "look")', SOURCE)
+        opened = []
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.dict(sys.modules, hub(Store())):
+            job = {"__name__": "job"}
+            exec(compile(SOURCE, "own-businesses-owner", "exec"), job)
+            s = Store()
+            for mode in ("look", "give"):
+                with mock.patch.dict(sys.modules, hub(s)):
+                    job["main"](mode, lambda write: opened.append((mode, write)) or (s, {k: "hello@%s.example" % k for k in KEYS}))
+        self.assertEqual(opened, [("look", False), ("give", False), ("give", True)])
         self.assertIn("default_transaction_read_only%3Don", SOURCE)
         self.assertIn("options: [look, give, take-back]", WORKFLOW)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", WORKFLOW)

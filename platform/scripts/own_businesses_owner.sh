@@ -155,10 +155,11 @@ def change(store, admin, his, act, wanted):
 
 
 def main(mode, open_hub=open_hub):
+    begun = False
     try:
         with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
             from pulsar import platform_workspaces as pw
-            store, made_with = open_hub(mode != "look")
+            store, made_with = open_hub(False)  # the first look can't write, whatever comes after it
             admin = pw.own_admin()
             known = bool(admin) and pw.is_admin(store, admin)
         if not known:
@@ -169,6 +170,9 @@ def main(mode, open_hub=open_hub):
         if mode == "look":
             print("as expected in all three; nothing changed, this only looked")
             return 0
+        with contextlib.redirect_stdout(sys.stderr):
+            store, made_with = open_hub(True)
+        begun = True
         good = change(store, admin, his, give if mode == "give" else take_back, mode == "give")
         print("after:")
         his, wrong = look(store, admin, made_with)
@@ -176,11 +180,13 @@ def main(mode, open_hub=open_hub):
     except Halt as e:
         print("stopped: %s; nothing changed" % e)
     except Exception as e:  # the kind of error only: its text can hold a record
-        print("stopped (%s)" % type(e).__name__)
+        print("stopped (%s); %s" % (type(e).__name__, "some may be changed, run look" if begun else "nothing changed"))
     return 1
 
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1]))
 PY
-exit $?
+rc=$?
+[ $rc = 0 ] || echo "ended with code $rc"
+exit $rc
