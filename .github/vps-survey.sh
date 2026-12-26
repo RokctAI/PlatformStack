@@ -42,7 +42,7 @@ hpsql0() { $D exec -e PGOPTIONS="$RO" $HUBDB sh -c 'psql -U "${POSTGRES_USER:-po
 epsql()  { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d sticks_shared -At -F" | " -c "$1"' sh "$1" 2>&1 | cut -c1-260; }
 
 MARK=item85w-$(date -u +%s)
-echo "== item 85 week read pass 2 (read-only), marker $MARK, $(date -u +%FT%TZ) =="
+echo "== item 85 week read pass 3 (read-only), marker $MARK, $(date -u +%FT%TZ) =="
 $D ps --format '{{.Names}}' | sort | tr '\n' ' '; echo
 ENGINE=$($D ps --format '{{.Names}}\t{{.Image}}' | awk -F'\t' '$2 ~ /sticks-engine/ || $1 ~ /sticks-engine$|sticks-engine-[0-9]+$/ {print $1}' | grep -v -E 'postgres|gateway' | head -1); echo "engine=$ENGINE"
 $D inspect -f 'started {{.State.StartedAt}} restarts {{.RestartCount}}' $ENGINE 2>&1 | redact
@@ -56,8 +56,9 @@ for c in $($D ps --format '{{.Names}}\t{{.Image}}' | awk -F'\t' '$2 ~ /postgres|
 done
 echo "engdb=$ENGDB engine_db=$EDB"
 eq() { $D exec -e PGOPTIONS="$RO" $ENGDB sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "$2" -At -F" | " -c "$1"' sh "$1" "$EDB" 2>&1 | cut -c1-400 | redact; }
-echo "-- queued durable jobs: name | queue | attempts/max | due | created | updated | last error (first line)"
-eq "select name, coalesce(queue_name,''), attempts||'/'||max_attempts, to_char(available_at,'MM-DD HH24:MI'), to_char(created_at,'MM-DD HH24:MI'), to_char(updated_at,'MM-DD HH24:MI'), left(split_part(coalesce(last_error,''),E'\n',1),120) from sticks_jobs where state='queued' order by available_at nulls first"
-echo "-- latest model out-of-credit run"; eq "select to_char(max(\"createdAt\"),'MM-DD HH24:MI') from runs where lower(coalesce(error,'')) like '%credit balance is too low%'"
-echo "-- latest completed run"; eq "select to_char(max(\"createdAt\"),'MM-DD HH24:MI'), count(*) filter (where \"createdAt\" >= now()-interval '24 hours') from runs where status='completed'"
+echo "-- queued routine wakeups: due | payload keys | routine id (hashed) | replace key set"
+eq "select to_char(available_at,'MM-DD HH24:MI'), (select string_agg(k,',' order by k) from jsonb_object_keys(payload) k), left(md5(coalesce(payload->>'routineId', payload->>'routine_id', payload->>'id', payload::text)),8), (replace_key is not null) from sticks_jobs where state='queued' order by available_at"
+echo "-- routine runs in the week: routines with 2 or more runs in the same minute"
+eq "select count(*) from (select \"routineId\", date_trunc('minute',\"createdAt\") m, count(*) c from runs where \"routineId\" is not null and \"createdAt\" >= '2026-12-19 12:07+00' group by 1,2 having count(*)>1) x"
+eq "select count(*), count(distinct \"routineId\") from runs where \"routineId\" is not null and \"createdAt\" >= '2026-12-19 12:07+00'"
 echo "== end $MARK =="
