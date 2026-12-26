@@ -1,0 +1,142 @@
+# Copyright (c) 2026 ROKCT INTELLIGENCE (PTY) LTD
+# Licensed under the GNU Affero General Public License v3. See LICENSE.
+"""A changed AI key goes into the model gateway alone (scripts/load_ai_key.sh).
+
+Runs the real script beside stand-ins for docker, curl and journalctl. `bad` in the state folder says which step fails:
+provider (the new key is refused), up (the gateway never gets healthy with the new key), call (the call through it fails)."""
+import os
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "load_ai_key.sh"
+OLD, NEW = "old-key-0123456789abcdef", "new-key-0123456789abcdef"
+
+DOCKER = r"""#!/usr/bin/env bash
+echo "docker $*" >>"$FAKE/calls"
+bad=$(cat "$FAKE/bad" 2>/dev/null)
+live=$(cat "$FAKE/live")
+case "$1" in
+compose) sed -n 's/^GATEWAY_ANTHROPIC_KEY=//p' gateway.env >"$FAKE/live"; [ -e "$FAKE/also" ] && echo later >"$FAKE/hub"; true ;;
+ps) echo x ;;
+inspect) case "$*" in *Health*) echo healthy ;; *) printf '/hub %s\n/sticks-engine-model-gateway-1 %s\n' "$(cat "$FAKE/hub")" "$RANDOM" ;; esac ;;
+exec)
+  case "$*" in
+  *wget*) [ "$bad" != up ] || [ "$live" = old-key-0123456789abcdef ] ;;
+  *) if [ "$bad" = call ]; then printf '{"error":{"message":"Your credit balance is too low %s"}}\n400' "$live"; else printf '{}\n200'; fi ;;
+  esac ;;
+esac
+"""
+CURL = r"""#!/usr/bin/env bash
+echo "curl $*" >>"$FAKE/calls"
+cat >"$FAKE/curl-stdin"
+if [ "$(cat "$FAKE/bad" 2>/dev/null)" = provider ]; then printf '{"error":{}}\n401'; else printf '{}\n200'; fi
+"""
+JOURNAL = r"""#!/usr/bin/env bash
+cat <<'L'
+10.0.0.2 - - [26/Dec/2026:05:00:00 +0000] "POST /anthropic/v1/messages HTTP/1.1" 200 12 "-" "node" "-"
+10.0.0.2 - - [26/Dec/2026:05:01:00 +0000] "POST /anthropic/v1/messages HTTP/1.1" 401 12 "-" "node" "-"
+10.0.0.2 - - [26/Dec/2026:05:01:00 +0000] "POST /anthropic/v1/messages HTTP/1.1" 401 12 "-" "curl/8" "-"
+L
+"""
+
+
+class LoadKey(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = pathlib.Path(tmp.name)
+        self.root = self.dir / "platform"
+        self.root.mkdir()
+        self.env = self.root / "gateway.env"
+        self.env.write_text(f"GATEWAY_ANTHROPIC_KEY={OLD}\nGATEWAY_GROQ_KEY=groq\n")
+        self.env.chmod(0o600)
+        (self.dir / "live").write_text(OLD + "\n")
+        (self.dir / "hub").write_text("earlier\n")
+        bin_ = self.dir / "bin"
+        bin_.mkdir()
+        for name, text in (("docker", DOCKER), ("curl", CURL), ("journalctl", JOURNAL)):
+            (bin_ / name).write_text(text)
+            (bin_ / name).chmod(0o755)
+
+    def run_it(self, mode, key=NEW, bad=""):
+        (self.dir / "bad").write_text(bad)
+        env = {**os.environ, "PATH": f"{self.dir}/bin:{os.environ['PATH']}", "FAKE": str(self.dir),
+               "LOAD_KEY_ROOT": str(self.root), "LOAD_KEY_LOCK": str(self.dir / "lock"),
+               "LOAD_KEY_SWITCH_STATE": str(self.dir / "switch"), "LOAD_KEY_WAIT": "0"}
+        r = subprocess.run(["bash", str(SCRIPT), mode], input=key + "\n", capture_output=True, text=True, env=env)
+        out = r.stdout + r.stderr
+        calls = (self.dir / "calls").read_text() if (self.dir / "calls").exists() else ""
+        for secret in (OLD, NEW):
+            self.assertNotIn(secret, out)
+            self.assertNotIn(secret, calls)
+        self.composed = "docker compose" in calls
+        self.calls = calls
+        return r.returncode, out
+
+    def old_stands(self):
+        self.assertIn(OLD, self.env.read_text())
+        self.assertEqual((self.dir / "live").read_text().strip(), OLD)
+        self.assertEqual([p.name for p in self.root.iterdir()], ["gateway.env"])
+
+    def test_look_changes_nothing(self):
+        rc, out = self.run_it("look")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("another key than the server: yes", out)
+        self.assertIn("1 worked, 1 with code 401\n", out)
+        self.assertFalse(self.composed)
+        self.old_stands()
+
+    def test_load(self):
+        rc, out = self.run_it("load")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.env.read_text(), f"GATEWAY_ANTHROPIC_KEY={NEW}\nGATEWAY_GROQ_KEY=groq\n")
+        self.assertEqual(self.env.stat().st_mode & 0o777, 0o600)
+        self.assertEqual((self.dir / "live").read_text().strip(), NEW)
+        self.assertEqual([p.name for p in self.root.iterdir()], ["gateway.env"])
+        self.assertIn("Nothing else was restarted", out)
+        self.assertIn("up -d --no-deps --pull never model-gateway\n", self.calls)
+
+    def test_a_restart_beside_it_is_said(self):
+        (self.dir / "also").touch()
+        self.assertIn("another container started", self.run_it("load")[1])
+
+    def test_a_refused_key_never_goes_in(self):
+        rc, out = self.run_it("load", bad="provider")
+        self.assertEqual(rc, 2, out)
+        self.assertFalse(self.composed)
+        self.old_stands()
+
+    def test_the_old_key_comes_back(self):
+        for bad, words in (("up", "did not come up with the new key"), ("call", "no credit on the account")):
+            with self.subTest(bad):
+                rc, out = self.run_it("load", bad=bad)
+                self.assertEqual(rc, 1, out)
+                self.assertIn(words, out)
+                self.assertIn("The old key is back", out)
+                self.old_stands()
+
+    def test_the_same_key_restarts_nothing(self):
+        rc, out = self.run_it("load", key=OLD)
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(self.composed)
+
+    def test_never_beside_an_update(self):
+        with open(self.dir / "lock", "w") as held:
+            import fcntl
+            fcntl.flock(held, fcntl.LOCK_EX)
+            rc, out = self.run_it("load")
+        self.assertEqual(rc, 2)
+        self.assertIn("an update is running", out)
+        self.old_stands()
+
+    def test_no_key_or_half_a_switch(self):
+        self.assertEqual(self.run_it("load", key="")[0], 2)
+        (self.dir / "switch").write_text("phase=running\n")
+        self.assertEqual(self.run_it("load")[0], 2)
+        self.old_stands()
+
+
+if __name__ == "__main__":
+    unittest.main()

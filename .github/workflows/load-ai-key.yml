@@ -1,0 +1,88 @@
+name: Load AI key
+
+# Carries a changed AI provider key (Occultation production.env, STICKS_GATEWAY_ANTHROPIC_KEY) into the live model
+# gateway and starts only the gateway again (platform/scripts/load_ai_key.sh; Ray 2026-12-26: "Yes, load the new key").
+# No hub, engine, website or other setting goes along. A whole hub update does the same as part of its work.
+#  - live: only by hand (write access needed), from main, and never beside a hub update. The repo is public and so are
+#    its run logs: yes/no, counts and fixed words only.
+#  - code: the script on a made-up server, for pull requests that change it.
+on:
+  pull_request:
+    paths: [".github/workflows/load-ai-key.yml", "platform/scripts/load_ai_key.sh",
+            "platform/scripts/tests/test_load_ai_key.py"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "look changes nothing; load puts the new key in and restarts only the model gateway"
+        required: true
+        default: look
+        type: choice
+        options: [look, load]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: load-ai-key-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  code:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: shellcheck -S warning platform/scripts/load_ai_key.sh
+      - run: python3 platform/scripts/tests/test_load_ai_key.py -v
+
+  live:
+    if: github.repository == 'RokctAI/PlatformStack' && github.event_name == 'workflow_dispatch' && github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: No hub update is running or waiting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?per_page=20" \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          [ "$n" = 0 ] || { echo "::error::A hub update is running or waiting; it loads the key itself."; exit 1; }
+
+      - name: Checkout Occultation for the key and the VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Look at the key, or load it
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -o pipefail
+          . platform/scripts/vps_ssh.sh
+          case "$ACTION" in look | load) ;; *) exit 2 ;; esac
+          # Read as build.yml reads it. Masked first; it goes to the server over stdin only.
+          key=$(grep -E '^STICKS_GATEWAY_ANTHROPIC_KEY=' "$ENV_FILE" | tail -1 | cut -d= -f2- | sed 's/\r$//; s/^"\(.*\)"$/\1/')
+          [ -n "$key" ] || { echo "::error::No STICKS_GATEWAY_ANTHROPIC_KEY in production.env; nothing changed."; exit 1; }
+          echo "::add-mask::$key"
+          admin_login
+          # The script goes along for this one call and leaves nothing on the server.
+          script=$(base64 -w0 platform/scripts/load_ai_key.sh)
+          printf '%s\n' "$key" |
+            ADMIN_RUN "f=\$(mktemp) && printf %s $script | base64 -d >\$f && bash \$f $ACTION; rc=\$?; rm -f \$f; exit \$rc"
