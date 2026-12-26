@@ -1,0 +1,26 @@
+name: Search check
+
+# Starts the Sticks' own web search on this throwaway runner, as the server update does, and asks it a few questions.
+on:
+  pull_request:
+    paths:
+      - 'platform/docker-compose.sticks-engine.yml'
+      - 'platform/scripts/search_up.sh'
+      - 'platform/scripts/search/**'
+      - 'platform/scripts/deploy_master_control_plane.sh'
+      - 'platform/scripts/tests/test_search_up.py'
+      - '.github/workflows/search-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: The search starts, answers the engine only, keeps no words, and never holds up an update
+        run: ROKCT_SEARCH_DRILL=1 python3 platform/scripts/tests/test_search_up.py -v
