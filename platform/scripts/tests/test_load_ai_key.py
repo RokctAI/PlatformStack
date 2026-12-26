@@ -23,11 +23,13 @@ compose)
   case "$*" in *--hash*) echo "model-gateway $(cat "$FAKE/hash")"; exit 0 ;; esac
   sed -n 's/^GATEWAY_ANTHROPIC_KEY=//p' gateway.env >"$FAKE/live"; [ -e "$FAKE/also" ] && echo later >"$FAKE/hub"; true ;;
 ps) echo x ;;
-inspect) case "$*" in *config-hash*) echo same ;; *Health*) echo healthy ;; *) printf '/hub %s\n/sticks-engine-model-gateway-1 %s\n' "$(cat "$FAKE/hub")" "$RANDOM" ;; esac ;;
+image) cat "$FAKE/image" ;;
+inspect) case "$*" in *config-hash*) echo same ;; *.Image*) echo "$IMG" ;; *Health*) echo healthy ;; *) printf '/hub %s\n/sticks-engine-model-gateway-1 %s\n' "$(cat "$FAKE/hub")" "$RANDOM" ;; esac ;;
 exec)
   case "$*" in
   *printenv*) echo "$live" ;;
   *"command -v curl"*) [ "$bad" = tools ] || echo yes ;;
+  *envsubst*) [ "$bad" != template ] ;;
   *wget*) [ "$bad" != up ] || [ "$live" = old-key-0123456789abcdef ] ;;
   *) if [ -e "$FAKE/stop" ]; then kill -"$(cat "$FAKE/stop")" "$(cat "$FAKE/pid")"; rm "$FAKE/stop"; fi
     if [ "$bad" = call ]; then printf '{"error":{"message":"Your credit balance is too low %s"}}\n400' "$live"; else printf '{}\n200'; fi ;;
@@ -61,6 +63,7 @@ class LoadKey(unittest.TestCase):
         (self.dir / "live").write_text(OLD + "\n")
         (self.dir / "hub").write_text("earlier\n")
         (self.dir / "hash").write_text("same\n")
+        (self.dir / "image").write_text("img\n")
         bin_ = self.dir / "bin"
         bin_.mkdir()
         for name, text in (("docker", DOCKER), ("curl", CURL), ("journalctl", JOURNAL)):
@@ -71,7 +74,7 @@ class LoadKey(unittest.TestCase):
         (self.dir / "bad").write_text(bad)
         env = {**os.environ, "PATH": f"{self.dir}/bin:{os.environ['PATH']}", "FAKE": str(self.dir),
                "LOAD_KEY_ROOT": str(self.root), "LOAD_KEY_LOCK": str(self.dir / "lock"),
-               "LOAD_KEY_SWITCH_STATE": str(self.dir / "switch"), "LOAD_KEY_WAIT": "0"}
+               "LOAD_KEY_SWITCH_STATE": str(self.dir / "switch"), "LOAD_KEY_WAIT": "0", "IMG": "img"}
         # Python ignores SIGPIPE and hands that on; the server's shell doesn't.
         r = subprocess.Popen(["bash", str(SCRIPT), mode], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, env=env, restore_signals=True)
@@ -139,13 +142,14 @@ class LoadKey(unittest.TestCase):
         self.assertNotIn("already", out)
 
     def test_refused_when_more_would_change(self):
-        for what in ("hash", "tools", "copy"):
+        for what in ("hash", "tools", "template", "image", "copy"):
             with self.subTest(what):
                 (self.dir / "hash").write_text("other\n" if what == "hash" else "same\n")
+                (self.dir / "image").write_text("other\n" if what == "image" else "img\n")
                 copy = self.root / "gateway.env.before-key"
                 if what == "copy":
                     copy.write_text("kept\n")
-                self.assertEqual(self.run_it("load", bad="tools" if what == "tools" else "")[0], 2)
+                self.assertEqual(self.run_it("load", bad=what if what in ("tools", "template") else "")[0], 2)
                 self.assertFalse(self.composed)
                 if what == "copy":
                     self.assertEqual(copy.read_text(), "kept\n")

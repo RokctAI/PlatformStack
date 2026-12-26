@@ -76,7 +76,11 @@ jobs:
         run: |
           # Never a server that an update hasn't met before: the key goes there.
           [ -s .vps-known-hosts/master ] || { echo "::error::The server's host key is not at hand; nothing changed."; exit 1; }
-          . platform/scripts/vps_ssh.sh
+          # Only its admin login: the part after this line can renew the deploy login's files on the server.
+          stop='^# Deploy login: the key from MASTER_VPS_DEPLOY_KEY_B64'
+          [ "$(grep -c "$stop" platform/scripts/vps_ssh.sh)" = 1 ] || { echo "::error::vps_ssh.sh has changed; nothing changed on the server."; exit 1; }
+          sed "/$stop/,\$d" platform/scripts/vps_ssh.sh >"$RUNNER_TEMP/admin_login.sh"
+          . "$RUNNER_TEMP/admin_login.sh"
           case "$ACTION" in look | load) ;; *) exit 2 ;; esac
           # Read as build.yml reads it. Masked first; it goes to the server over stdin only.
           key=$(grep -E '^STICKS_GATEWAY_ANTHROPIC_KEY=' "$ENV_FILE" | tail -1 | cut -d= -f2- | sed 's/\r$//; s/^"\(.*\)"$/\1/')

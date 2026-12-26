@@ -114,6 +114,12 @@ only_key=yes
 if [ "$stored" = "$old" ]; then
   now=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$GATEWAY" 2>/dev/null)
   [ -n "$now" ] && [ "$("${compose[@]}" config --hash model-gateway 2>/dev/null)" = "model-gateway $now" ] || only_key=no
+  # The same image, and the same nginx settings as it made from the template when it started.
+  now=$(docker inspect -f '{{.Image}}' "$GATEWAY" 2>/dev/null)
+  [ -n "$now" ] && [ "$(docker image inspect -f '{{.Id}}' "$(docker inspect -f '{{.Config.Image}}' "$GATEWAY")" 2>/dev/null)" = "$now" ] || only_key=no
+  # shellcheck disable=SC2016 # expanded inside the container
+  docker exec "$GATEWAY" sh -c 'names=$(env | sed -n "s/^\(GATEWAY_[A-Z_]*\)=.*/\${\1}/p" | tr "\n" " ")
+    envsubst "$names" </etc/nginx/templates/default.conf.template | cmp -s - /etc/nginx/conf.d/default.conf' >/dev/null 2>&1 || only_key=no
 else
   only_key=unknown
 fi
