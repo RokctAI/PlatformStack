@@ -35,8 +35,8 @@ WRAPPER = ROOT / "platform/scripts/pulsar_deploy_run.sh"
 WORKFLOWS = ROOT / ".github/workflows"
 TODAY = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
 SWITCH, BACK = "switch " + TODAY, "go back " + TODAY
-SECRET = "admin-password-not-for-logs"
-ENV = "DB_PASSWORD=db-password-not-for-logs\nADMIN_EMAIL=owner@example.org\nADMIN_PASSWORD=%s\n" % SECRET
+NOT_FOR_LOGS = "admin-password-not-for-logs"
+ENV = "DB_PASSWORD=db-password-not-for-logs\nADMIN_EMAIL=owner@example.org\nADMIN_PASSWORD=%s\n" % NOT_FOR_LOGS
 ENGINE_ENV = "HUB_ADMIN_EMAIL=owner@example.org\nSTICKS_HUB_SITE=platform.usesticks.com\n"
 
 FAKE_DOCKER = r"""#!/usr/bin/env -S python3 -SE
@@ -200,7 +200,7 @@ class Switch(unittest.TestCase):
     def run_it(self, *args, **extra):
         r = subprocess.run(["bash", str(SCRIPT), *args], env=dict(self.env, **extra), capture_output=True, text=True, timeout=120)
         self.out = r.stdout + r.stderr
-        for word in (SECRET, "db-password-not-for-logs", "owner@example.org", "p_hub_1"):
+        for word in (NOT_FOR_LOGS, "db-password-not-for-logs", "owner@example.org", "p_hub_1"):
             self.assertNotIn(word, self.out)
         return r.returncode
 
@@ -354,7 +354,7 @@ class Switch(unittest.TestCase):
                          ("sticks-platforms sp.usesticks.com", True, True, True, False, 0))
         env = self.env_now()
         for want in ("PULSAR_MULTI_TENANT=1", "PULSAR_TENANT_BASE_DOMAIN=usesticks.com", "BUSINESS_BASE_DOMAIN=usesticks.com",
-                     "ADMIN_PASSWORD=" + SECRET):
+                     "ADMIN_PASSWORD=" + NOT_FOR_LOGS):
             self.assertIn(want, env)
         # Sign-up and PayFast keep the platform's address (queue item 259): no other one is set, and no website change follows.
         self.assertNotIn("HUB_PUBLIC_URL", str(env))
@@ -377,7 +377,7 @@ class Switch(unittest.TestCase):
             last = next(i for i, c in enumerate(calls) if i > last and re.search(word, c))
             at.append(last)
         self.assertEqual(at, sorted(at))
-        self.assertFalse(any("api/method/login" in c and SECRET in c for c in calls))
+        self.assertFalse(any("api/method/login" in c and NOT_FOR_LOGS in c for c in calls))
 
     def test_it_does_not_run_twice(self):
         self.run_it("switch", SWITCH)

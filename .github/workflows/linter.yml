@@ -25,4 +25,25 @@ jobs:
       copyright-text: "Rokct Intelligence (pty) Ltd."
     secrets: inherit
 
-
+  # The same look at the code that "Build (Smart)" takes after a merge, where a finding marks a finished server update as
+  # failed. Here it shows on the pull request, while it can still be mended.
+  code-scan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/shared-workflows
+          ref: main
+          path: .shared-workflows
+          persist-credentials: false
+      - name: Scan the code
+        run: python3 .shared-workflows/scripts/compliance_scanner.py
+      - name: Look over the workflow files
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
