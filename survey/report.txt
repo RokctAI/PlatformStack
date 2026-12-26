@@ -1,22 +1,21 @@
 creds_source=production.env host_set=y user_set=y pass_set=y
 Warning: Permanently added '<HOST>' (ED25519) to the list of known hosts.
-== item 85 week read pass 2 (read-only), marker item85w-1798289082, 2026-12-26T12:44:42Z ==
+== item 85 week read pass 3 (read-only), marker item85w-1798290128, 2026-12-26T13:02:08Z ==
 platform-app-133 platform-db-1 platform-hub-cert-1 platform-hub-mail-1 platform-juvo-shell-1 platform-ocr-1 platform-redis-1 platform-site-hosting-1 platform-site-juvo-platforms-1 platform-site-polaris-1 platform-site-rokctai-1 platform-site-sticks-1 platform-site-supacharge-1 platform-site-telephony-1 rokct-ingress rokct-sticks-engine sticks-engine-model-gateway-1 
 engine=rokct-sticks-engine
 started 2026-12-24T09:45:20.598358692Z restarts 0
   candidate platform-db-1/sticks_shared
 engdb=platform-db-1 engine_db=sticks_shared
--- queued durable jobs: name | queue | attempts/max | due | created | updated | last error (first line)
-routine.wakeup |  | 0/25 | 12-28 06:00 | 12-21 05:59 | 12-21 06:00 | 
-routine.wakeup |  | 0/25 | 12-28 06:00 | 12-21 05:59 | 12-21 06:00 | 
-routine.wakeup |  | 0/25 | 12-28 07:00 | 12-21 07:00 | 12-21 07:00 | 
-routine.wakeup |  | 0/25 | 12-28 07:00 | 12-21 06:59 | 12-21 07:00 | 
-routine.wakeup |  | 0/25 | 12-28 07:30 | 12-25 07:30 | 12-25 07:30 | 
-routine.wakeup |  | 0/25 | 12-28 07:30 | 12-25 07:30 | 12-25 07:30 | 
-routine.wakeup |  | 0/25 | 01-01 15:00 | 12-25 15:00 | 12-25 15:00 | 
-routine.wakeup |  | 0/25 | 01-01 15:00 | 12-25 14:59 | 12-25 15:00 | 
--- latest model out-of-credit run
-12-26 03:14
--- latest completed run
-12-26 00:45 | 1
-== end item85w-1798289082 ==
+-- queued routine wakeups: due | payload keys | routine id (hashed) | replace key set
+12-28 06:00 | __rakazoLog,routineId,scheduledFor | 9a2c0b70 | t
+12-28 06:00 | __rakazoLog,routineId,scheduledFor | e89f8bf5 | t
+12-28 07:00 | __rakazoLog,routineId,scheduledFor | bbd01a7b | t
+12-28 07:00 | __rakazoLog,routineId,scheduledFor | 36669cca | t
+12-28 07:30 | __rakazoLog,routineId,scheduledFor | c1c95fb3 | t
+12-28 07:30 | __rakazoLog,routineId,scheduledFor | 8de108db | t
+01-01 15:00 | __rakazoLog,routineId,scheduledFor | 1f33627c | t
+01-01 15:00 | __rakazoLog,routineId,scheduledFor | 2eeb8a5c | t
+-- routine runs in the week: routines with 2 or more runs in the same minute
+0
+29 | 11
+== end item85w-1798290128 ==
