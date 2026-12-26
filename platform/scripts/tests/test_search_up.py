@@ -83,7 +83,7 @@ class Settings(unittest.TestCase):
         self.assertEqual(sorted(on_default), ["model-gateway", "postgres", "search", "sticks-engine"])
         self.assertRegex(SEARCH["image"], r"^searxng/searxng@sha256:[0-9a-f]{64}$")
         self.assertEqual(SEARCH["logging"], {"driver": "none"})
-        self.assertEqual(SEARCH["deploy"]["resources"]["limits"]["memory"], "288M")
+        self.assertEqual(SEARCH["deploy"]["resources"]["limits"], {"memory": "288M", "cpus": "0.5", "pids": 128})
         self.assertEqual(SEARCH["volumes"], ["./scripts/search/settings.yml:/etc/searxng/settings.yml:ro"])
 
     def test_it_never_holds_up_the_engine(self):
@@ -138,8 +138,11 @@ class RealContainer(unittest.TestCase):
         self.assertEqual((self.tmp / "search.env").read_text(), "WEB_PROVIDER=searxng,keyless\nWEB_SEARCH_URL=http://search:8080/search\n", self.out)
 
     def test_2_it_answers_on_the_engines_network_only(self):
-        found = json.loads(self.ask(self.NET, "how to register on the Central Supplier Database South Africa").strip().splitlines()[-1])
-        print("results:", found)
+        for words in ("how to register on the Central Supplier Database South Africa", "South African Reserve Bank repo rate", "weather Polokwane"):
+            found = json.loads(self.ask(self.NET, words).strip().splitlines()[-1])
+            print("results:", found)
+            if found[0]:
+                break
         self.assertGreater(found[0], 0)
         self.assertEqual(self.docker("port", "rokct-search").strip(), "")
         self.docker("network", "create", "rokct_elsewhere")

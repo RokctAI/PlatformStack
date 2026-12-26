@@ -151,8 +151,8 @@ services:
         limits:
           memory: 288M
           cpus: "0.5"
+          pids: 128
     memswap_limit: 288M
-    pids_limit: 128
     # The first to go when the server runs out of memory.
     oom_score_adj: 1000
     security_opt: ["no-new-privileges:true"]

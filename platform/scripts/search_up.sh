@@ -24,7 +24,10 @@ without() { # reason: the engine keeps the search it had before
 grep -q '^STICKS_SEARCH_SECRET=.' "$env_file" 2>/dev/null ||
   printf 'STICKS_SEARCH_SECRET=%s\n' "$(openssl rand -hex 32)" >>"$env_file" || without "its key could not be written"
 timeout 300 "${compose[@]}" pull -q search >/dev/null 2>&1 || true # the image may be here already: starting it decides
-timeout 120 "${compose[@]}" up -d --no-deps search >/dev/null 2>&1 || without "our own search did not start"
+said=$(timeout 120 "${compose[@]}" up -d --no-deps search 2>&1) || {
+  printf '%s\n' "$said" | tail -3 # docker's own words: nobody has searched for anything yet
+  without "our own search did not start"
+}
 end=$((SECONDS + wait_s))
 until [ "$(docker inspect -f '{{.State.Health.Status}}' "$name" 2>/dev/null)" = healthy ]; do
   [ $SECONDS -lt $end ] || without "our own search did not become healthy"
