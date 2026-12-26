@@ -29,7 +29,8 @@ Placeholders read only the Flutter section (above ##########END_FLUTTER#########
 which is public anyway; nothing below it can reach a site.
 
 A line whose value ends up empty is left out, so the site's own default applies.
-Values are never printed.
+Values are never printed. For each website the log says which switches of a short list (SWITCHES)
+are filled in, yes or no only: this repo and its logs are public. (agent queue item 817)
 
   python3 platform/scripts/site_env.py <production.env> <out dir>
 """
@@ -46,6 +47,14 @@ FLUTTER_END = "##########END_FLUTTER##########"
 REF = re.compile(r"\$\{([A-Z][A-Z0-9_]*)\}")
 LINE = re.compile(r"^([A-Z][A-Z0-9_]*)=(.*)$")
 AUTH_BASE_KEYS = ("AUTH_URL", "NEXTAUTH_URL")
+# What a website can do only once these are filled in (all of them), as RokctAI/hardware hosting/nextjs reads them.
+SWITCHES = (
+    ("emails", ("SMTP_USER", "SMTP_PASS")),
+    ("card payments", ("PAYFAST_MERCHANT_ID", "PAYFAST_MERCHANT_KEY")),
+    ("bank account to pay into", ("STUDIO_BANK_ACCOUNT",)),
+    ("PayShap", ("STUDIO_PAYSHAP_ID",)),
+    ("Capitec QR code", ("STUDIO_CAPITEC_QR_URL",)),
+)
 
 
 def parse(text):
@@ -104,6 +113,14 @@ def render(site, values, block):
     return "\n".join(out) + ("\n" if out else "")
 
 
+def switches(site, env):
+    """"emails yes, card payments no, ..." for one website, from its env file's text. Never a value."""
+    filled = {k for k, _, v in (line.partition("=") for line in env.splitlines()) if v.strip()}
+    if site.get("mail"):  # "mail": true: the server adds a login of its own after this (pulsar_deploy_run.sh site-mail)
+        filled |= {"SMTP_USER", "SMTP_PASS"}
+    return ", ".join(f"{what} {'yes' if filled.issuperset(keys) else 'no'}" for what, keys in SWITCHES)
+
+
 def main(argv):
     if len(argv) != 3:
         raise SystemExit(__doc__)
@@ -112,9 +129,12 @@ def main(argv):
     out.mkdir(parents=True, exist_ok=True)
     for s in sites_mod.load():
         p = out / f"{s['name']}.env"
-        p.write_text(render(s, values, block))
+        env = render(s, values, block)
+        p.write_text(env)
         p.chmod(0o600)
-        print(f"{s['name']}: {p.read_text().count(chr(10))} key(s)")
+        print(f"{s['name']}: {env.count(chr(10))} key(s)")
+        if not s.get("static"):  # a static website runs no server that could read them
+            print(f"  filled in: {switches(s, env)}")
 
 
 if __name__ == "__main__":
