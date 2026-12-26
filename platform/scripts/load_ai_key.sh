@@ -71,7 +71,7 @@ ask_gateway() { # one small call as the engine makes it: from its container, wit
 
 calls_since() { # how the engine's own calls went, from the gateway's log; our own small calls (curl) are left out
   journalctl CONTAINER_NAME="$GATEWAY" --since "$1" -o cat --no-pager 2>/dev/null |
-    awk '/"POST \/anthropic\// && !/curl\// { split($0, q, "\""); split(q[3], s, " "); if (s[1] ~ /^2/) ok++; else bad[s[1]]++ }
+    awk '/"POST \/anthropic\// && !/curl\// { split($0, q, "\""); split(q[3], s, " "); if (s[1] !~ /^[0-9]+$/) next; if (s[1] ~ /^2/) ok++; else bad[s[1]]++ }
       END { printf "%d worked", ok; for (c in bad) printf ", %d with code %s", bad[c], c; print "" }'
 }
 
@@ -109,21 +109,18 @@ old=$(print_of "$old")
 same=no
 [ "$new_print" != "$stored" ] || [ "$new_print" != "$old" ] || same=yes
 echo "The settings file holds another key than the gateway works with: $([ "$new_print" = "$old" ] && echo no || echo yes)"
-# Compose starts it anew with all that is in its files, so nothing but the key may differ from what runs.
-only_key=yes
-if [ "$stored" = "$old" ]; then
-  now=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$GATEWAY" 2>/dev/null)
-  [ -n "$now" ] && [ "$("${compose[@]}" config --hash model-gateway 2>/dev/null)" = "model-gateway $now" ] || only_key=no
-  # The same image, and the same nginx settings as it made from the template when it started.
-  now=$(docker inspect -f '{{.Image}}' "$GATEWAY" 2>/dev/null)
-  [ -n "$now" ] && [ "$(docker image inspect -f '{{.Id}}' "$(docker inspect -f '{{.Config.Image}}' "$GATEWAY")" 2>/dev/null)" = "$now" ] || only_key=no
-  # shellcheck disable=SC2016 # expanded inside the container
-  docker exec "$GATEWAY" sh -c 'names=$(env | sed -n "s/^\(GATEWAY_[A-Z_]*\)=.*/\${\1}/p" | tr "\n" " ")
-    envsubst "$names" </etc/nginx/templates/default.conf.template | cmp -s - /etc/nginx/conf.d/default.conf' >/dev/null 2>&1 || only_key=no
-else
-  only_key=unknown
-fi
-echo "Nothing but the key would change on the gateway: $only_key"
+# Compose starts it anew with all that is in its files, so nothing but the key may differ from what runs. Compose itself
+# says so: with the files as they are it would leave the gateway running. (`config --hash` is no answer: on the server
+# it differs from the label of a container that compose leaves alone.) Then the nginx settings, which compose doesn't see.
+plan=$("${compose[@]}" up -d --dry-run --no-deps --pull never model-gateway 2>&1)
+as_is=no
+if grep -q "$GATEWAY Running" <<<"$plan" && ! grep -qiE 'recreat|creat(e|ed)$|starting' <<<"$plan"; then as_is=yes; fi
+# shellcheck disable=SC2016 # expanded inside the container
+template=$(docker exec "$GATEWAY" sh -c 'names=$(env | sed -n "s/^\(GATEWAY_[A-Z_]*\)=.*/\${\1}/p" | tr "\n" " ")
+  envsubst "$names" </etc/nginx/templates/default.conf.template | cmp -s - /etc/nginx/conf.d/default.conf && echo yes' 2>/dev/null)
+only_key=no
+[ "$stored" = "$old" ] && [ "$as_is" = yes ] && [ "$template" = yes ] && only_key=yes
+echo "Nothing but the key would change on the gateway: $only_key (its file holds the key it works with: $([ "$stored" = "$old" ] && echo yes || echo no), its settings are as it started: $as_is, its nginx settings too: ${template:-no})"
 # shellcheck disable=SC2016 # expanded inside the container
 tools=$(docker exec "$ENGINE" sh -c 'command -v curl >/dev/null && [ -s /data/secrets/gateway_key ] && [ -n "$STICKS_GATEWAY_URL" ] && echo yes' 2>/dev/null)
 echo "The engine's container can make the small call: ${tools:-no}"
