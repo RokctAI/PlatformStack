@@ -36,6 +36,11 @@ Set `"mail": true` on a site whose forms send mail (Cortex's order form first). 
 its own on our mail server, made and kept on the VPS (`sites/.mail_login_<name>`), as `SMTP_HOST`, `SMTP_PORT`,
 `SMTP_USER` and `SMTP_PASS`. "Mail check" (diag) says per website whether it can send; it sends nothing itself.
 
+## A website that leaves enquiries in its own business
+`STUDIO_BACKEND_URL` in a site's `env` names its business's address in Sticks: Cortex's briefs and orders are kept there as
+enquiries, beside the emails (Ray 2026-12-23). Set it only when that business is there and has hosting unlocked, which switches
+its enquiries on; until then every email to the team says that the enquiry may not be in Sticks. No key goes with it.
+
 ## Not done yet
 Sites run all the time; there is no stop-when-idle. At about 150-250 MB per site, 9 sites
 fit on an 8 GB VPS beside the hub. Start-on-demand is the next step if many more sites come.

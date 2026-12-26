@@ -93,6 +93,7 @@ services:
       - SITE_SHOTS_REPO=RokctAI/hosting
       - ROKCT_INNER_ORIGIN=http://hub-app:8000
       - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
+      - STUDIO_BACKEND_URL=https://cortex.usesticks.com
     networks:
       rokct_tenants:
         aliases:
