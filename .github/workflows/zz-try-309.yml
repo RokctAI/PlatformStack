@@ -1,0 +1,32 @@
+name: Try-out for item 309 (temporary, goes before the pull request)
+on:
+  push:
+    branches: [ rokct/project-thread-zwjd9e ]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  # The try-out of a hub as every update gets it, on a throwaway computer, with the images that are live now. Nothing is
+  # built, pushed or deployed.
+  upgrade-test:
+    uses: RokctAI/shared-workflows/.github/workflows/universal-upgrade-test.yml@017822602e17e124bc6e8dafdf38a7693c791da0
+    with:
+      current_version: "2.5.107"
+      engine: pulsar
+      compose_file: docker-compose.pulsar.yml
+      hub_package: pulsar-hub
+      hub_site: hub.localhost
+      pre_deploy_command: 'docker network create rokct_tenants 2>/dev/null || true'
+    secrets: inherit
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/shared-workflows
+          ref: claude/scanner-commonpath
+          path: .shared-workflows
+      - run: python3 .shared-workflows/scripts/compliance_scanner.py
+      - run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
