@@ -69,6 +69,7 @@ export -f ghcr_compose
 #  - An update has a time limit. One that hangs is stopped there and the next one goes.
 #  - What comes on stdin is read whole before the turn is asked for, so a slow line holds nobody up.
 LOCK=/run/rokct-deploy.lock
+BACKUP_LOOK=/usr/local/lib/rokct-backup/look.sh
 # now: whose turn it is; hub-files-in: the hub update's files are here, it follows at once
 TURNS=/run/rokct-turns
 UPDATE_LOG=/var/log/rokct-updates.log
@@ -1249,6 +1250,16 @@ DOORS
   [ "$n" -eq 0 ] || look="${look:+$look; }other doors open: $n"
   echo "needs a look: ${look:-nothing}"
   exit 0
+  ;;
+# Did the nightly backup and its Sunday restore test work, for the hub-check workflow and after each deploy (agent queue
+# item 900, backup/look.sh). It only reads. The run logs are public: yes/no, hours and days. Exits 1 when it needs a look.
+backup-check)
+  [ $# -eq 0 ] || die "backup-check takes nothing"
+  [ -x "$BACKUP_LOOK" ] || die "the nightly backup is not set up on this server"
+  bash "$BACKUP_LOOK" 2>/dev/null
+  rc=$?
+  [ "$rc" -le 1 ] || echo "backup check: could not run"
+  exit "$rc"
   ;;
 # Switch the firewall on for a few minutes. It goes off again by itself unless firewall-keep comes in time over a new
 # login, which proves that we still get in. Nothing of it outlives a restart of the server until then.

@@ -14,16 +14,20 @@ MIN_TABLES_WITH_ROWS=3
 TEST_NAME="rokct-restore-test-$$"
 
 trap 'log "FAILED at line $LINENO (exit $?)" >&2' ERR
+WELL=no WORK=
+cleanup() {
+  if [ -n "$WORK" ]; then
+    docker rm -f "$TEST_NAME" >/dev/null 2>&1 || true
+    rm -rf "${WORK:?}"
+  fi
+  ended restore "$WELL"
+}
+trap cleanup EXIT
 need_cmds docker git openssl python3 base64
 docker info >/dev/null 2>&1 || die "docker daemon is not reachable"
 load_secrets
 mkdir -p "$WORK_ROOT"
 WORK=$(mktemp -d "$WORK_ROOT/restore.XXXXXX")
-cleanup() {
-  docker rm -f "$TEST_NAME" >/dev/null 2>&1 || true
-  rm -rf "${WORK:?}"
-}
-trap cleanup EXIT
 
 if [ "$OFFSITE" = yes ]; then
   clone_backup_repo "$WORK/repo"
@@ -85,3 +89,4 @@ done <<<"$TABLES"
 [ "$WITH_ROWS" -ge "$MIN_TABLES_WITH_ROWS" ] || die "only $WITH_ROWS of the first tables have rows (need $MIN_TABLES_WITH_ROWS)"
 
 log "restore test PASSED for set $LATEST ($WITH_ROWS tables with rows)"
+WELL=yes

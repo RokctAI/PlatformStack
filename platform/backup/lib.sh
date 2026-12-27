@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared by backup.sh, restore_test.sh and install.sh. Sourced, never run directly.
+# Shared by backup.sh, restore_test.sh, look.sh and install.sh. Sourced, never run directly.
 # Secrets come from /etc/rokct/backup.env (root-only, written by install.sh from Occultation production.env via
 # platform/.env). The file is read line by line, never sourced, and values are never printed.
 
@@ -15,11 +15,22 @@ BACKUP_TZ=Africa/Johannesburg
 LOCAL_DIR=${ROKCT_BACKUP_LOCAL:-/var/backups/rokct/nightly}
 # shellcheck disable=SC2034
 LOCAL_KEEP=3
+STATE_DIR=${ROKCT_BACKUP_STATE:-/var/lib/rokct-backup}
+# shellcheck disable=SC2034
+HUB_APP_PREFIX=platform-app-
 
 log() { printf 'rokct-backup: %s\n' "$*"; }
 die() {
   printf 'rokct-backup: FAILED: %s\n' "$*" >&2
   exit 1
+}
+
+# How a run ended, for look.sh (agent queue item 900): called when backup.sh or restore_test.sh ends, however that comes.
+# A disk with no room left can't take it, and then the age of the last good run says so.
+ended() { # <backup|restore> <yes|no>
+  mkdir -p -m 0700 "$STATE_DIR" 2>/dev/null || return 0
+  { echo "$2" >"$STATE_DIR/$1-last"; } 2>/dev/null || true
+  [ "$2" != yes ] || { date +%s >"$STATE_DIR/$1-good"; } 2>/dev/null || true
 }
 
 # One update at a time (agent queue item 707): the same lock as the updates (scripts/pulsar_deploy_run.sh). A process of
