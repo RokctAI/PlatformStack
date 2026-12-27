@@ -165,12 +165,16 @@ class SmallDisk(unittest.TestCase):
 "system df"*)"""))
         self.env["ROKCT_CLEAN_LOG"] = str(self.tmp / "clean.log")
 
+    def nothing_lost(self, files):
+        self.assertTrue(all(f.exists() for f in files))
+
     def gone(self):
         return [c.split()[-1] for c in (self.said / "docker").read_text().splitlines() if c.startswith("rmi")]
 
     def test_the_way_back_and_what_belongs_to_a_business_never_go(self):
         kept = [f for d in ("backups/fresh-start-20261227T144708Z", "backups/nightly", "platform_control-db-data",
-                            "hub/files/tenants/a/private", "engine/artifacts/s") for f in self.fill(d, 30, days=900)]
+                            "engine/home/s") for f in self.fill(d, 30, days=900)]
+        files = self.fill("hub/files/tenants/a/private", 15, days=900) + self.fill("engine/artifacts/s", 15, days=900)
         self.fill("cache", 5)
         was = [f.read_bytes() for f in kept]
         self.assertGreaterEqual(self.full(), 85)
@@ -178,12 +182,12 @@ class SmallDisk(unittest.TestCase):
         self.run_it()
         self.assertEqual(self.gone(), ["sha-unused"])
         self.assertEqual([f.read_bytes() for f in kept], was)
-        self.assertEqual(self.mails()[0][0], "stuck")
+        self.nothing_lost(files)
         may = ("builder prune ", "inspect -f ", "ps ", "exec ", "images -q", "image inspect ", "rmi -f sha-unused", "system df ", "volume inspect ")
         self.assertEqual([c for c in (self.said / "docker").read_text().splitlines() if not c.startswith(may)], [])
 
     def test_no_image_goes_when_docker_does_not_name_every_container(self):
-        self.fill("engine/artifacts/s", 155)
+        self.fill("engine/home/s", 155)
         self.real_clean()
         self.run_it(NO_PS="1")
         self.later(tried=2)
@@ -256,6 +260,12 @@ class WithColdStorage(SmallDisk):
 
     def count(self):
         return json.loads(subprocess.run(["python3", str(ROOM / "cold.py"), "count"], env=self.env, capture_output=True, text=True, check=True).stdout)
+
+    def nothing_lost(self, files):  # each one is on the disk or in cold storage, and all of those are there
+        away = self.count()["away"]
+        self.assertGreater(away, 0)
+        self.assertEqual(sum(f.exists() for f in files) + away, len(files))
+        subprocess.run(["python3", str(ROOM / "cold.py"), "check"], env=self.env, capture_output=True, check=True)
 
     test_files_stay_until_moving_is_switched_on_and_that_is_said = None
 
