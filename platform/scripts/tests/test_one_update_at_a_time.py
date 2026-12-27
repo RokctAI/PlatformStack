@@ -144,7 +144,8 @@ NEVER_WAIT = {"version", "prepare-static", "is-new", "signup-diag", "test-custom
               "mail-diag", "mail-dkim",
               "one-site-rehearsal", "one-site-rehearsal-clean", "one-site-check", "one-site-status", "one-site-switch",
               "one-site-back", "server-check", "backup-check", "backup-now", "firewall-on", "firewall-keep", "firewall-start", "firewall-refresh",
-              "firewall-off", "doors-state", "guess-block-look", "guess-block-on", "guess-block-off"}
+              "firewall-off", "doors-state", "guess-block-look", "guess-block-on", "guess-block-off",
+              "fresh-look", "fresh-start", "fresh-settle", "fresh-back", "fresh-clear-old"}  # fresh_start.sh holds the lock itself
 
 
 class EveryAction(unittest.TestCase):

@@ -393,9 +393,22 @@ class FreshStart(unittest.TestCase):
         later = self.tmp / "backups/later.pgdump"
         time.sleep(1.1)
         later.write_text("x")
+        self.sql("postgres", "CREATE DATABASE rakazo_archive")
+        self.sql("postgres", "CREATE DATABASE p_x_moved_20261219t000000z")
+        sh("docker", "volume", "create", "fresh-test-old")
+        for name, label in (("fresh-test-old", "com.docker.compose.project=rakazo"), ("fresh-test-runs", "com.docker.compose.project=rakazo")):
+            sh("docker", "run", "-d", "--name", name, "--label", label, "-v", name + ":/old", "--entrypoint", "sleep", HUB, "600", check=True)
+            self.addCleanup(sh, "docker", "rm", "-f", name)
+            self.addCleanup(sh, "docker", "volume", "rm", "-f", name)
+        sh("docker", "stop", "-t", "1", "fresh-test-old")
         code, text = self.go("clear-old", "clear old " + self.words()[12:22])
         self.assertEqual(code, 0, text)
         self.assertEqual([p.name for p in (self.tmp / "backups").iterdir()], ["later.pgdump"])
+        self.assertIn("1 containers, 2 databases", text)
+        self.assertIn("still runs", text)
+        self.assertNotEqual(sh("docker", "volume", "inspect", "fresh-test-old").returncode, 0)
+        self.assertEqual(sh("docker", "volume", "inspect", "fresh-test-runs").returncode, 0)
+        self.assertEqual(self.sql("postgres", "SELECT count(*) FROM pg_database WHERE NOT datistemplate"), "3")
 
 
 if __name__ == "__main__":

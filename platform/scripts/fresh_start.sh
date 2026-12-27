@@ -26,7 +26,9 @@
 #   settle                afterwards, once our own businesses are made again (own-businesses-add, -link and the owner job):
 #                         brings their rows up to date and counts again.
 #   back <words>          puts everything back as it was. <words>: "go back YYYY-MM-DD and lose what came after".
-#   clear-old <words>     a week later: deletes the copy that stayed on the server. <words>: "clear old YYYY-MM-DD".
+#   clear-old <words>     a week later: deletes the copy that stayed on the server, and what still lies there from before
+#                         18 December 2026: the first chats (database rakazo_archive), databases an earlier switch set
+#                         aside, and the switched-off containers and volumes of the old installs. <words>: "clear old YYYY-MM-DD".
 #
 # start refuses unless a locked copy has reached GitHub in the last 3 hours (backup/backup.sh), and unless its own copy, made
 # with everything stopped, opens again with the same rows. It refuses too when a payment, saved card or subscription at
@@ -344,6 +346,21 @@ if [ "$mode" = clear-old ]; then
   n=$(find "$BACKUPS" -mindepth 1 -maxdepth 1 ! -newer "$old/whole" | wc -l)
   find "$BACKUPS" -mindepth 1 -maxdepth 1 ! -newer "$old/whole" -exec rm -rf {} +
   rm -rf "${old:?}"
+  # The old installs (scripts/rakazo_archive.sh, scripts/engine_db_move.sh) kept "until Ray's yes". One that runs stays.
+  gone=0
+  for id in $(docker ps -aq --filter "label=com.docker.compose.project=rakazo") $(docker ps -aq --filter "name=^sticks-engine-postgres-1$"); do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ]; then
+      say "an old container still runs, so it stays"
+      continue
+    fi
+    volumes=$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}' "$id")
+    docker rm "$id" >>"$log" 2>&1 || fail "an old container could not be removed"
+    for v in $volumes; do docker volume rm "$v" >>"$log" 2>&1 || true; done # one that is still used elsewhere stays
+    gone=$((gone + 1))
+  done
+  aside=$(live_sql -d postgres -c "SELECT datname FROM pg_database WHERE datname = 'rakazo_archive' OR datname ~ '(_moved_|_failed_)[0-9]'")
+  for d in $aside; do drop_db "$d" || fail "an old database could not be dropped"; done
+  say "old installs removed: $gone containers, $(wc -w <<<"$aside") databases"
   say "RESULT: older copies deleted from the server: $n, and the one of the clean start"
   exit 0
 fi
