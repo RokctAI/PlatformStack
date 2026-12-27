@@ -143,7 +143,7 @@ class Server(unittest.TestCase):
 NEVER_WAIT = {"version", "prepare-static", "signup-diag", "test-customers-count", "own-businesses-look", "hub-check", "write-ghcr-env", "mail-diag",
               "mail-dkim",
               "one-site-rehearsal", "one-site-rehearsal-clean", "one-site-check", "one-site-status", "one-site-switch",
-              "one-site-back", "server-check", "firewall-on", "firewall-keep", "firewall-start", "firewall-refresh",
+              "one-site-back", "server-check", "backup-check", "firewall-on", "firewall-keep", "firewall-start", "firewall-refresh",
               "firewall-off", "doors-state", "guess-block-look", "guess-block-on", "guess-block-off"}
 
 

@@ -20,7 +20,6 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib.sh"
 
 HUB_DB_CONTAINER=platform-db-1
-HUB_APP_PREFIX=platform-app-
 ENGINE_DB_CONTAINER=sticks-engine-postgres-1
 ENGINE_DB=sticks_shared
 ENGINE_CONTAINER=${STICKS_ENGINE_CONTAINER:-rokct-sticks-engine}
@@ -28,6 +27,13 @@ WORK_ROOT=${ROKCT_BACKUP_WORK:-/var/tmp/rokct-backup}
 ALPINE=alpine:3.20
 
 trap 'log "FAILED at line $LINENO (exit $?)" >&2' ERR
+WELL=no WORK=
+finish() { # WELL is yes only where the script says that the copy is whole, so a run that is stopped halfway never counts
+  turn_end
+  [ -z "$WORK" ] || rm -rf "${WORK:?}"
+  ended backup "$WELL"
+}
+trap finish EXIT
 
 need_cmds docker git openssl python3 curl base64 df tar
 docker info >/dev/null 2>&1 || die "docker daemon is not reachable"
@@ -36,7 +42,6 @@ load_secrets
 # Not beside an update (agent queue item 707): one that replaces the database or the hub in the middle of the copy spoils
 # it. Ends when the copy is made, before the upload.
 turn_take "the nightly backup"
-trap turn_end EXIT
 
 [ "$(docker inspect -f '{{.State.Running}}' "$HUB_DB_CONTAINER" 2>/dev/null)" = true ] || die "container $HUB_DB_CONTAINER is not running"
 # The engine's own Postgres is switched off once its database moved into the hub Postgres (kept as the way back).
@@ -54,7 +59,6 @@ DATE=$(TZ=$BACKUP_TZ date +%F)
 DOW=$(TZ=$BACKUP_TZ date +%u)
 mkdir -p "$WORK_ROOT"
 WORK=$(mktemp -d "$WORK_ROOT/run.XXXXXX")
-trap 'turn_end; rm -rf "${WORK:?}"' EXIT
 SET="$WORK/set"
 REPO="$WORK/repo"
 mkdir -p "$SET"
@@ -65,7 +69,6 @@ HUB_DBS=$(docker exec "$HUB_DB_CONTAINER" psql -U postgres -At -c \
 
 # Skip a night with no changes (Ray 2026-12-18): compare what this backup would hold with the last one pushed. Sunday
 # always makes a full copy anyway, and when the comparison cannot be worked out the backup simply runs.
-STATE_DIR=${ROKCT_BACKUP_STATE:-/var/lib/rokct-backup}
 FP_FILE="$STATE_DIR/last-fingerprint"
 # Of its own, so the first night with a password is never skipped for a copy that never left the server.
 [ "$OFFSITE" = yes ] || FP_FILE="$STATE_DIR/last-fingerprint-local"
@@ -79,6 +82,7 @@ FP=$({
 if [ -n "$FP" ] && [ "$DOW" != 7 ] && [ "$FP" = "$(cat "$FP_FILE" 2>/dev/null || true)" ] &&
   { [ "$OFFSITE" = yes ] || [ -n "$(local_sets)" ]; }; then
   log "nothing changed since the last backup; skipped (Sunday always makes a full copy)"
+  WELL=yes # the last copy holds all of today
   exit 0
 fi
 
@@ -157,6 +161,7 @@ if [ "$OFFSITE" = no ]; then
   prune_local "$LOCAL_KEEP"
   save_fingerprint
   log "backup $DATE kept on this server only; nothing left it (BACKUP_PASSPHRASE is empty)"
+  WELL=yes
   exit 0
 fi
 
@@ -183,3 +188,4 @@ save_fingerprint
 # The open copies from before the password: gone a week after the last of them was made.
 find "$LOCAL_DIR" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
 log "backup $DATE pushed to $REPO_OWNER/$REPO_NAME"
+WELL=yes

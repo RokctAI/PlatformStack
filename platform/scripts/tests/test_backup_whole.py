@@ -72,7 +72,7 @@ printf 200
 """
 
 
-class WholeBackup(unittest.TestCase):
+class MadeUpServer(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -94,6 +94,7 @@ class WholeBackup(unittest.TestCase):
                         ROKCT_BACKUP_ENV=str(self.tmp / "backup.env"), ROKCT_BACKUP_KIT=str(BACKUP / "backupkit.py"),
                         ROKCT_BACKUP_WORK=str(self.tmp / "work"), ROKCT_BACKUP_STATE=str(self.tmp / "state"),
                         ROKCT_BACKUP_LOCAL=str(self.tmp / "nightly"),
+                        ROKCT_DEPLOY_LOCK=str(self.tmp / "deploy.lock"), ROKCT_TURNS=str(self.tmp / "turns"),
                         GIT_CONFIG_GLOBAL=str(self.tmp / "gitconfig"))
 
     def put(self, name, text, mode=0o644):
@@ -110,6 +111,8 @@ class WholeBackup(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return done.stdout
 
+
+class WholeBackup(MadeUpServer):
     def names(self, piece):
         """The files inside one encrypted piece of the pushed set."""
         listing = subprocess.run(["git", "-C", str(self.repo), "ls-tree", "-r", "--name-only", "main"], check=True,
