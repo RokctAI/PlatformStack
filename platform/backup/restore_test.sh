@@ -139,9 +139,9 @@ rows_in "$(sql -d restored -c "select relname from pg_class where relkind='r' an
 sql -d restored -c 'select json_build_array("spaceId", version, "masterKeyId", "wrappedKey") from space_keys' </dev/null >"$WORK/space_keys" ||
   die "the keys of the Sticks' chats can't be read"
 ENGINE_IMAGE=$(docker inspect -f '{{.Image}}' "$ENGINE_CONTAINER") || die "cannot read the image of $ENGINE_CONTAINER"
-OPEN=$({ tr -d '\n' <"$WORK/content_key"; echo; cat "$WORK/space_keys"; } |
-  docker run --rm -i --name "$TEST_NAME-keys" --network none --memory 256m --cap-drop ALL --read-only --entrypoint node \
-    "$ENGINE_IMAGE" -e "$(cat "$HERE/open_keys.js")") ||
+printf '%s\n' "$(cat "$WORK/content_key")" | cat - "$WORK/space_keys" >"$WORK/to_open"
+OPEN=$(docker run --rm -i --name "$TEST_NAME-keys" --network none --memory 256m --cap-drop ALL --read-only --entrypoint node \
+  "$ENGINE_IMAGE" -e "$(cat "$HERE/open_keys.js")" <"$WORK/to_open") ||
   die "the content key in set $LATEST opens ${OPEN:-none} of the keys of the Sticks' chats"
 log "keys of the Sticks' chats: $OPEN open with the content key of this set"
 
