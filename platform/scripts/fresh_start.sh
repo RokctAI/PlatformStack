@@ -445,7 +445,8 @@ chown -R 999:999 "$HUB_DIR/sites" "$HUB_DIR/logs"
 mark "5 of 8: a new, empty hub"
 HUB_MODE=0 hub -m pulsar.ignition --root /srv/pulsar new-site "$site" --persona control --engine pulsar >>"$log" || fail "the new hub was not made"
 # The hub's own settings come along; its database, and the key of what was encrypted in the old one, do not.
-kept=$(python3 - "$work/old_config.json" "$HUB_DIR/sites/$site/site_config.json" <<'PY'
+kept=$(
+  python3 - "$work/old_config.json" "$HUB_DIR/sites/$site/site_config.json" <<'PY'
 import json, os, sys
 old, path = json.load(open(sys.argv[1])), sys.argv[2]
 new = json.load(open(path))
