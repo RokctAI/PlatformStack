@@ -44,7 +44,8 @@ for i in range(times):
         with smtplib.SMTP(where, 587, timeout=20) as s:
             s.starttls(context=ssl._create_unverified_context())
             try:
-                s.login(user, word); out.append("in")
+                # smtplib takes 503 for "signed in already"; past the limit Exim answers just that
+                out.append("in" if s.login(user, word)[0] == 235 else "limit")
             except smtplib.SMTPException as e:
                 out.append("refused")
     except OSError:
@@ -127,7 +128,8 @@ class MailDoor(unittest.TestCase):
         for where in (SIX[0], FOUR[0]):
             said = json.loads(sender(SIGN_IN, where, USER, "wrong", LIMIT + 3))
             self.assertNotIn("in", said)
-            # past the limit even the right password is refused, or there is no such way in
+            self.assertEqual(said[-1], "limit" if where == FOUR[0] else "no door")
+            # past the limit even the right password is refused
             self.assertNotEqual(json.loads(sender(SIGN_IN, where, USER, PASSWORD, 1)), ["in"], "the limit doesn't hold on one way in")
         self.assertTrue("AUTH rate limit exceeded" in log(), "nobody was stopped by the limit")
 
