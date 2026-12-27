@@ -1680,5 +1680,17 @@ one-site-switch | one-site-back)
   [[ "$1" =~ ^(switch|go\ back)\ [0-9]{4}-[0-9]{2}-[0-9]{2}(\ and\ lose\ new\ businesses)?$ ]] || die "bad words"
   cd "$ROOT_DIR" && bash scripts/one_site_switch.sh "${action#one-site-}" "$1"
   ;;
+# A clean start of the hub and the Sticks (scripts/fresh_start.sh, fresh-start workflow). Only a person starts it: no deploy
+# calls these actions, and all but the two that delete nothing need their words with today's date, which the script checks.
+# It holds the lock of the updates itself.
+fresh-look | fresh-settle)
+  [ $# -eq 0 ] || die "$action takes nothing"
+  cd "$ROOT_DIR" && bash scripts/fresh_start.sh "${action#fresh-}"
+  ;;
+fresh-start | fresh-back | fresh-clear-old)
+  [ $# -eq 1 ] || die "$action needs its words"
+  [[ "$1" =~ ^[a-z0-9\ -]{10,90}$ ]] || die "bad words"
+  cd "$ROOT_DIR" && bash scripts/fresh_start.sh "${action#fresh-}" "$1"
+  ;;
 *) die "unknown action: ${action:-(none)}" ;;
 esac

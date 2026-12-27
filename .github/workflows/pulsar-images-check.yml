@@ -14,6 +14,8 @@ on:
       - 'platform/postgres.Dockerfile'
       - 'platform/scripts/db_upgrade_entrypoint.sh'
       - 'platform/docker-compose.pulsar.yml'
+      - 'platform/scripts/fresh_start.sh'
+      - 'platform/scripts/tests/test_fresh_start.py'
 
 permissions:
   contents: read
@@ -153,3 +155,11 @@ jobs:
           PULSAR_TENANT_IMAGE: pulsar-tenant:check
           STICKS_ENGINE_IMAGE: sticks-engine:check
         run: bash docker-context/platform/tests/run_platform_test.sh sticks-tests
+
+      # A made-up server is emptied and put back with the real images (scripts/fresh_start.sh).
+      - name: The clean start, there and back
+        env:
+          FRESH_DB_IMAGE: rpanel-db:check
+          FRESH_HUB_IMAGE: pulsar-hub:check
+          FRESH_ENGINE_IMAGE: sticks-engine:check
+        run: sudo -E python3 -W ignore docker-context/platform/scripts/tests/test_fresh_start.py
