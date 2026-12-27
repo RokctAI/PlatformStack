@@ -141,14 +141,15 @@ prune_local() { # <how many to keep>
   local_sets | tail -n +"$(($1 + 1))" | while read -r old; do rm -rf "${LOCAL_DIR:?}/${old:?}"; done
 }
 
-# The token is passed to curl through a config file descriptor, never on a command line.
+# The token is passed to curl through a config file descriptor, never on a command line. The <( ) stands on curl's own line:
+# kept in a variable first, bash closes it before curl can read it, and no copy ever leaves the server (27 Dec 2026).
 gh_api() { # gh_api <method> <url> [json-body]; sets GH_STATUS and GH_BODY
   local method=$1 url=$2 body=${3:-} out
   out=$(mktemp)
-  local args=(-sS -o "$out" -w '%{http_code}' -X "$method"
-    -K <(printf 'header = "Authorization: token %s"\nheader = "Accept: application/vnd.github+json"\n' "$MONOREPO_PAT"))
+  local args=(-sS -o "$out" -w '%{http_code}' -X "$method")
   [ -n "$body" ] && args+=(-H 'Content-Type: application/json' --data "$body")
-  GH_STATUS=$(curl "${args[@]}" "$url") || GH_STATUS=000
+  GH_STATUS=$(curl "${args[@]}" -K <(printf 'header = "Authorization: token %s"\nheader = "Accept: application/vnd.github+json"\n' \
+    "$MONOREPO_PAT") "$url") || GH_STATUS=000
   GH_BODY=$(cat "$out")
   rm -f "$out"
 }
