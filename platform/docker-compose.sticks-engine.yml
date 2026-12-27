@@ -80,6 +80,7 @@ services:
       # released version by itself, once that is tested and costs no more (sticks-server docs/gateway-protocol.md, patch
       # 0141). To hold one version, put its full name here, such as anthropic/claude-opus-5-5.
       STICKS_AUTO_MODELS: ${STICKS_AUTO_MODELS:-anthropic/haiku,anthropic/sonnet,anthropic/opus}
+      STICKS_MODEL_LOOK: ${STICKS_MODEL_LOOK:-}
       STICKS_GATEWAY_URL: ${STICKS_GATEWAY_URL:-http://model-gateway:8080}
       # Backup models when the main model fails (sticks-server patch 0046).
       # Claude first (one model overloaded), Groq last (all of Anthropic down; off until the gateway has a Groq key).
