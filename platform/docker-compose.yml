@@ -13,7 +13,7 @@ include:
 x-default-logging: &default-logging
   driver: journald
   options: {tag: "{{.Name}}"}
-# db, redis and hub-mail keep the old rotated json-file logs on purpose: changing a container's log driver recreates
+# db and hub-mail keep the old rotated json-file logs on purpose: changing a container's log driver recreates
 # it, and recreating hub-mail takes email down (Ray 2026-12-12: such a deploy needs his yes first).
 x-json-logging: &json-logging
   driver: json-file
@@ -46,17 +46,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
-  redis:
-    image: redis:7-alpine
-    logging: *json-logging
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-    volumes:
-      - control-redis-data:/data
 
   app:
     # The hub on the Pulsar engine (platform/pulsar/Dockerfile): no bench, no Frappe, no nginx inside.
@@ -339,55 +328,6 @@ services:
     ports:
       - "25:25"
       - "587:587"
-
-  juvo-shell:
-    # The juvo (delivery platform) Next.js shell, hosted on this VPS behind the
-    # hub nginx instead of Vercel. Built from RokctAI/Juvo-platforms at the
-    # pinned ref (see platform/juvo-shell/Dockerfile; generic for any shell that
-    # composes from its committed SDK cache). Listens on 3000 on the shared
-    # rokct_tenants bridge only - never published to the host; rpanel writes
-    # the vhost that proxies a tenant's shell domain to http://juvo-shell:3000.
-    build:
-      context: ./juvo-shell
-      args:
-        SHELL_REPO: ${JUVO_SHELL_REPO:-https://github.com/RokctAI/Juvo-platforms.git}
-        SHELL_REF: ${JUVO_SHELL_REF:-main}
-    image: rokct/juvo-shell:${JUVO_SHELL_REF:-main}
-    logging: *default-logging
-    # Locally built only (no registry image): stop `docker compose pull` from
-    # trying to pull it; `up` builds it from ./juvo-shell instead.
-    pull_policy: build
-    restart: unless-stopped
-    # Any answer within 10s counts (a page error is the site's, not a hang): only a hung or dead Next.js server is
-    # unhealthy, and rokct-heal restarts it (Ray 2026-12-19). Same check as the generated sites (scripts/sites.py).
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/favicon.ico',{redirect:'manual',signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"]
-      interval: 30s
-      timeout: 15s
-      retries: 3
-      start_period: 60s
-    env_file:
-      # Names only in juvo-shell.env.example; copy it to juvo-shell.env (gitignored)
-      # and fill the values on the VPS. Optional so `docker compose config`
-      # works on a clean checkout.
-      - path: ./juvo-shell.env
-        required: false
-    environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - HOSTNAME=0.0.0.0
-    networks:
-      default: {}
-      rokct_tenants:
-        aliases:
-          - juvo-shell
-    deploy:
-      resources:
-        limits:
-          memory: 256M  # stability check 2026-12-13: limits summed to ~23 GB on a 7.75 GB host; sized to measured use + headroom
-    depends_on:
-      app:
-        condition: service_started
 
 volumes:
   pulsar-hub-data:
