@@ -1,0 +1,66 @@
+name: Clean start
+
+# A clean start of the live platform (platform/scripts/fresh_start.sh): new, empty databases for the hub and the Sticks.
+# Every business, person, chat, task and file goes. Only by hand, on Ray's own yes to the exact list. "look" changes nothing
+# but this script itself, which each run brings, so no hub update is needed.
+# start, back and clear-old need their words with today's date. The run logs are public: counts and fixed words only. It
+# never runs on PRs, so forks never get the key.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "look changes nothing"
+        required: true
+        default: look
+        type: choice
+        options: [look, start, settle, back, clear-old]
+      words:
+        description: "for start, back and clear-old, as the script asks for them"
+        required: false
+        default: ""
+
+concurrency:
+  group: fresh-start
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fresh-start:
+    if: github.repository == 'RokctAI/PlatformStack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout Occultation for VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Run on the VPS
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          ACTION: ${{ inputs.action }}
+          WORDS: ${{ inputs.words }}
+        run: |
+          set -e
+          . platform/scripts/vps_ssh.sh
+          tar -C platform/scripts -cz fresh_start.sh | RUN fresh-setup
+          case "$ACTION" in
+            look | settle) RUN "fresh-$ACTION" ;;
+            start | back | clear-old) RUN "fresh-$ACTION" "$WORDS" ;;
+            *) exit 2 ;;
+          esac
