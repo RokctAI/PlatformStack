@@ -1461,6 +1461,9 @@ mail-diag)
   for m in $(grep -i fetola "$t" | grep ' <= ' | awk '{print $3}'); do
     echo "fetola message: delivered=$(grep -c "$m => " "$t") deferred=$(grep -c "$m == " "$t") failed=$(grep -c "$m \*\* " "$t") still_queued=$(docker exec "$id" exim -bp 2>/dev/null | grep -c "$m")"
   done
+  # Whoever comes in through a door that hides their address shows as Docker's own; the hub and the websites have theirs.
+  gw=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' "$id" | awk '{print $1}')
+  echo "came in without an address of their own: mails=$(grep ' <= ' "$t" | grep -cF "[${gw:-none}]") failed sign-ins=$(grep 'authenticator failed' "$t" | grep -cF "[${gw:-none}]")"
   echo "forward to gmail: delivered=$(c '=> .*gmail\.com') deferred=$(c '== .*gmail\.com') failed=$(c '\*\* .*gmail\.com')"
   # Why forwards wait: only the SMTP status codes and a few fixed reason words are counted, never the text.
   echo "deferral reasons (count code):"

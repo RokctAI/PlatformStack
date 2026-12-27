@@ -129,12 +129,12 @@ class MailDoor(unittest.TestCase):
             self.assertNotIn("in", said)
             # past the limit even the right password is refused, or there is no such way in
             self.assertNotEqual(json.loads(sender(SIGN_IN, where, USER, PASSWORD, 1)), ["in"], "the limit doesn't hold on one way in")
-        self.assertIn("AUTH rate limit exceeded", log())
+        self.assertTrue("AUTH rate limit exceeded" in log(), "nobody was stopped by the limit")
 
     def test_3_the_log_names_the_senders_own_address(self):
         gateway = sh("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}", BOX)
         said = log()
-        self.assertIn("[%s]" % FOUR[1], said)
+        self.assertTrue("[%s]" % FOUR[1] in said, "the sender's own address isn't in the log")
         self.assertEqual(said.count("[%s]" % gateway), 0, "somebody came in without an address of their own")
 
     def test_4_our_own_containers_sign_in_as_often_as_they_like(self):
