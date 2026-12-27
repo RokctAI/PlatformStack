@@ -21,11 +21,13 @@ own businesses back with the job that is there for it; put everything back when 
 FRESH_ENGINE_IMAGE names a real engine image; without it a small stand-in answers the engine's inner calls. Needs root and
 Docker, and a computer without a hub: elsewhere the tests that need them are skipped."""
 import datetime
+import io
 import json
 import os
 import pathlib
 import re
 import subprocess
+import tarfile
 import tempfile
 import time
 import unittest
@@ -411,6 +413,54 @@ class FreshStart(unittest.TestCase):
         self.assertNotEqual(sh("docker", "volume", "inspect", "fresh-test-old").returncode, 0)
         self.assertEqual(sh("docker", "volume", "inspect", "fresh-test-runs").returncode, 0)
         self.assertEqual(self.sql("postgres", "SELECT count(*) FROM pg_database WHERE NOT datistemplate"), "3")
+
+
+class SetUp(unittest.TestCase):
+    """fresh-setup, cut out of the real wrapper: it brings the one script and nothing else. No Docker needed."""
+
+    def setUp(self):
+        self.root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(subprocess.run, ["rm", "-rf", str(self.root)])
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/one_site_lib.sh").write_text("# the platform\n")
+        self.folder = pathlib.Path(__file__).resolve().parents[1]
+
+    def action(self, sent):
+        wrapper = (self.folder / "pulsar_deploy_run.sh").read_text()
+        block = wrapper[wrapper.index("\nfresh-setup)\n") + 1:]
+        block = block[:block.index("\n  ;;\n") + 5]
+        script = 'die() { echo "$*" >&2; exit 2; }\nROOT_DIR="%s"\ncase fresh-setup in\n%s\nesac\n' % (self.root, block)
+        done = subprocess.run(["bash", "-c", script], input=sent, capture_output=True)
+        return done.returncode, (done.stdout + done.stderr).decode()
+
+    def packed(self, text, *extra):
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w:gz") as tar:
+            for name in ("fresh_start.sh", *extra):
+                info = tarfile.TarInfo(name)
+                info.size = len(text)
+                tar.addfile(info, io.BytesIO(text))
+        return out.getvalue()
+
+    def there(self):
+        return {str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file()}
+
+    def test_it_brings_the_one_script(self):
+        real = (self.folder / "fresh_start.sh").read_bytes()
+        code, said = self.action(self.packed(real, "scripts/evil.sh", "docker-compose.yml"))
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.there(), {"scripts/one_site_lib.sh", "scripts/fresh_start.sh"})
+        self.assertEqual((self.root / "scripts/fresh_start.sh").read_bytes(), real)
+
+    def test_half_of_it_changes_nothing(self):
+        real = (self.folder / "fresh_start.sh").read_bytes()
+        for sent in (b"", self.packed(real)[:300], self.packed(b""), self.packed(b"if true; then\n")):
+            code, said = self.action(sent)
+            self.assertEqual(code, 2, said)
+            self.assertIn("nothing changed", said)
+        (self.root / "scripts/one_site_lib.sh").unlink()
+        self.assertEqual(self.action(self.packed(real))[0], 2)
+        self.assertEqual(self.there(), set())
 
 
 if __name__ == "__main__":

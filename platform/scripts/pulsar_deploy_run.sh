@@ -97,6 +97,7 @@ turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin
   write-env | merge-hub-env) who="the hub update (its settings)" limit=300 takes=all ;;
   auth-secrets | signup-token | site-mail) who="the hub update (its settings)" limit=300 takes=nothing ;;
   backup-setup) who="the setup of the nightly backup" limit=300 takes=archive ;;
+  fresh-setup) who="the setup of the clean start" limit=120 takes=archive ;;
   new-server-tools) who="the setup of a new server" limit=900 takes=nothing ;;
   bring-back) who="putting the backup back on a new server" limit=3600 takes=line ;;
   mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
@@ -1682,7 +1683,19 @@ one-site-switch | one-site-back)
   ;;
 # A clean start of the hub and the Sticks (scripts/fresh_start.sh, fresh-start workflow). Only a person starts it: no deploy
 # calls these actions, and all but the two that delete nothing need their words with today's date, which the script checks.
-# It holds the lock of the updates itself.
+# It holds the lock of the updates itself. fresh-setup only puts that one script in place, so no hub update is needed for it.
+fresh-setup)
+  [ $# -eq 0 ] || die "fresh-setup takes nothing"
+  [ -s "$ROOT_DIR/scripts/one_site_lib.sh" ] || die "the platform is not on this server yet; nothing changed"
+  d=$(mktemp -d) || die "cannot make a folder; nothing changed"
+  trap 'rm -rf "$d"' EXIT
+  tar -xz --no-same-owner -C "$d" fresh_start.sh || die "the script did not arrive whole; nothing changed"
+  if [ -L "$d/fresh_start.sh" ] || [ ! -s "$d/fresh_start.sh" ] || ! bash -n "$d/fresh_start.sh"; then
+    die "the script did not arrive whole; nothing changed"
+  fi
+  install -m 755 "$d/fresh_start.sh" "$ROOT_DIR/scripts/fresh_start.sh" || die "the script could not be put in place"
+  echo "the clean start's script is in place; nothing else changed"
+  ;;
 fresh-look | fresh-settle)
   [ $# -eq 0 ] || die "$action takes nothing"
   cd "$ROOT_DIR" && bash scripts/fresh_start.sh "${action#fresh-}"

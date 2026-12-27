@@ -1,7 +1,8 @@
 name: Clean start
 
 # A clean start of the live platform (platform/scripts/fresh_start.sh): new, empty databases for the hub and the Sticks.
-# Every business, person, chat, task and file goes. Only by hand, on Ray's own yes to the exact list. "look" changes nothing.
+# Every business, person, chat, task and file goes. Only by hand, on Ray's own yes to the exact list. "look" changes nothing
+# but this script itself, which each run brings, so no hub update is needed.
 # start, back and clear-old need their words with today's date. The run logs are public: counts and fixed words only. It
 # never runs on PRs, so forks never get the key.
 
@@ -57,6 +58,7 @@ jobs:
         run: |
           set -e
           . platform/scripts/vps_ssh.sh
+          tar -C platform/scripts -cz fresh_start.sh | RUN fresh-setup
           case "$ACTION" in
             look | settle) RUN "fresh-$ACTION" ;;
             start | back | clear-old) RUN "fresh-$ACTION" "$WORDS" ;;
