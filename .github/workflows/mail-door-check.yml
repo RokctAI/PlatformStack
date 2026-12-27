@@ -1,0 +1,31 @@
+name: Mail door check
+
+# The real hub-mail image behind the ports docker-compose.yml gives it (platform/mail/tests/test_mail_door_live.py):
+# it must see every sender's own address. Nothing leaves the runner.
+on:
+  pull_request:
+    paths:
+      - 'platform/docker-compose.yml'
+      - 'platform/mail/**'
+      - 'platform/scripts/exim4_bootstrap.sh'
+      - 'platform/scripts/tests/test_mail_door.py'
+      - 'platform/scripts/pulsar_deploy_run.sh'
+      - '.github/workflows/mail-door-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  mail-door:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build hub-mail
+        run: docker build -q -f platform/mail/Dockerfile -t hub-mail:test platform
+      - name: Knock on it from outside, over IPv4 and IPv6
+        run: sudo python3 platform/mail/tests/test_mail_door_live.py
+      - name: The ports, and what the Mail check counts
+        run: python3 platform/scripts/tests/test_mail_door.py

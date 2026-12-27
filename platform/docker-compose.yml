@@ -295,9 +295,11 @@ services:
       default:
         aliases:
           - ${SMTP_SERVER:-mail.rokct.ai}
+    # IPv4 only: this network has no IPv6, so Docker would hand such a sender over under its own address, and the limit on
+    # sign-ins and the junk lists need the sender's. Who finds two addresses for our name takes the other one at once.
     ports:
-      - "25:25"
-      - "587:587"
+      - "0.0.0.0:25:25"
+      - "0.0.0.0:587:587"
 
   juvo-shell:
     # The juvo (delivery platform) Next.js shell, hosted on this VPS behind the
