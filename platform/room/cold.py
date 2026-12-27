@@ -57,6 +57,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -116,9 +117,10 @@ class Bucket:
             key = hmac.new(key, part.encode(), hashlib.sha256).digest()
         sign = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
         url = urllib.parse.urlsplit(self.endpoint)
+        call = uuid.uuid4().hex[:12]  # goes along and into the log: one failing call can be found on both sides
         req = urllib.request.Request("%s://%s%s" % (url.scheme, self.host, path), method=method,
                                      data=body if method == "PUT" else None, headers={
-            "x-amz-content-sha256": digest, "x-amz-date": at, "User-Agent": "sticks-cold", "Authorization":
+            "x-amz-content-sha256": digest, "x-amz-date": at, "User-Agent": "sticks-cold", "X-Request-ID": call, "Authorization":
             "AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%s" % (self.access, scope, signed, sign)})
         try:
             with self.opener.open(req, timeout=self.timeout) as r:
@@ -128,9 +130,9 @@ class Bucket:
             # a wrong bucket name is a 404 too: that is a setting, not a lost file
             if e.code == 404 and "NoSuchBucket" not in said:
                 raise Missing() from None
-            raise Away("it answered HTTP %d" % e.code) from None
+            raise Away("it answered HTTP %d (call %s)" % (e.code, call)) from None
         except (OSError, http.client.HTTPException) as e:
-            raise Away(type(e).__name__) from None
+            raise Away("%s (call %s)" % (type(e).__name__, call)) from None
 
     def put(self, name, body):
         self._call("PUT", name, body)

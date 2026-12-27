@@ -232,11 +232,10 @@ class WithColdStorage(SmallDisk):
 
     def test_a_disk_that_is_really_full_still_moves(self):
         self.fill("engine/artifacts/s", 140, days=900)
-        with open(self.small / "rest", "wb") as f:
+        with open(self.small / "rest", "wb", buffering=0) as f:  # nothing left over to write when it closes
             try:
                 while True:
                     f.write(b"x" * 65536)
-                    f.flush()
             except OSError:
                 pass
         self.assertEqual(self.full(), 100)
