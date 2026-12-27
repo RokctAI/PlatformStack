@@ -30,7 +30,10 @@
         "www.cortexagency.co"
       ],
       "memory": "256m",
-      "mail": true
+      "mail": true,
+      "env": {
+        "STUDIO_BACKEND_URL": "https://cortex.usesticks.com"
+      }
     },
     {
       "name": "telephony",
