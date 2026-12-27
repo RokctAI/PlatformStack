@@ -19,7 +19,7 @@ on:
         required: true
         default: check
         type: choice
-        options: [check, test-customers-count, test-customers-delete, own-businesses-look, own-businesses-add, own-businesses-link, own-teams-look, coupon-ends-look, coupon-ends-set]
+        options: [check, test-customers-count, test-customers-delete, own-businesses-look, own-businesses-add, own-businesses-link, coupon-ends-look, coupon-ends-set, own-teams-look]
       counted:
         description: "for the delete: customers and subscriptions as counted, such as 9 9"
         required: false
