@@ -181,7 +181,7 @@ class Where(MadeUpServer):
     def test_each_step_has_its_words(self):
         text = "".join((BACKUP / f).read_text() for f in ("backup.sh", "lib.sh"))
         used = set(re.findall(r"^\s*(?:\[.*\|\| )?at ([a-z-]+)$", text, re.M))
-        listed = set(re.findall(r'^  \[([a-z-]+)\]="', text, re.M))
+        listed = set(re.findall(r'^  \["?([a-z-]+)"?\]="', text, re.M))
         self.assertEqual(used, listed)
         self.assertGreater(len(used), 15)
 

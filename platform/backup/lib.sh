@@ -53,8 +53,8 @@ declare -A STEPS=(
   [room]="because the server has too little free disk for a copy"
   [full]="because the server's disk was full"
   [databases]="while it copied the databases"
-  [hub-files]="while it copied the hub's files"
-  [stick-files]="while it copied the Sticks' files"
+  ["hub-files"]="while it copied the hub's files"
+  ["stick-files"]="while it copied the Sticks' files"
   [check]="while it checked the finished copy"
   [keep]="while it put the finished copy away on the server"
   [ask]="the copy was ready, but GitHub didn't answer"
@@ -63,8 +63,8 @@ declare -A STEPS=(
   [open]="the copy was ready, but the backups' repo is not private, so nothing was sent"
   [pack]="the copy was ready, but it could not be put in order for GitHub"
   [send]="the copy was ready, but sending it to GitHub failed"
-  [no-write]="the copy was ready, but the token may not write to the backups' repo"
-  [too-big]="the copy was ready, but GitHub found it too big"
+  ["no-write"]="the copy was ready, but the token may not write to the backups' repo"
+  ["too-big"]="the copy was ready, but GitHub found it too big"
   [tidy]="after the copy was sent, while it cleared older ones away"
 )
 
