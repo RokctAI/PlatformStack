@@ -39,6 +39,7 @@ FAKE_DOCKER = r"""#!/usr/bin/env bash
 echo "$(date +%s.%N) $*" >>"$FAKE/calls.log"
 case "$*" in
 *"config --services"*) printf 'app\nsite-one\nsite-two\n' ;;
+"ps -aq" | "inspect -f {{.Image}} app") echo app ;; # one container, for the clean-up: with none it removes no image
 *" up "*)
   if [ -e "$FAKE/hang" ]; then
     rm "$FAKE/hang"

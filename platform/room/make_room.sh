@@ -206,7 +206,7 @@ clean() { # <images and logs too: yes|no>
     echo "making room on the disk|$(date +%s)|1200" >"$1/now"
     trap '\''rm -f "$1/now"'\'' EXIT
     docker builder prune -af >/dev/null 2>&1 || true
-    [ "$2" = no ] || ROKCT_TURN=held "$3" || true' clean "$TURNS" "$1" "$CLEAN" 8>&-
+    [ "$2" = no ] || ROKCT_TURN=held ROKCT_KEEP_PREVIOUS=yes "$3" || true' clean "$TURNS" "$1" "$CLEAN" 8>&-
 }
 for step in no yes; do
   fits && break

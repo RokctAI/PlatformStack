@@ -11,7 +11,7 @@ Ray, 27 December 2026: "You might not be there when server fill up". So nobody h
 | 85 % full | makes room until it is under 75 %, cheapest and safest first, and emails what it did |
 | 85 % and nothing more can go | emails every day that it needs a larger disk |
 
-In turn: leftovers of building, images nobody uses and long logs, then the oldest photos and files, to cold storage. It never
+In turn: leftovers of building, images nobody uses (never the previous hub's, the way back) and long logs, then the oldest photos and files, to cold storage. It never
 deletes a business's data, a database, a backup, a volume or a container. It looks every ten minutes (`rokct-room.timer`).
 
 ## Settings, in Occultation `production.env`

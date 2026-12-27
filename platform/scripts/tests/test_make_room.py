@@ -151,6 +151,46 @@ class SmallDisk(unittest.TestCase):
         self.assertEqual((self.mails()[0][0], (self.small / "cache").exists()), ("warn", True))
         self.assertIn("switched off", self.mails()[0][2])
 
+    def real_clean(self):
+        """The real daily clean-up in place of the stand-in, and a docker with images of every kind."""
+        text = (ROOT / "platform/scripts/daily_clean.sh").read_text().replace("/var/lib/docker/containers", str(self.tmp / "logs"))
+        (self.tmp / "bin/clean").write_text(text.replace("/etc/rokct/hub-previous.stamp", str(self.tmp / "stamp")))
+        (self.tmp / "bin/journalctl").write_text("#!/bin/sh\n")
+        (self.tmp / "bin/journalctl").chmod(0o755)
+        (self.tmp / "bin/docker").write_text(DOCKER.replace('"system df"*)', """"ps -aq") [ -z "${NO_PS:-}" ] || exit 1; echo c-hub; echo c-old-install ;;
+"inspect -f {{.Image}} c-hub c-old-install") echo sha-hub; [ -z "${HALF:-}" ] || exit 1; echo sha-old-install ;;
+"images -q --no-trunc") printf 'sha-%s\\n' hub old-install previous unused ;;
+"image inspect -f"*sha-previous) echo rokct/hub:previous ;;
+"image inspect -f"*) echo rokct/other:1 ;;
+"system df"*)"""))
+        self.env["ROKCT_CLEAN_LOG"] = str(self.tmp / "clean.log")
+
+    def gone(self):
+        return [c.split()[-1] for c in (self.said / "docker").read_text().splitlines() if c.startswith("rmi")]
+
+    def test_the_way_back_and_what_belongs_to_a_business_never_go(self):
+        kept = [f for d in ("backups/fresh-start-20261227T144708Z", "backups/nightly", "platform_control-db-data",
+                            "hub/files/tenants/a/private", "engine/artifacts/s") for f in self.fill(d, 30, days=900)]
+        self.fill("cache", 5)
+        was = [f.read_bytes() for f in kept]
+        self.assertGreaterEqual(self.full(), 85)
+        self.real_clean()  # and no stamp: the previous images are of any age
+        self.run_it()
+        self.assertEqual(self.gone(), ["sha-unused"])
+        self.assertEqual([f.read_bytes() for f in kept], was)
+        self.assertEqual(self.mails()[0][0], "stuck")
+        may = ("builder prune ", "inspect -f ", "ps ", "exec ", "images -q", "image inspect ", "rmi -f sha-unused", "system df ", "volume inspect ")
+        self.assertEqual([c for c in (self.said / "docker").read_text().splitlines() if not c.startswith(may)], [])
+
+    def test_no_image_goes_when_docker_does_not_name_every_container(self):
+        self.fill("engine/artifacts/s", 155)
+        self.real_clean()
+        self.run_it(NO_PS="1")
+        self.later(tried=2)
+        self.run_it(HALF="1")
+        self.assertEqual(self.gone(), [])
+        self.assertEqual((self.tmp / "clean.log").read_text().count("no image removed"), 2)
+
     def test_a_wrong_setting_never_ends_the_watch(self):
         self.fill("cache", 130)
         self.settings.write_text("ROOM=yes please\nROOM_WARN_PERCENT=5\nROOM_ACT_PERCENT=lots\n")
