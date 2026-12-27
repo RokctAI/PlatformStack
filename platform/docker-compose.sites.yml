@@ -187,6 +187,7 @@ services:
       - SITE_SHOTS_REPO=RokctAI/polaris-web
       - ROKCT_INNER_ORIGIN=http://hub-app:8000
       - ROKCT_INNER_HOSTS=${SITE_NAME:-platform.usesticks.com},${BUSINESS_BASE_DOMAIN:+.}${BUSINESS_BASE_DOMAIN:-}
+      - ROKCT_BASE_URL=https://polaris.usesticks.com
     networks:
       rokct_tenants:
         aliases:
