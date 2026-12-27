@@ -75,6 +75,8 @@ services:
       # got 404 on every Pulsar call. STICKS_PULSAR_URL is only a default: calls for a site go to that tenant's own
       # Pulsar (pulsar-site-fetch.ts).
       STICKS_PULSAR_URL: ${STICKS_PULSAR_URL:-http://hub:8000}
+      # Where an old photo or file that moved to cold storage is read (docker-compose.yml "cold").
+      STICKS_COLD_URL: http://cold:8099
       # Model calls go through model-gateway below; the entrypoint writes STICKS_GATEWAY_KEY to secrets/gateway_key.
       # Auto model router (cheapest first).
       STICKS_AUTO_MODELS: ${STICKS_AUTO_MODELS:-anthropic/claude-haiku-5-5,anthropic/claude-sonnet-5-5,anthropic/claude-opus-5-5}
@@ -102,6 +104,7 @@ services:
     networks:
       default: {}
       rokct_db: {}
+      rokct_cold: {}
       rokct_tenants:
         aliases: [sticks-engine]
 
@@ -181,4 +184,6 @@ networks:
   rokct_tenants:
     external: true
   rokct_models:
+    external: true
+  rokct_cold:
     external: true

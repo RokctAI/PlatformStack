@@ -424,6 +424,31 @@ class RealHub(unittest.TestCase):
             self.assertIn("The nightly backup needs a look", mails[0]["subject"])
             self.assertIn("there is no whole copy; no copy was ever opened again to test it. Everything goes on working", mails[0]["message"])
 
+    def test_a_full_disk_reaches_the_hub_s_admin(self):
+        """The server's watch over its own disk (platform/room/make_room.sh), as above, on a disk that says it is 80 percent full."""
+        here = pathlib.Path(tempfile.mkdtemp(dir=self.tmp.name))
+        for name, text in (("docker", 'case "$1" in ps) echo platform-app-1; exit ;; exec) ;; *) exit 1 ;; esac\n'
+                                      '[ "$2 $3 $4 $5 $6 $7" = "-i -u pulsar platform-app-1 python -" ] || exit 1\nshift 7\nexec "$HUB_PYTHON" - "$@"\n'),
+                           ("df", 'printf "used avail use iuse\\n60000000000 15000000000 80%% 10%%\\n"\n')):
+            (here / name).write_text("#!/usr/bin/env bash\n" + text)
+            (here / name).chmod(0o755)
+        for make in (dict, self.one_site):
+            site = make()
+            env = {**self.env, "IGNITION_DB_URL": self.url, **site, "HUB_PYTHON": sys.executable, "PATH": "%s:%s" % (here, os.environ["PATH"]),
+                   "ROKCT_ROOM_STATE": str(here / ("one" if site else "own")), "ROKCT_ROOM_ENV": str(here / "none")}
+            r = subprocess.run(["bash", str(ROOT / "platform/room/make_room.sh")], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("told the hub's admin: warn", r.stdout)
+            mails = json.loads(self.py(
+                "from pulsar import db, error_watch, tenancy\nfrom pulsar.ignition import pulsar_api\nimport contextlib, json, os\n"
+                "reg = pulsar_api.make_registry(db.connect(os.environ['IGNITION_DB_URL']))\nreg.conf = {'app_role': 'control'}\n"
+                "mails = []\nreg.sendmail = lambda **kw: mails.append(kw)\n"
+                "with tenancy.use(tenancy.PLATFORM) if tenancy.enabled() else contextlib.nullcontext():\n    error_watch.run(reg)\n"
+                "print(json.dumps(mails))", **{**site, "IGNITION_DB_URL": self.url, "IGNITION_ADMIN_EMAIL": "admin@example.com"}))
+            self.assertEqual([m["recipients"] for m in mails], [["admin@example.com"]])
+            self.assertIn("The server's disk is 80 percent full", mails[0]["subject"])
+            self.assertIn("15.0 GB is free. Nothing needs doing now", mails[0]["message"])
+
     def test_the_one_site(self):
         """After the switch every business has its own rows; the check reads them one business at a time."""
         one = self.one_site()

@@ -1,0 +1,53 @@
+name: Room check
+
+# The server's watch over its own disk, and cold storage for old photos and files (platform/room): on a made-up server with a
+# small disk that really fills, and with a real S3 service on this runner. Never the live server, never a real bucket.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/room-check.yml"
+      - "platform/room/**"
+      - "platform/scripts/daily_clean.sh"
+      - "platform/scripts/tests/test_cold.py"
+      - "platform/scripts/tests/test_make_room.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: room-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ROKCT_COLD_S3: http://127.0.0.1:7070
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: An S3 service of our own
+        run: |
+          docker run -d --name s3 -p 127.0.0.1:7070:7070 -e ROOT_ACCESS_KEY=tester -e ROOT_SECRET_KEY=tester-secret --entrypoint sh \
+            versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 \
+            -c 'mkdir -p /tmp/s3/sticks-cold && exec versitygw --port :7070 posix /tmp/s3'
+          for _ in $(seq 30); do curl -s -o /dev/null http://127.0.0.1:7070 && break; sleep 1; done
+          python3 -m pip install -q cryptography
+          sudo python3 -m pip install -q cryptography
+      - name: Moving, reading, deleting, bringing home
+        run: python3 platform/scripts/tests/test_cold.py -v
+      - name: A small disk that fills
+        run: sudo --preserve-env=ROKCT_COLD_S3 python3 platform/scripts/tests/test_make_room.py -v
+      # As the deploy does it, with this runner's own systemd: the timer starts by itself and the watch has looked.
+      - name: It starts by itself
+        run: |
+          printf 'ROOM=warn\nSMTP_PASSWORD=not-for-this-file\n' >settings
+          sudo bash platform/room/install.sh settings
+          for _ in $(seq 30); do sudo test -s /var/lib/rokct-room/looked && break; sleep 1; done
+          sudo test -s /var/lib/rokct-room/looked
+          systemctl is-active rokct-room.timer
+          [ "$(sudo cat /etc/rokct/room.env)" = "ROOM=warn" ]
+          sudo bash /usr/local/lib/rokct-room/make_room.sh look || [ $? -eq 1 ]

@@ -76,6 +76,7 @@ export -f ghcr_compose
 #  - What comes on stdin is read whole before the turn is asked for, so a slow line holds nobody up.
 LOCK=/run/rokct-deploy.lock
 BACKUP_LOOK=/usr/local/lib/rokct-backup/look.sh
+ROOM_LOOK=/usr/local/lib/rokct-room/make_room.sh
 # now: whose turn it is; hub-files-in: the hub update's files are here, it follows at once
 TURNS=/run/rokct-turns
 UPDATE_LOG=/var/log/rokct-updates.log
@@ -395,7 +396,7 @@ merge-hub-env)
   PY=$(
     cat <<'PYEOF'
 import os, re, sys
-allowed = re.compile(r'^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|SITE_NAME|TENANT_DOMAIN|MONOREPO_PAT|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE|SIGNUP_TOKEN|BACKUP_PASSPHRASE)$')
+allowed = re.compile(r'^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|SITE_NAME|TENANT_DOMAIN|MONOREPO_PAT|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE|SIGNUP_TOKEN|BACKUP_PASSPHRASE|ROOM(_(WARN|ACT|DOWN_TO)_PERCENT)?|COLD_(MOVE|ENDPOINT|BUCKET|ACCESS_KEY|SECRET_KEY|REGION|AGE_DAYS|MIN_KB))$')
 p = "/home/frappe/PlatformStack/platform/.env"
 new = {}
 for l in sys.stdin:
@@ -1292,6 +1293,16 @@ backup-check)
   bash "$BACKUP_LOOK" 2>/dev/null
   rc=$?
   [ "$rc" -le 1 ] || echo "backup check: could not run"
+  exit "$rc"
+  ;;
+# How full is the server's disk, and does it watch that itself (room/make_room.sh)? Yes/no and percents, never a name.
+# Exits 1 when it needs a look.
+room-check)
+  [ $# -eq 0 ] || die "room-check takes nothing"
+  [ -x "$ROOM_LOOK" ] || die "the watch over the disk is not set up on this server"
+  bash "$ROOM_LOOK" look 2>/dev/null
+  rc=$?
+  [ "$rc" -le 1 ] || echo "room check: could not run"
   exit "$rc"
   ;;
 # The nightly backup without a hub update (agent queue item 1165): only its own folder comes, on stdin, and only its scripts,
