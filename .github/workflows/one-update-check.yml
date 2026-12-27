@@ -14,6 +14,9 @@ on:
       - 'platform/backup/**'
       - 'platform/scripts/tests/test_one_update_at_a_time.py'
       - 'platform/scripts/tests/test_engine_switch.py'
+      - 'platform/scripts/tests/test_bring_back.py'
+      - 'platform/docker-compose*.yml'
+      - '.github/workflows/bring-back.yml'
   workflow_dispatch:
 
 permissions:
@@ -35,3 +38,9 @@ jobs:
           python3 -W ignore platform/scripts/tests/test_one_update_at_a_time.py -v
       - name: The engine takes work again when its switch is stopped
         run: python3 -W ignore platform/scripts/tests/test_engine_switch.py
+      # A made-up server is copied by the nightly backup, lost, and put back with a real Postgres (agent queue item 681).
+      - name: The backup comes back on a new server
+        run: |
+          docker pull -q postgres:17-alpine
+          docker pull -q alpine:3.20
+          sudo --preserve-env=GITHUB_ACTIONS python3 -W ignore platform/scripts/tests/test_bring_back.py -v

@@ -25,6 +25,12 @@ not_after_half_a_switch() {
     die "the one-site switch stopped halfway: run its way back first (one-site-back); nothing changed"
 }
 
+# A new server whose copy is only half put back (backup/bring_back.sh): a hub that starts now would make itself an empty one.
+not_on_half_a_copy() {
+  ! grep -qx 'phase=working' /etc/rokct/bring-back 2>/dev/null ||
+    die "the backup is only half put back on this server: run \"Bring the server back\" again first; nothing changed"
+}
+
 [ "$(id -u)" -eq 0 ] || {
   echo "pulsar-deploy-run: must run as root (through sudo)" >&2
   exit 1
@@ -91,6 +97,8 @@ turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin
   write-env | merge-hub-env) who="the hub update (its settings)" limit=300 takes=all ;;
   auth-secrets | signup-token | site-mail) who="the hub update (its settings)" limit=300 takes=nothing ;;
   backup-setup) who="the setup of the nightly backup" limit=300 takes=archive ;;
+  new-server-tools) who="the setup of a new server" limit=900 takes=nothing ;;
+  bring-back) who="putting the backup back on a new server" limit=3600 takes=line ;;
   mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
   test-customers-delete) who="the removal of our own test customers" limit=900 takes=nothing ;;
   own-businesses-add) who="adding Ray's own businesses" limit=900 takes=nothing ;;
@@ -1296,6 +1304,39 @@ backup-now)
   [ "$rc" -le 1 ] || echo "backup check: could not run"
   exit "$rc"
   ;;
+# A new server after the old one was lost (agent queue item 681, backup/BRING-BACK.md). is-new changes nothing: it stops
+# the workflow before anything is sent to a server that has a hub, or to one that our engine can't run on. bring-back puts
+# the nightly backup back.
+is-new)
+  [ $# -eq 0 ] || die "is-new takes nothing"
+  if command -v docker >/dev/null 2>&1; then
+    docker info >/dev/null 2>&1 || die "Docker does not answer on this server; nothing changed"
+    [ -z "$(docker ps -aq --filter name=^platform-app- --filter name=^rokct-sticks-engine$)" ] ||
+      die "this server has a hub or an engine already, so it is not a new one; nothing changed"
+  fi
+  echo "this server has no hub yet: yes"
+  echo "memory: $(awk '/^MemTotal:/ {printf "%.0f", $2 / 1048576}' /proc/meminfo) GB, free disk: $(df -BG --output=avail / | tail -1 | tr -dc 0-9) GB"
+  [ -c /dev/kvm ] || die "this server can't run small computers of its own (no /dev/kvm), so the Sticks' engine won't start on it: rent one that can; nothing changed"
+  ;;
+# What a new server needs before the first update, from Ubuntu's own packages. Does nothing where Docker is there.
+new-server-tools)
+  [ $# -eq 0 ] || die "new-server-tools takes nothing"
+  if docker compose version >/dev/null 2>&1; then
+    echo "Docker is on this server: yes"
+    exit 0
+  fi
+  # tools of a new server (test_bring_back.py installs this very line on an empty Ubuntu)
+  export DEBIAN_FRONTEND=noninteractive && apt-get update -qq >/dev/null && apt-get install -y -qq docker.io docker-compose-v2 docker-buildx git openssl python3 curl iproute2 >/dev/null ||
+    die "Docker could not be installed on this server"
+  systemctl enable --now docker >/dev/null 2>&1
+  docker info >/dev/null 2>&1 || die "Docker was installed but does not answer"
+  echo "Docker is installed: yes"
+  ;;
+bring-back)
+  [ $# -eq 2 ] || [ $# -eq 3 ] || die "bring-back needs look or put-back, the GitHub actor, and maybe a day"
+  how=$1 day=${3:-}
+  read_ghcr "$2" && cd "$ROOT_DIR" && bash backup/bring_back.sh "$how" "$day"
+  ;;
 # Switch the firewall on for a few minutes. It goes off again by itself unless firewall-keep comes in time over a new
 # login, which proves that we still get in. Nothing of it outlives a restart of the server until then.
 firewall-on)
@@ -1537,6 +1578,7 @@ sites-up)
   ;;
 # The hub and engine deploy: the root-owned copy installed from the repo, run from the shipped tree.
 control-plane)
+  not_on_half_a_copy
   read_ghcr "$@" && cd "$ROOT_DIR" && bash "$CONTROL_PLANE"
   ;;
   # Read-only mail check for the mail-ops workflow. This repo is public, so its run logs are too: it prints only
