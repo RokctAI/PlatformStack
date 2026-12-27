@@ -61,7 +61,10 @@ gone=""
 for v in $(tr ' ' '\n' <<<"$volumes" | sort -u); do
   owner=$(docker volume inspect -f '{{index .Labels "com.docker.compose.project"}}' "$v" 2>/dev/null) || stays "a volume could not be read"
   # A volume without a name of its own (64 letters and digits) belongs to the container that made it.
-  [ "$owner" = "$project" ] || [[ "$v" =~ ^[0-9a-f]{64}$ ]] || { echo "Kept: volume $v, which isn't the old install's own"; continue; }
+  [ "$owner" = "$project" ] || [[ "$v" =~ ^[0-9a-f]{64}$ ]] || {
+    echo "Kept: volume $v, which isn't the old install's own"
+    continue
+  }
   users=$(docker ps -aq --no-trunc --filter "volume=$v") || stays "a volume's containers could not be looked up"
   if [ -n "$(grep -vxF "$ids" <<<"$users")" ]; then
     echo "Kept: volume $v, which another container uses too"
