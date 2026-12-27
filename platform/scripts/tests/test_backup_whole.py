@@ -36,6 +36,7 @@ inspect)
   case "$*" in
   *Running*platform-db-1*) echo true ;;
   *Running*) exit 1 ;;
+  *.Image*rokct-sticks-engine*) echo enginepg ;;
   *Config.Image*) echo pg ;;
   *platform-app-1*) echo hubvol ;;
   *rokct-sticks-engine*) [ -z "${NO_ENGINE:-}" ] && echo enginevol ;;
@@ -45,7 +46,8 @@ exec)
   *"psql"*"select datname"*) printf 'p_platform_x\nsticks_shared\n' ;;
   *"pg_database_size"*) echo 100 ;;
   *pg_dump*) echo "dump of ${*: -1}" ;;
-  *psql*"information_schema.tables where"*) printf 'a\nb\nc\n' ;;
+  *psql*"information_schema.tables where"* | *psql*"from pg_class"*) printf 'a\nb\nc\n' ;;
+  *psql*"from space_keys"*) echo '["s1", 1, "env", "x"]' ;;
   *psql*"count(*) from"*) echo 5 ;;
   *pg_restore*) cat >/dev/null ;;
   *psql*) cat >/dev/null; echo "row" ;;
@@ -56,7 +58,8 @@ run)
     case "$1" in
     -d) exit 0 ;;
     --rm) ;;
-    --network) shift ;;
+    --network | --name | --memory | --cap-drop) shift ;;
+    --entrypoint) cat >/dev/null; echo "1 of 1"; exit 0 ;; # the keys: test_backup_opens.py has the real ones
     -v) shift; vol=${1%%:*} ;;
     alpine*) shift; args=("$@"); break ;;
     esac
