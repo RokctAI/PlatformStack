@@ -122,7 +122,7 @@ class WhoGetsOne(unittest.TestCase):
         self.assertEqual(asked, ["hosting"])
 
     def test_the_deploy_gives_it_before_the_websites_start(self):
-        order = [BUILD.index(x) for x in ("| RUN extract-sites-env", 'RUN site-mail "${MAIL_SITES[@]}"', "| RUN sites-up ")]
+        order = [BUILD.index(x) for x in ("| RUN extract-sites-env", '| RUN control-plane "$GITHUB_ACTOR"', 'RUN site-mail "${MAIL_SITES[@]}"', "| RUN sites-up ")]
         self.assertEqual(order, sorted(order))
 
 

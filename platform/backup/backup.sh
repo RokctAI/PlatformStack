@@ -30,7 +30,8 @@ trap 'log "FAILED at line $LINENO (exit $?)" >&2' ERR
 WELL=no WORK=
 # for at() in lib.sh
 TELLS_WHERE=yes
-# WELL is yes only where the script says that the copy is whole, so a run that is stopped halfway never counts.
+# WELL is yes only where the script says that the copy is whole, so a run that is stopped halfway never counts. "later" is
+# neither well nor a fault: nothing was sent, on purpose.
 finish() {
   local left
   turn_end
@@ -39,7 +40,7 @@ finish() {
     rm -rf "${WORK:?}"
     [ "$WELL" = yes ] || ! [[ "$left" =~ ^[0-9]+$ ]] || [ "$left" -ge 1048576 ] || at full
   fi
-  [ "$WELL" != yes ] || rm -f "$AT_FILE"
+  [ "$WELL" = no ] || rm -f "$AT_FILE"
   ended backup "$WELL"
 }
 trap finish EXIT
@@ -190,6 +191,13 @@ fi
 ensure_private_repo
 at pack
 clone_backup_repo "$REPO"
+# A server that never sent a copy and finds one of today: that one is of the server before it (bring_back.sh), maybe the
+# only thing left of it. It stays, and this server sends its first copy tomorrow.
+if [ -d "$REPO/$DATE" ] && [ ! -e "$STATE_DIR/last-fingerprint" ]; then
+  log "today's copy in $REPO_NAME is another server's: it stays, and this server sends its first one tomorrow"
+  WELL=later
+  exit 0
+fi
 mkdir -p "$REPO/$DATE"
 rm -rf "${REPO:?}/${DATE:?}"
 mv "$SET" "$REPO/$DATE"
