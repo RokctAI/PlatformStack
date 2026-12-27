@@ -36,6 +36,11 @@ Set `"mail": true` on a site whose forms send mail (Cortex's order form first). 
 its own on our mail server, made and kept on the VPS (`sites/.mail_login_<name>`), as `SMTP_HOST`, `SMTP_PORT`,
 `SMTP_USER` and `SMTP_PASS`. "Mail check" (diag) says per website whether it can send; it sends nothing itself.
 
+## Which switches are filled in
+The log of a hub deploy says it under each website ("filled in: emails yes, card payments no, ..."), yes or no and never a
+value. The list is `SWITCHES` in `scripts/site_env.py`; only Cortex's website reads them so far. "emails yes" on a site with
+`"mail": true` counts on the login the same deploy makes just after; if that fails, the deploy warns.
+
 ## Not done yet
 Sites run all the time; there is no stop-when-idle. At about 150-250 MB per site, 9 sites
 fit on an 8 GB VPS beside the hub. Start-on-demand is the next step if many more sites come.
