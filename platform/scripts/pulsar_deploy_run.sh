@@ -288,7 +288,10 @@ guess_is_on() {
     if [ $tool = nft ]; then
       rules=$(nft list table inet f2b-table 2>/dev/null)
     else
-      rules=$(iptables -w -S f2b-sshd 2>/dev/null; ip6tables -w -S f2b-sshd 2>/dev/null)
+      rules=$(
+        iptables -w -S f2b-sshd 2>/dev/null
+        ip6tables -w -S f2b-sshd 2>/dev/null
+      )
     fi
     if grep -qwF -- "$held" <<<"$rules"; then break; fi
     if [ $one = second ]; then
