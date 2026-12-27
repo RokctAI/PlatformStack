@@ -141,7 +141,7 @@ class Server(unittest.TestCase):
 
 # These start, replace or remove no container and write no file that an update reads, so they never wait. The firewall's
 # have a safety catch that must never wait; backup-now's backup takes its turn itself; the one-site switch takes the lock itself.
-NEVER_WAIT = {"version", "prepare-static", "is-new", "signup-diag", "test-customers-count", "own-businesses-look", "own-teams-look", "hub-check", "write-ghcr-env",
+NEVER_WAIT = {"version", "prepare-static", "is-new", "signup-diag", "test-customers-count", "own-businesses-look", "coupon-ends-look", "own-teams-look", "hub-check", "write-ghcr-env",
               "mail-diag", "mail-dkim",
               "one-site-rehearsal", "one-site-rehearsal-clean", "one-site-check", "one-site-status", "one-site-switch",
               "one-site-back", "server-check", "backup-check", "room-check", "backup-now", "firewall-on", "firewall-keep", "firewall-start", "firewall-refresh",

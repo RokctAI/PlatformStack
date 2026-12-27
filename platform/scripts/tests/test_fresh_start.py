@@ -144,7 +144,7 @@ req.add_header(*[x.strip() for x in a[a.index("-H") + 1].split(":", 1)])
 print(urllib.request.urlopen(req, timeout=15).read().decode())
 """
 # What pulsar-deploy-run own-businesses-add runs inside the hub.
-OWN = WRAPPER.split("own-businesses-look | own-businesses-add)")[1].split("<<'PY' 2>/dev/null\n")[1].split("\nPY\n")[0]
+OWN = WRAPPER.split("own-businesses-look | own-businesses-add | coupon-ends-look | coupon-ends-set)")[1].split("<<'PY' 2>/dev/null\n")[1].split("\nPY\n")[0]
 DATA = """
 INSERT INTO "tabPulsar Document" (tenant, doctype, name, data) VALUES
  ('cortex', 'Customer', 'Naledi Bakery', '{"name": "Naledi Bakery", "customer_name": "Naledi Bakery"}'),

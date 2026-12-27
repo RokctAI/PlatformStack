@@ -15,13 +15,15 @@
 """Ray's own businesses on the one site (pulsar_deploy_run.sh own-businesses-look and -add): the look takes nothing and
 makes no backup, the add makes a backup first and stops when it can't, both run the hub's own command, and the public log
 gets short names and counts only."""
+import contextlib
+import io
 import pathlib
 import subprocess
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 WRAPPER = (HERE.parent / "pulsar_deploy_run.sh").read_text()
-BLOCK = WRAPPER[WRAPPER.index("\nown-businesses-look | own-businesses-add)\n") + 1:]
+BLOCK = WRAPPER[WRAPPER.index("\nown-businesses-look | own-businesses-add | coupon-ends-look | coupon-ends-set)\n") + 1:]
 BLOCK = BLOCK[:BLOCK.index("\n  exit $?\n  ;;\n") + 15]
 SOURCE = BLOCK[BLOCK.index("<<'PY'"):]
 SOURCE = SOURCE[SOURCE.index("\n") + 1:SOURCE.index("\nPY\n") + 1]
@@ -56,6 +58,29 @@ class Action(unittest.TestCase):
                          (0, backup + "backup made and read back: yes\n" + EXEC + "own-businesses-add\n"))
         self.assertEqual(self.run_block("own-businesses-add", "all"), (2, ""))
 
+    def test_the_day_a_coupon_ends(self):
+        backup = "/var/backups/rokct/own-businesses scripts/hub_db_backup.sh\n"
+        self.assertEqual(self.run_block("coupon-ends-look"), (0, EXEC + "coupon-ends-look\n"))
+        self.assertEqual(self.run_block("coupon-ends-set", "2027-01-18"),
+                         (0, backup + "backup made and read back: yes\n" + EXEC + "coupon-ends-set 2027-01-18\n"))
+        self.assertEqual(self.run_block("coupon-ends-set", "2027-01-18", backup=1), (2, backup))
+        for wrong in ((), ("soon",), ("2027-01-18", "x"), ("2027-01-18; id",)):
+            self.assertEqual(self.run_block("coupon-ends-set", *wrong), (2, ""), wrong)
+
+    def test_the_log_says_how_the_coupon_ends_and_nothing_else(self):
+        said = {}
+        exec(compile(SOURCE, "own-businesses", "exec"), said)  # noqa: S102  our own script
+        one = {"coupons": 1, "changed": True, "uses": 1, "ends_on": "2027-01-18", "just_ends": True}
+        for out, text in ((one, "used: 1; the last free day is the same for everybody: 2027-01-18; it just ends, with no card emails: yes; changed now: yes"),
+                          ({"coupons": 2, "changed": False}, "free coupons it could be: 2; it has to be one, so nothing is changed")):
+            log = io.StringIO()
+            with contextlib.redirect_stdout(log):
+                said["show"](out)
+            self.assertIn(text, log.getvalue())
+        self.assertIn("coupon-ends-set) who=", WRAPPER)
+        for action in ("coupon-ends-look", "coupon-ends-set"):
+            self.assertIn("RUN " + action, WORKFLOW)
+
     def test_the_engine_is_named_as_the_hubs_start_script_names_it(self):
         """A business made without it is one that the Sticks engine never heard of (2026-12-25)."""
         start = (HERE.parents[1] / "pulsar" / "entrypoint.sh").read_text()
@@ -68,7 +93,7 @@ class Action(unittest.TestCase):
 
     def test_its_python_compiles_runs_the_hubs_command_and_prints_no_email(self):
         compile(SOURCE, "own-businesses", "exec")
-        self.assertIn('CMD = "control:setup_own_businesses"', SOURCE)
+        self.assertIn('"control:setup_own_businesses", "control:coupon_just_ends"', SOURCE)
         self.assertIn("default_transaction_read_only", SOURCE)  # the look can't write
         for word in ("owner", "email", "address", "needs\") or ()))"):
             self.assertNotIn('row.get("%s")' % word, SOURCE.replace('row.get("needs") or ()', ""))

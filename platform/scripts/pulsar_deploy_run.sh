@@ -104,6 +104,7 @@ turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin
   mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
   test-customers-delete) who="the removal of our own test customers" limit=900 takes=nothing ;;
   own-businesses-add) who="adding Ray's own businesses" limit=900 takes=nothing ;;
+  coupon-ends-set) who="setting the day a coupon ends" limit=900 takes=nothing ;;
   own-businesses-link) who="linking Ray's own businesses to his platform sign-in" limit=300 takes=nothing ;;
   *) return 1 ;;
   esac
@@ -760,22 +761,39 @@ PY
 # The hub's own processes know the Sticks engine from their start script; a command beside them doesn't, so it is named
 # here as admin_password.sh does. Without it the engine never heard of the three made on 2026-12-25, and Ray's home said
 # that some of his team didn't load.
-own-businesses-look | own-businesses-add)
-  [ $# -eq 0 ] || die "$action takes nothing"
+#
+# coupon-ends-look and coupon-ends-set <yyyy-mm-dd> (Ray 2026-12-27, for somebody who tries Sticks: "They won't add card",
+# "Until 18 Jan"): the hub's own control:coupon_just_ends, for as long as no app has the switch. The one free coupon that
+# isn't our own businesses' ends on that day with no card emails, for who signed up already too. Of several it is the one that was used; with more than one of those it
+# changes nothing. Public logs: how many coupons fit, how often it was used and the day, never the code or a name.
+own-businesses-look | own-businesses-add | coupon-ends-look | coupon-ends-set)
+  day=
+  if [ "$action" = coupon-ends-set ]; then
+    [ $# -eq 1 ] && [[ "$1" =~ ^20[0-9]{2}-[01][0-9]-[0-3][0-9]$ ]] || die "coupon-ends-set takes the last free day, such as 2027-01-18"
+    day=$1
+  else
+    [ $# -eq 0 ] || die "$action takes nothing"
+  fi
   cd "$ROOT_DIR" || die "no platform dir"
-  if [ "$action" = own-businesses-add ]; then
+  if [ "$action" = own-businesses-add ] || [ "$action" = coupon-ends-set ]; then
     HUB_DB_BACKUPS=/var/backups/rokct/own-businesses bash scripts/hub_db_backup.sh >/dev/null 2>&1 || die "no backup could be made; nothing changed"
     echo "backup made and read back: yes"
   fi
   docker compose exec -T -u pulsar \
     -e STICKS_ENGINE_URL=http://sticks-engine:3100 -e STICKS_ENGINE_SECRET_FILE=/sticks-engine/secrets/engine_secret \
-    -e STICKS_PULSAR_LISTEN=0.0.0.0:8001 app python - "$action" <<'PY' 2>/dev/null
+    -e STICKS_PULSAR_LISTEN=0.0.0.0:8001 app python - "$action" $day <<'PY' 2>/dev/null
 import contextlib, os, sys
 
-CMD = "control:setup_own_businesses"
+BUSINESSES, COUPON = "control:setup_own_businesses", "control:coupon_just_ends"
 
 
 def show(out):
+    if "coupons" in out:
+        print("free coupons it could be: %d%s" % (out["coupons"], "" if out["coupons"] == 1 else "; it has to be one, so nothing is changed"))
+        if out["coupons"] == 1:
+            print("used: %d; the last free day is the same for everybody: %s; it just ends, with no card emails: %s; changed now: %s" % (
+                out["uses"], out["ends_on"] or "no", "yes" if out["just_ends"] else "no", "yes" if out["changed"] else "no"))
+        return
     print("business mode: %s; coupon: %s" % ("on" if out.get("business_mode") else "off", out.get("coupon_state")))
     for row in out.get("businesses") or ():
         print("%s: %s, subscription %s, on the one site %s, still needed %d" % (
@@ -787,8 +805,9 @@ def show(out):
         print("could not be made: %s" % (", ".join(sorted(out.get("failed") or {})) or "none"))
 
 
-def main(action):
-    add = action == "own-businesses-add"
+def main(action, day=None):
+    add = action in ("own-businesses-add", "coupon-ends-set")
+    cmd = COUPON if action.startswith("coupon") else BUSINESSES
     try:
         with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
             from pulsar import db, http_api, platform_workspaces, tenancy
@@ -805,14 +824,14 @@ def main(action):
             reg = services.attach_services(pulsar_api.make_registry(database), root, env)  # as the hub itself starts
             if os.environ.get("PULSAR_SITE_CONFIG"):  # the hub's own settings: its role, the engine's key
                 reg.conf = file_conf(os.environ["PULSAR_SITE_CONFIG"])
-            fn = http_api.WHITELIST[CMD]["fn"]
+            fn = http_api.WHITELIST[cmd]["fn"]
         with tenancy.use(platform_workspaces.home()), http_api.as_administrator(reg):
             with contextlib.redirect_stdout(sys.stderr):
-                out = fn(apply=1 if add else 0)
+                out = fn(ends_on=day) if cmd == COUPON else fn(apply=1 if add else 0)
         show(out)
-        return 1 if out.get("failed") else 0
+        return 1 if out.get("failed") or (day and not out["changed"]) else 0
     except KeyError:
-        print("the hub has no %s yet (RokctAI/control #340 is not on it)" % CMD)
+        print("the hub has no %s yet" % cmd)
     except Exception as e:  # the kind of error and its fixed heading only: its text can hold a record
         title = getattr(e, "title", "") or ""  # a fixed heading such as "Business Mode Off", never the message
         print("stopped (%s%s)" % (type(e).__name__, ": " + str(title)[:60] if title else ""))
@@ -821,7 +840,7 @@ def main(action):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(*sys.argv[1:]))
 PY
   exit $?
   ;;
