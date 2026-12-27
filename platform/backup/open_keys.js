@@ -1,3 +1,19 @@
+/*
+ * Copyright (c) 2026 ROKCT INTELLIGENCE (PTY) LTD
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, version 3.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
 // Do the keys of the Sticks' chats open? (agent queue item 1143) Run by restore_test.sh in a throwaway container of the
 // engine's own image, without a network. On stdin: the content key of the backup, then one line for each row of
 // space_keys in the engine database of the same backup. What a chat holds is locked with its space's key, and that key
