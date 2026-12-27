@@ -179,6 +179,8 @@ class FreshStart(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         why = why_not()
+        if why and HUB:  # an image was named, so a skip would look like a pass
+            raise RuntimeError("can't be tried: " + why)
         if why:
             raise unittest.SkipTest(why)
         cls.addClassCleanup(clear)
