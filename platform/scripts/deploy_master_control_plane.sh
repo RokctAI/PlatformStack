@@ -35,6 +35,7 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   (bash scripts/install_server_agent.sh || echo '::warning title=Server agent::install_server_agent.sh failed; tenants cannot be placed on this host until it runs') &&
   (docker network create rokct_tenants 2>/dev/null || true) &&
   (docker network create rokct_models 2>/dev/null || true) &&
+  (docker network create rokct_cold 2>/dev/null || true) &&
   (docker network inspect rokct_db >/dev/null 2>&1 || docker network create --internal rokct_db >/dev/null) &&
   (docker volume create sticks-engine_sticks-engine-data >/dev/null) &&
   # Keep the hub's current images as :previous for at least a day, for rollback (Ray 2026-12-08);
@@ -88,7 +89,7 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   echo 'Postgres password matches DB_PASSWORD (an existing volume keeps its old one otherwise)' &&
   # The shared engine first: a new hub links itself at start only when it can read the engine's
   # engine_secret, so the engine (which sets that file's permissions) must be up before the hub switch.
-  for n in rokct_tenants rokct_models; do docker network inspect $n >/dev/null 2>&1 || docker network create $n >/dev/null; done &&
+  for n in rokct_tenants rokct_models rokct_cold; do docker network inspect $n >/dev/null 2>&1 || docker network create $n >/dev/null; done &&
   (test -s sticks-engine.env || printf 'STICKS_DB_PASSWORD=%s\n' $(openssl rand -hex 24) >sticks-engine.env) &&
   chmod 600 sticks-engine.env &&
   (grep -q '^STICKS_GATEWAY_KEY=' sticks-engine.env || printf 'STICKS_GATEWAY_KEY=%s\n' $(openssl rand -hex 32) >>sticks-engine.env) &&
@@ -161,6 +162,9 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   if [ -n "$old" ]; then (bash scripts/admin_password.sh || true); fi &&
   # VPS backup timers (platform/backup): warns and carries on, so a backup problem never blocks a hub deploy.
   (bash backup/install.sh .env || echo '::warning title=VPS backups::backup install failed; see the step log') &&
+  # The server watches its own disk and makes room (platform/room, Ray 2026-12-27); cold storage once a bucket is set.
+  (bash room/install.sh .env || echo '::warning title=Disk::the watch over the disk was not set up; see the step log') &&
+  (bash room/cold_up.sh || true) &&
   echo 'Restarting rokct-ingress so it reads the shipped ingress script and the new container addresses' &&
   docker compose restart ingress &&
   # hub-cert's script is mounted too, and a running shell keeps the old one. It ends by itself once it is not asking.

@@ -11,7 +11,7 @@ on:
   pull_request:
     paths: [".github/workflows/hub-check.yml", ".github/workflows/build.yml", "platform/scripts/pulsar_deploy_run.sh",
             "platform/scripts/tests/test_hub_check.py", "platform/scripts/tests/test_server_check.py",
-            "platform/scripts/tests/test_test_customers.py", "platform/scripts/tests/test_own_teams.py", "platform/backup/**", "platform/scripts/tests/test_backup*.py", ".github/workflows/nightly-backup.yml"]
+            "platform/scripts/tests/test_test_customers.py", "platform/scripts/tests/test_own_teams.py", "platform/backup/**", "platform/room/make_room.sh", "platform/scripts/tests/test_backup*.py", ".github/workflows/nightly-backup.yml"]
   workflow_dispatch:
 
 permissions:
@@ -96,5 +96,6 @@ jobs:
           rc=0
           RUN hub-check || rc=$?
           RUN backup-check || rc=$?
+          RUN room-check || rc=$?
           RUN server-check
           exit "$rc"

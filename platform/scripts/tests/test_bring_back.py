@@ -91,7 +91,7 @@ def clear():
     if ids:
         sh("docker", "rm", "-f", *ids)
     sh("docker", "volume", "rm", "-f", *VOLUMES)
-    sh("docker", "network", "rm", "platform_default", "rokct_db", "rokct_tenants", "rokct_models")
+    sh("docker", "network", "rm", "platform_default", "rokct_db", "rokct_tenants", "rokct_models", "rokct_cold")
 
 
 class BringBack(MadeUpServer):

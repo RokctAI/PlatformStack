@@ -19,14 +19,24 @@ echo "== $(date -u +%FT%TZ) before: $(df -h / | awk 'NR==2{print $3" used, "$4" 
 # The hub's previous images (tagged :previous by each deploy) are kept at least a day for rollback (Ray).
 STAMP=/etc/rokct/hub-previous.stamp
 keep_previous=1
-if [ ! -f "$STAMP" ] || [ -n "$(find "$STAMP" -mmin +1440)" ]; then keep_previous=0; fi
+# Making room on a full disk (room/make_room.sh) never takes them, however old: they are the way back.
+if [ "${ROKCT_KEEP_PREVIOUS:-}" != yes ] && { [ ! -f "$STAMP" ] || [ -n "$(find "$STAMP" -mmin +1440)" ]; }; then keep_previous=0; fi
 # Remove images no container uses (running or stopped). A stopped stack keeps its containers, so its images stay.
-used=$(docker ps -aq | xargs -r docker inspect -f '{{.Image}}' | sort -u)
-for id in $(docker images -q --no-trunc | sort -u); do
-  echo "$used" | grep -qx "$id" && continue
-  if [ "$keep_previous" = 1 ] && docker image inspect -f '{{join .RepoTags " "}}' "$id" | grep -q ':previous'; then continue; fi
-  docker rmi -f "$id" >/dev/null 2>&1 && echo "removed $id"
-done
+# When docker can't name every container's image, on a full disk for example, all of them would look unused: then none goes.
+all=$(docker ps -aq) || all=
+# shellcheck disable=SC2086 # one id each
+if [ -n "$all" ] && used=$(docker inspect -f '{{.Image}}' $all) && [ "$(echo "$used" | grep -c .)" = "$(echo "$all" | grep -c .)" ]; then
+  for id in $(docker images -q --no-trunc | sort -u); do
+    echo "$used" | grep -qx "$id" && continue
+    if [ "$keep_previous" = 1 ]; then
+      tags=$(docker image inspect -f '{{join .RepoTags " "}}' "$id") || continue
+      case "$tags" in *:previous*) continue ;; esac
+    fi
+    docker rmi -f "$id" >/dev/null 2>&1 && echo "removed $id"
+  done
+else
+  echo "no image removed: docker did not name every container's image"
+fi
 # Build cache beyond 4 GB.
 docker builder prune -f --keep-storage 4GB | tail -1
 # Container logs: docker's default json-file driver never rotates, so cap each at 100 MB.

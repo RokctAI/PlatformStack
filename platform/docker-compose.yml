@@ -135,6 +135,8 @@ services:
       PULSAR_STATUS_FILE: /srv/pulsar/status-state.json
       # Voice billing (PortaBilling at our carrier): the API's address and our login, from production.env. The row
       # above stays hidden while PORTABILLING_URL is empty (core skips a row with no url).
+      # Where an old file that moved to cold storage is read (service "cold" below; core pulsar.cold_files).
+      PULSAR_COLD_URL: http://cold:8099
       PORTABILLING_URL: ${PORTABILLING_URL:-}
       PORTABILLING_USERNAME: ${PORTABILLING_USERNAME:-}
       PORTABILLING_PASSWORD: ${PORTABILLING_PASSWORD:-}
@@ -166,11 +168,46 @@ services:
       rokct_tenants:
         aliases: [hub-app]
       rokct_models: {}  # only to see the model gateway's /health for the status page (it holds no key)
+      rokct_cold: {}  # old files that moved to cold storage (room/cold.py)
     depends_on:
       db:
         condition: service_healthy
     # No host port: the ingress reaches app:8000 on the compose network, and the deploy starts a second app beside
     # the old one during a switch (a fixed host port would block that).
+
+  # Cold storage for old photos and files (room/cold.py, Ray 2026-12-27). It alone holds the bucket's key (cold.env). Behind
+  # a profile: room/cold_up.sh starts it once a bucket is set. No port is published; only the hub and the engine reach it.
+  cold:
+    profiles: [cold]
+    container_name: rokct-cold
+    image: ghcr.io/rokctai/occultation/pulsar-hub:latest # for its Python; nothing of the hub runs in it
+    logging: *json-logging
+    restart: unless-stopped
+    entrypoint: ["python3", "/room/cold.py"]
+    command: ["serve"]
+    env_file:
+      - path: cold.env
+        required: false
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER] # the files belong to the hub's and the engine's own users
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    volumes:
+      - pulsar-hub-data:/hub
+      - sticks-engine-data:/engine
+      - ./room:/room:ro
+    networks:
+      rokct_cold:
+        aliases: [cold]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
   # The OCR service (core pulsar/services/ocr, PaddleOCR on CPU): reads receipt and invoice photos. One per host,
   # shared by the hub and every tenant docker the hub starts: it sits on rokct_tenants as rokct-ocr. No host port.
@@ -380,4 +417,6 @@ networks:
     external: true
   # The model gateway's network (docker-compose.sticks-engine.yml); the hub joins it only for the status check.
   rokct_models:
+    external: true
+  rokct_cold:
     external: true
