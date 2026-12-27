@@ -6,6 +6,8 @@ name: Sign-up check
 # own-businesses-look, read-only, and own-businesses-add: Ray's own businesses on the one site (Supacharge, Cortex
 # Agency, Polaris); the add makes a backup first. own-businesses-link puts them on Ray's platform list (rows on his home).
 # own-teams-look, read-only: does each of the three have its chief of staff and its team of Sticks.
+# coupon-ends-look, read-only, and coupon-ends-set: the one free coupon that isn't our own businesses' just ends on a day,
+# with no card emails, for who signed up already too; the set makes a backup first and needs that day.
 # Yes/no and counts only, as this repo and its run logs are public. Manual runs only; never on PRs, so forks never get
 # the key.
 
@@ -17,9 +19,13 @@ on:
         required: true
         default: check
         type: choice
-        options: [check, test-customers-count, test-customers-delete, own-businesses-look, own-businesses-add, own-businesses-link, own-teams-look]
+        options: [check, test-customers-count, test-customers-delete, own-businesses-look, own-businesses-add, own-businesses-link, own-teams-look, coupon-ends-look, coupon-ends-set]
       counted:
         description: "for the delete: customers and subscriptions as counted, such as 9 9"
+        required: false
+        default: ""
+      day:
+        description: "for coupon-ends-set: the last free day, such as 2027-01-18"
         required: false
         default: ""
 
@@ -57,6 +63,7 @@ jobs:
           SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
           ACTION: ${{ inputs.action }}
           COUNTED: ${{ inputs.counted }}
+          DAY: ${{ inputs.day }}
         run: |
           set -e
           . platform/scripts/vps_ssh.sh
@@ -67,6 +74,11 @@ jobs:
           own-businesses-add) RUN own-businesses-add ;;
           own-businesses-link) RUN own-businesses-link ;;
           own-teams-look) RUN own-teams-look ;;
+          coupon-ends-look) RUN coupon-ends-look ;;
+          coupon-ends-set)
+            [[ "$DAY" =~ ^20[0-9]{2}-[01][0-9]-[0-3][0-9]$ ]] || { echo "::error::give the last free day, such as 2027-01-18"; exit 1; }
+            RUN coupon-ends-set "$DAY"
+            ;;
           test-customers-delete)
             [[ "$COUNTED" =~ ^[0-9]{1,2}\ [0-9]{1,2}$ ]] || { echo "::error::give the two numbers of the count"; exit 1; }
             RUN test-customers-delete "${COUNTED% *}" "${COUNTED#* }"
