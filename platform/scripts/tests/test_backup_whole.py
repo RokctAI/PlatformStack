@@ -67,7 +67,16 @@ run)
 esac
 """
 CURL = r"""#!/usr/bin/env bash
-while [ $# -gt 0 ]; do [ "$1" = -o ] && { shift; echo '{"private": true}' >"$1"; }; shift; done
+# reads the token as the real one does: without it no answer (27 Dec 2026: it was gone before curl could read it)
+while [ $# -gt 0 ]; do
+  case "$1" in
+  -o) shift; out=$1 ;;
+  -K) shift; config=$(cat "$1") || exit 26 ;;
+  esac
+  shift
+done
+case "${config:-}" in *"Authorization: token "?*) ;; *) exit 26 ;; esac
+echo '{"private": true}' >"$out"
 printf 200
 """
 

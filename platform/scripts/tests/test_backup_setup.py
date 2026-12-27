@@ -95,6 +95,32 @@ class Where(MadeUpServer):
         self.push_to(500)
         self.stops("the copy was ready, but sending it to GitHub failed")
 
+    def test_the_real_curl_brings_the_token_to_github(self):
+        """The stand-in curl hid it: the token was gone before curl could read it, so no copy ever left the server."""
+        (self.tmp / "bin/curl").unlink()
+        met = []
+
+        class Asked(Refuses):
+            def do_GET(self):
+                met.append((self.command, self.headers.get("Authorization"),
+                            self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"private": true}')
+
+            do_POST = do_GET
+
+        web = http.server.HTTPServer(("127.0.0.1", 0), Asked)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        self.addCleanup(web.server_close)
+        self.addCleanup(web.shutdown)
+        for ask, got in (("GET %s", ""), ("POST %s '{\"name\":\"x\"}'", '{"name":"x"}')):
+            script = ('set -Eeuo pipefail\n. "%s/lib.sh"\nload_secrets\ngh_api %s\necho "$GH_STATUS $GH_BODY"\n'
+                      % (BACKUP, ask % ("http://127.0.0.1:%d/" % web.server_port)))
+            done = subprocess.run(["bash", "-c", script], env=dict(self.env, NO_PROXY="*", no_proxy="*"), capture_output=True, text=True)
+            self.assertEqual((done.stdout, done.stderr), ('200 {"private": true}\n', ""))
+            self.assertEqual(met.pop(), (ask.split()[0], "token " + TOKEN, got))
+
     def test_a_token_that_github_does_not_know_or_that_cannot_see_the_repo(self):
         self.curl(401)
         self.stops("the copy was ready, but GitHub doesn't accept the token")
@@ -155,7 +181,7 @@ class Where(MadeUpServer):
     def test_each_step_has_its_words(self):
         text = "".join((BACKUP / f).read_text() for f in ("backup.sh", "lib.sh"))
         used = set(re.findall(r"^\s*(?:\[.*\|\| )?at ([a-z-]+)$", text, re.M))
-        listed = set(re.findall(r'^  \[([a-z-]+)\]="', text, re.M))
+        listed = set(re.findall(r'^  \["?([a-z-]+)"?\]="', text, re.M))
         self.assertEqual(used, listed)
         self.assertGreater(len(used), 15)
 

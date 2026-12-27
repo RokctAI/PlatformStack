@@ -28,8 +28,10 @@ ALPINE=alpine:3.20
 
 trap 'log "FAILED at line $LINENO (exit $?)" >&2' ERR
 WELL=no WORK=
-TELLS_WHERE=yes # lib.sh at
-finish() { # WELL is yes only where the script says that the copy is whole, so a run that is stopped halfway never counts
+# for at() in lib.sh
+TELLS_WHERE=yes
+# WELL is yes only where the script says that the copy is whole, so a run that is stopped halfway never counts.
+finish() {
   local left
   turn_end
   if [ -n "$WORK" ]; then
