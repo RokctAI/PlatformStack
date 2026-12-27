@@ -764,7 +764,7 @@ PY
 #
 # coupon-ends-look and coupon-ends-set <yyyy-mm-dd> (Ray 2026-12-27, for somebody who tries Sticks: "They won't add card",
 # "Until 18 Jan"): the hub's own control:coupon_just_ends, for as long as no app has the switch. The one free coupon that
-# isn't our own businesses' ends on that day with no card emails, for who signed up already too. With more than one it
+# isn't our own businesses' ends on that day with no card emails, for who signed up already too. Of several it is the one that was used; with more than one of those it
 # changes nothing. Public logs: how many coupons fit, how often it was used and the day, never the code or a name.
 own-businesses-look | own-businesses-add | coupon-ends-look | coupon-ends-set)
   day=
