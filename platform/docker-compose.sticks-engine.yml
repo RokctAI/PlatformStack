@@ -76,12 +76,15 @@ services:
       # Pulsar (pulsar-site-fetch.ts).
       STICKS_PULSAR_URL: ${STICKS_PULSAR_URL:-http://hub:8000}
       # Model calls go through model-gateway below; the entrypoint writes STICKS_GATEWAY_KEY to secrets/gateway_key.
-      # Auto model router (cheapest first).
-      STICKS_AUTO_MODELS: ${STICKS_AUTO_MODELS:-anthropic/claude-haiku-5-5,anthropic/claude-sonnet-5-5,anthropic/claude-opus-5-5}
+      # Auto model router (cheapest first). A name without a version follows that family: the engine moves to its newest
+      # released version by itself, once that is tested and costs no more (sticks-server docs/gateway-protocol.md, patch
+      # 0141). To hold one version, put its full name here, such as anthropic/claude-opus-5-5.
+      STICKS_AUTO_MODELS: ${STICKS_AUTO_MODELS:-anthropic/haiku,anthropic/sonnet,anthropic/opus}
+      STICKS_MODEL_LOOK: ${STICKS_MODEL_LOOK:-}
       STICKS_GATEWAY_URL: ${STICKS_GATEWAY_URL:-http://model-gateway:8080}
       # Backup models when the main model fails (sticks-server patch 0046).
       # Claude first (one model overloaded), Groq last (all of Anthropic down; off until the gateway has a Groq key).
-      STICKS_BACKUP_MODELS: ${STICKS_BACKUP_MODELS:-anthropic/claude-opus-5-5,anthropic/claude-sonnet-5-5,anthropic/claude-haiku-5-5,groq/openai/gpt-oss-120b}
+      STICKS_BACKUP_MODELS: ${STICKS_BACKUP_MODELS:-anthropic/opus,anthropic/sonnet,anthropic/haiku,groq/openai/gpt-oss-120b}
       STICKS_GATEWAY_KEY: ${STICKS_GATEWAY_KEY:?set STICKS_GATEWAY_KEY}
       # The hub's own team space (sticks-server #373, v1.14.0): the hub owner's next sign-in makes the "Sticks hub"
       # space with its senior chief of staff and the Reliability engineer, and archives the old one. On (Ray, 2026-12-19).
