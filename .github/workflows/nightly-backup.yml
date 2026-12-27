@@ -1,0 +1,61 @@
+name: Nightly backup
+
+# The server's nightly backup, started by hand only (agent queue item 1165). It brings no hub, no website and no Stick.
+#  - look: how old the newest copy is, whether the last run ended well and, if not, where it stopped. Changes nothing.
+#  - set up and back up now: brings only platform/backup and its timers (pulsar_deploy_run.sh backup-setup), then makes
+#    one backup and says how it ended (backup-now). It restarts nothing and takes no copy away.
+# The repo is public, so run logs are too: yes/no, hours and fixed words only. Needs write access; never on PRs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "look, or set up and back up now"
+        required: true
+        default: look
+        type: choice
+        options: [look, set-up-and-back-up-now]
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    if: github.repository == 'RokctAI/PlatformStack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout Occultation for VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Run on the VPS
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -eo pipefail
+          . platform/scripts/vps_ssh.sh
+          if [ "$ACTION" = look ]; then
+            RUN backup-check
+          else
+            tar -C platform -cz backup | RUN backup-setup
+            RUN backup-now
+          fi

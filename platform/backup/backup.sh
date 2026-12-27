@@ -20,7 +20,6 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib.sh"
 
 HUB_DB_CONTAINER=platform-db-1
-HUB_APP_PREFIX=platform-app-
 ENGINE_DB_CONTAINER=sticks-engine-postgres-1
 ENGINE_DB=sticks_shared
 ENGINE_CONTAINER=${STICKS_ENGINE_CONTAINER:-rokct-sticks-engine}
@@ -28,15 +27,32 @@ WORK_ROOT=${ROKCT_BACKUP_WORK:-/var/tmp/rokct-backup}
 ALPINE=alpine:3.20
 
 trap 'log "FAILED at line $LINENO (exit $?)" >&2' ERR
+WELL=no WORK=
+TELLS_WHERE=yes # lib.sh at
+finish() { # WELL is yes only where the script says that the copy is whole, so a run that is stopped halfway never counts
+  local left
+  turn_end
+  if [ -n "$WORK" ]; then
+    left=$(df -B1 --output=avail "$WORK_ROOT" 2>/dev/null | tail -1 | tr -d ' ') || left=
+    rm -rf "${WORK:?}"
+    [ "$WELL" = yes ] || ! [[ "$left" =~ ^[0-9]+$ ]] || [ "$left" -ge 1048576 ] || at full
+  fi
+  [ "$WELL" != yes ] || rm -f "$AT_FILE"
+  ended backup "$WELL"
+}
+trap finish EXIT
 
+at tools
 need_cmds docker git openssl python3 curl base64 df tar
 docker info >/dev/null 2>&1 || die "docker daemon is not reachable"
+at settings
 load_secrets
 
 # Not beside an update (agent queue item 707): one that replaces the database or the hub in the middle of the copy spoils
 # it. Ends when the copy is made, before the upload.
+at turn
 turn_take "the nightly backup"
-trap turn_end EXIT
+at find
 
 [ "$(docker inspect -f '{{.State.Running}}' "$HUB_DB_CONTAINER" 2>/dev/null)" = true ] || die "container $HUB_DB_CONTAINER is not running"
 # The engine's own Postgres is switched off once its database moved into the hub Postgres (kept as the way back).
@@ -52,20 +68,20 @@ ENGINE_VOLUME=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"
 
 DATE=$(TZ=$BACKUP_TZ date +%F)
 DOW=$(TZ=$BACKUP_TZ date +%u)
+at folder
 mkdir -p "$WORK_ROOT"
 WORK=$(mktemp -d "$WORK_ROOT/run.XXXXXX")
-trap 'turn_end; rm -rf "${WORK:?}"' EXIT
 SET="$WORK/set"
 REPO="$WORK/repo"
 mkdir -p "$SET"
 
+at find
 HUB_DBS=$(docker exec "$HUB_DB_CONTAINER" psql -U postgres -At -c \
   "select datname from pg_database where not datistemplate and datname <> 'postgres' order by 1") || die "cannot list databases in $HUB_DB_CONTAINER"
 [ -n "$HUB_DBS" ] || die "no databases found in $HUB_DB_CONTAINER"
 
 # Skip a night with no changes (Ray 2026-12-18): compare what this backup would hold with the last one pushed. Sunday
 # always makes a full copy anyway, and when the comparison cannot be worked out the backup simply runs.
-STATE_DIR=${ROKCT_BACKUP_STATE:-/var/lib/rokct-backup}
 FP_FILE="$STATE_DIR/last-fingerprint"
 # Of its own, so the first night with a password is never skipped for a copy that never left the server.
 [ "$OFFSITE" = yes ] || FP_FILE="$STATE_DIR/last-fingerprint-local"
@@ -79,9 +95,11 @@ FP=$({
 if [ -n "$FP" ] && [ "$DOW" != 7 ] && [ "$FP" = "$(cat "$FP_FILE" 2>/dev/null || true)" ] &&
   { [ "$OFFSITE" = yes ] || [ -n "$(local_sets)" ]; }; then
   log "nothing changed since the last backup; skipped (Sunday always makes a full copy)"
+  WELL=yes # the last copy holds all of today
   exit 0
 fi
 
+at measure
 # Free space: abort unless the disk holds twice the expected size (database sizes plus the volume, uncompressed).
 EST=0
 while read -r db; do
@@ -101,8 +119,10 @@ FREE=$(df -B1 --output=avail "$WORK_ROOT" | tail -1 | tr -d ' ')
 log "expected size $EST bytes, free $FREE bytes"
 NEED=$((EST * 2))
 [ "$OFFSITE" = yes ] || NEED=$((NEED + 2147483648)) # it stays, so the server keeps 2 GB of its own
+at room
 [ "$FREE" -ge "$NEED" ] || die "not enough free disk on $WORK_ROOT: need $NEED bytes, have $FREE"
 
+at databases
 # Low priority: the whole service runs at nice 19 and idle disk time (install.sh); pg_dump also runs nice 19 inside its
 # container when the image has nice.
 INNER=()
@@ -118,15 +138,18 @@ if [ "$ENGINE_DB_OWN" = yes ]; then
   docker exec "$ENGINE_DB_CONTAINER" pg_dump -U postgres -Fc -d "$ENGINE_DB" | seal "$SET/engine-db-$ENGINE_DB.pgdump"
 fi
 
+at hub-files
 log "archiving hub files volume $HUB_VOLUME"
 docker run --rm --network none -v "$HUB_VOLUME:/v:ro" "$ALPINE" tar -C /v -cf - . | seal "$SET/hub-files.tar"
 
+at stick-files
 # The secrets must be whole; the Sticks' folders may change during the copy (tar_engine_files).
 log "archiving engine volume $ENGINE_VOLUME"
 docker run --rm --network none -v "$ENGINE_VOLUME:/v:ro" "$ALPINE" tar -C /v -cf - secrets | seal "$SET/engine-secrets.tar"
 ENGINE_DIR=$(docker volume inspect -f '{{.Mountpoint}}' "$ENGINE_VOLUME") || die "cannot find the folder of $ENGINE_VOLUME"
 tar_engine_files "$ENGINE_DIR" | seal "$SET/engine-files.tar"
 
+at check
 # Split anything over 90 MB for GitHub, then write the manifest over the final part files and check it.
 if [ "$OFFSITE" = yes ]; then
   for f in "$SET"/*.enc; do
@@ -147,6 +170,7 @@ save_fingerprint() {
 }
 
 if [ "$OFFSITE" = no ]; then
+  at keep
   mkdir -p "$LOCAL_DIR"
   chmod 700 "$LOCAL_DIR"
   rm -rf "$LOCAL_DIR/new"
@@ -157,10 +181,12 @@ if [ "$OFFSITE" = no ]; then
   prune_local "$LOCAL_KEEP"
   save_fingerprint
   log "backup $DATE kept on this server only; nothing left it (BACKUP_PASSPHRASE is empty)"
+  WELL=yes
   exit 0
 fi
 
 ensure_private_repo
+at pack
 clone_backup_repo "$REPO"
 mkdir -p "$REPO/$DATE"
 rm -rf "${REPO:?}/${DATE:?}"
@@ -170,9 +196,10 @@ python3 "$KIT" rotate "$REPO" --apply
 GIT_ID=(-c user.name="Platform backup" -c user.email="platform-backup@users.noreply.github.com")
 git -C "$REPO" add -A
 git -C "$REPO" "${GIT_ID[@]}" commit -q -m "backup $DATE" || die "git commit failed"
-git -C "$REPO" push -q origin HEAD:main || die "git push to $REPO_OWNER/$REPO_NAME failed"
+send "$REPO" origin HEAD:main || die "git push to $REPO_OWNER/$REPO_NAME failed"
 
 if [ "$DOW" = 7 ]; then
+  at tidy
   log "Sunday: squashing $REPO_NAME history to one commit"
   git -C "$REPO" "${GIT_ID[@]}" checkout -q --orphan squashed
   git -C "$REPO" "${GIT_ID[@]}" commit -q -m "snapshot $DATE (history squashed weekly)"
@@ -183,3 +210,4 @@ save_fingerprint
 # The open copies from before the password: gone a week after the last of them was made.
 find "$LOCAL_DIR" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
 log "backup $DATE pushed to $REPO_OWNER/$REPO_NAME"
+WELL=yes

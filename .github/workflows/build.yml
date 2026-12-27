@@ -845,6 +845,7 @@ jobs:
         run: |
           . platform/scripts/vps_ssh.sh
           RUN hub-check wait || echo "::warning title=Hub check::The hub is live, but something inside needs a look. The lines above say what."
+          RUN backup-check || echo "::warning title=Nightly backup::The nightly backup needs a look. The lines above say what."
 
       # Is the server's own firewall on, and are password guessers at its login blocked? A new server gets both here.
       - name: Look at the server's own doors

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared by backup.sh, restore_test.sh and install.sh. Sourced, never run directly.
+# Shared by backup.sh, restore_test.sh, look.sh and install.sh. Sourced, never run directly.
 # Secrets come from /etc/rokct/backup.env (root-only, written by install.sh from Occultation production.env via
 # platform/.env). The file is read line by line, never sourced, and values are never printed.
 
@@ -15,12 +15,58 @@ BACKUP_TZ=Africa/Johannesburg
 LOCAL_DIR=${ROKCT_BACKUP_LOCAL:-/var/backups/rokct/nightly}
 # shellcheck disable=SC2034
 LOCAL_KEEP=3
+STATE_DIR=${ROKCT_BACKUP_STATE:-/var/lib/rokct-backup}
+# shellcheck disable=SC2034
+HUB_APP_PREFIX=platform-app-
 
 log() { printf 'rokct-backup: %s\n' "$*"; }
 die() {
   printf 'rokct-backup: FAILED: %s\n' "$*" >&2
   exit 1
 }
+
+# How a run ended, for look.sh (agent queue item 900): called when backup.sh or restore_test.sh ends, however that comes.
+# A disk with no room left can't take it, and then the age of the last good run says so.
+ended() { # <backup|restore> <yes|no>
+  mkdir -p -m 0700 "$STATE_DIR" 2>/dev/null || return 0
+  { echo "$2" >"$STATE_DIR/$1-last"; } 2>/dev/null || true
+  [ "$2" != yes ] || { date +%s >"$STATE_DIR/$1-good"; } 2>/dev/null || true
+}
+
+# Where a backup is, for look.sh (agent queue item 1165): backup.sh writes a word before each step, so also a run that is
+# killed leaves it behind; a copy that is whole takes it away. Only words of this list are ever shown, in public logs too:
+# never an error's own text, a name or a size.
+AT_FILE="$STATE_DIR/backup-at"
+at() { # <step>; does nothing outside backup.sh
+  [ "${TELLS_WHERE:-no}" = yes ] || return 0
+  mkdir -p -m 0700 "$STATE_DIR" 2>/dev/null || return 0
+  { echo "$1" >"$AT_FILE"; } 2>/dev/null || true
+}
+# shellcheck disable=SC2034 # read by look.sh
+declare -A STEPS=(
+  [tools]="before it began: a program that it needs is missing, or Docker didn't answer"
+  [settings]="before it began: its password or its GitHub token is not on the server"
+  [turn]="while it waited for an update to finish"
+  [find]="while it looked for the hub, the Sticks and their files"
+  [folder]="while it made a folder to work in"
+  [measure]="while it worked out how big the copy gets"
+  [room]="because the server has too little free disk for a copy"
+  [full]="because the server's disk was full"
+  [databases]="while it copied the databases"
+  [hub-files]="while it copied the hub's files"
+  [stick-files]="while it copied the Sticks' files"
+  [check]="while it checked the finished copy"
+  [keep]="while it put the finished copy away on the server"
+  [ask]="the copy was ready, but GitHub didn't answer"
+  [token]="the copy was ready, but GitHub doesn't accept the token"
+  [unseen]="the copy was ready, but the token can't see the backups' repo"
+  [open]="the copy was ready, but the backups' repo is not private, so nothing was sent"
+  [pack]="the copy was ready, but it could not be put in order for GitHub"
+  [send]="the copy was ready, but sending it to GitHub failed"
+  [no-write]="the copy was ready, but the token may not write to the backups' repo"
+  [too-big]="the copy was ready, but GitHub found it too big"
+  [tidy]="after the copy was sent, while it cleared older ones away"
+)
 
 # One update at a time (agent queue item 707): the same lock as the updates (scripts/pulsar_deploy_run.sh). A process of
 # its own holds it, for TURN_HOLDS seconds at most, so a backup that hangs never keeps an update waiting longer. When no
@@ -109,16 +155,23 @@ gh_api() { # gh_api <method> <url> [json-body]; sets GH_STATUS and GH_BODY
 
 # The repo must exist and be PRIVATE. Missing: created here with MONOREPO_PAT. Anything else fails loudly.
 ensure_private_repo() {
+  at ask
   gh_api GET "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME"
   case "$GH_STATUS" in
   200)
+    at open
     printf '%s' "$GH_BODY" | grep -q '"private": *true' || die "$REPO_OWNER/$REPO_NAME is not private; refusing to push backups"
     ;;
   404)
+    at unseen
     log "$REPO_OWNER/$REPO_NAME does not exist; creating it as a private repo"
     gh_api POST "https://api.github.com/orgs/$REPO_OWNER/repos" "{\"name\":\"$REPO_NAME\",\"private\":true}"
     [ "$GH_STATUS" = 201 ] || die "could not create $REPO_OWNER/$REPO_NAME (HTTP $GH_STATUS); create it as private by hand, then rerun"
     log "created $REPO_OWNER/$REPO_NAME (private)"
+    ;;
+  401 | 403)
+    at token
+    die "GitHub answered HTTP $GH_STATUS for $REPO_OWNER/$REPO_NAME; check MONOREPO_PAT"
     ;;
   *) die "GitHub answered HTTP $GH_STATUS for $REPO_OWNER/$REPO_NAME; check MONOREPO_PAT" ;;
   esac
@@ -147,6 +200,21 @@ clone_backup_repo() {
   else
     log "$REPO_NAME has no commits yet; starting an empty history"
   fi
+}
+
+# A push whose refusal is told apart. What git says goes to the journal as before; it never holds the token.
+send() { # <repo folder> <git push arguments>
+  local said dir=$1
+  shift
+  at send
+  if said=$(LC_ALL=C git -C "$dir" push -q "$@" 2>&1); then return 0; fi
+  printf '%s\n' "$said" >&2
+  if grep -qiE 'returned error: 40[13]|permission to .* denied|write access to repository not granted|authentication failed' <<<"$said"; then
+    at no-write
+  elif grep -qiE 'GH001|exceeds GitHub|pack exceeds|returned error: 413' <<<"$said"; then
+    at too-big
+  fi
+  return 1
 }
 
 need_cmds() {
