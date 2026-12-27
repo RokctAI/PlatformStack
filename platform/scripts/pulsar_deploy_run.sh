@@ -262,9 +262,53 @@ guess_fault() { # the kind of fault in what fail2ban says, never its whole words
   kind=$(grep -oE 'Have not found any log file for [A-Za-z0-9_-]+ jail|No section|Unable to read the filter|Errors in jail|ModuleNotFoundError|ImportError' | sort -u | paste -sd, -)
   echo "${kind:-another fault}"
 }
+# Is the login watched, and is whoever stands on the list really kept out? fail2ban also counts somebody as held up when
+# the tool of its blocks isn't on this server (nft by its own choice), and lets them in (agent queue item 1145). Says "yes",
+# or "no" with the reason; never an address, because the logs are public.
+guess_is_on() {
+  local with tool held rules one
+  fail2ban-client status sshd >/dev/null 2>&1 || {
+    echo no
+    return 1
+  }
+  with=$(fail2ban-client get sshd actions 2>/dev/null | sed 1d)
+  case "$with" in
+  iptables*) tool=iptables ;;
+  nftables*) tool=nft ;;
+  *) tool= ;;
+  esac
+  if [ -z "$tool" ] || ! command -v "$tool" >/dev/null; then
+    echo "no, they are only counted: the tool of its blocks is not on this server"
+    return 1
+  fi
+  # looked at twice, a few seconds apart: somebody can come onto the list or leave it in between
+  for one in first second; do
+    held=$(fail2ban-client get sshd banip 2>/dev/null | tr -s ' \t' '\n' | grep .)
+    [ -n "$held" ] || break
+    if [ $tool = nft ]; then
+      rules=$(nft list table inet f2b-table 2>/dev/null)
+    else
+      rules=$(
+        iptables -w -S f2b-sshd 2>/dev/null
+        ip6tables -w -S f2b-sshd 2>/dev/null
+      )
+    fi
+    if grep -qwF -- "$held" <<<"$rules"; then break; fi
+    if [ $one = second ]; then
+      echo "no, they are only counted: nobody on its list is kept out"
+      return 1
+    fi
+    sleep 3
+  done
+  echo yes
+}
 FW_UNIT=/etc/systemd/system/rokct-firewall.service
 FW_UNDO=rokct-firewall-undo
-login_ports() { sshd -T 2>/dev/null | awk 'tolower($1)=="port" && $2 ~ /^[0-9]+$/ {print $2}' | sort -nu; }
+login_ports() {
+  # Ubuntu 24.04 makes this folder only when the first visitor comes, and sshd says nothing without it
+  [ -d /run/sshd ] || install -d -m 0755 /run/sshd
+  sshd -T 2>/dev/null | awk 'tolower($1)=="port" && $2 ~ /^[0-9]+$/ {print $2}' | sort -nu
+}
 fw_is_on() { iptables -w -C INPUT -j ROKCT-DOORS 2>/dev/null && ip6tables -w -C INPUT -j ROKCT-DOORS 2>/dev/null; }
 fw_clear() {
   for t in iptables ip6tables; do
@@ -1164,8 +1208,7 @@ server-check)
   if nft list ruleset 2>/dev/null | grep -qE 'hook input .*policy drop'; then on=yes; fi
   if iptables -S INPUT 2>/dev/null | grep -qx -- '-A INPUT -j ROKCT-DOORS'; then on=yes; fi # our own, firewall-on
   say "firewall on" "$on" yes
-  if fail2ban-client status sshd >/dev/null 2>&1; then guess=yes; else guess=no; fi
-  say "password guessers at the server's own login are blocked" "$guess" yes
+  say "password guessers at the server's own login are blocked" "$(guess_is_on)" yes
   case "$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication" {print tolower($2)}')" in
   yes) pw=yes ;;
   no) pw=no ;;
@@ -1290,7 +1333,7 @@ firewall-refresh)
 # (server_doors.sh). "off": switched off by hand or by the safety catch, so no deploy switches it on again.
 doors-state)
   if fw_is_on; then is=yes; else is=no; fi
-  if fail2ban-client status sshd >/dev/null 2>&1; then guess=yes; else guess=no; fi
+  if guess_is_on >/dev/null; then guess=yes; else guess=no; fi
   echo "firewall $(chosen firewall) $is"
   echo "guess-block $(chosen guess-block) $guess"
   ;;
@@ -1319,7 +1362,12 @@ guess-block-look)
     if [ -f "$f" ]; then echo "settings: ${f#/etc/fail2ban/} $(sha256sum "$f" | cut -c1-12), on: $(awk '/^\[/ { j = $1 } /^enabled *= *(true|yes)/ { print j }' "$f" | paste -sd' ' -)"; fi
   done
   if said=$(fail2ban-client -t 2>&1); then echo "it takes its settings: yes"; else echo "it takes its settings: no ($(guess_fault <<<"$said"))"; fi
+  echo "its blocks at the login are made with: $(fail2ban-client get sshd actions 2>/dev/null | sed 1d | grep -oE '^(iptables|nftables)[a-z-]*' | paste -sd' ' - | grep . || echo unknown)"
+  echo "on this server: iptables $(command -v iptables >/dev/null && echo yes || echo no), nft $(command -v nft >/dev/null && echo yes || echo no)"
+  echo "whoever is on its list is kept out: $(guess_is_on)"
   ;;
+# Also run by every deploy of a server where it is on (server_doors.sh): with our settings of today in place and somebody
+# on the list really kept out it changes nothing, not even a restart.
 guess-block-on)
   [ $# -eq 0 ] || die "guess-block-on takes nothing"
   login=$(login_ports | paste -sd, -)
@@ -1328,12 +1376,18 @@ guess-block-on)
     (export DEBIAN_FRONTEND=noninteractive && apt-get update -qq && apt-get install -y -qq fail2ban python3-systemd) >/dev/null 2>&1 ||
       die "fail2ban could not be installed"
   fi
-  cat >/etc/fail2ban/jail.d/rokct-login.conf <<JAIL
+  # iptables by name, the tool of our own firewall. fail2ban's own choice can be nft, and where that isn't installed it
+  # counts a guesser as held up and lets them in.
+  command -v iptables >/dev/null && command -v ip6tables >/dev/null || die "iptables is not on this server, so nobody could be held up; nothing changed"
+  jail=/etc/fail2ban/jail.d/rokct-login.conf
+  ours=$(
+    cat <<JAIL
 # Written by pulsar-deploy-run guess-block-on, taken away by guess-block-off.
 [sshd]
 enabled = true
 backend = systemd
 port = $login
+banaction = iptables-multiport
 maxretry = 6
 findtime = 10m
 bantime = 1h
@@ -1341,6 +1395,24 @@ bantime.increment = true
 bantime.maxtime = 1w
 ignoreip = 127.0.0.1/8 ::1
 JAIL
+  )
+  if [ "$(head -n "$(wc -l <<<"$ours")" "$jail" 2>/dev/null)" = "$ours" ] && guess_is_on >/dev/null; then
+    choose guess-block on
+    echo "password guessers at the server's own login are blocked: yes"
+    exit 0
+  fi
+  # What was there, for when the new settings don't work.
+  before=
+  if [ -f "$jail" ]; then before=$(cat "$jail"); fi
+  back() {
+    if [ -n "$before" ]; then printf '%s\n' "$before" >"$jail"; else rm -f "$jail"; fi
+  }
+  # Whoever is on a list that never kept anybody out starts afresh: somebody who only mistyped, and got in all the same, must
+  # not find the door shut because of this update. From a list that did hold, everybody stays held up.
+  if fail2ban-client status sshd >/dev/null 2>&1 && ! guess_is_on >/dev/null; then
+    for one in $(fail2ban-client get sshd banip 2>/dev/null); do fail2ban-client set sshd unbanip "$one" >/dev/null 2>&1; done
+  fi
+  printf '%s\n' "$ours" >"$jail"
   # One jail whose log is gone (a mail server that moved into its container, say) keeps fail2ban from starting at all, so
   # nobody is held up anywhere. It is switched off in our own file; its own file stays as it is.
   for _ in 1 2 3 4 5 6; do
@@ -1350,23 +1422,29 @@ JAIL
     fi
     gone=$(sed -nE 's/.*Have not found any log file for ([A-Za-z0-9_-]+) jail.*/\1/p' <<<"$said" | head -1)
     [ -n "$gone" ] && [ "$gone" != sshd ] || break
-    printf '[%s]\nenabled = false\n' "$gone" >>/etc/fail2ban/jail.d/rokct-login.conf
+    printf '[%s]\nenabled = false\n' "$gone" >>"$jail"
     echo "left out, its log is gone: $gone"
   done
   if [ -n "$said" ]; then
-    rm -f /etc/fail2ban/jail.d/rokct-login.conf
-    die "fail2ban does not take our settings ($(guess_fault <<<"$said")); they are taken out again"
+    back
+    die "fail2ban does not take our settings ($(guess_fault <<<"$said")); it is as it was before"
   fi
-  systemctl enable --quiet fail2ban && systemctl restart fail2ban || die "fail2ban does not start"
+  systemctl enable --quiet fail2ban && systemctl restart fail2ban || {
+    back
+    systemctl restart fail2ban
+    die "fail2ban does not start; it has its earlier settings again"
+  }
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if fail2ban-client status sshd >/dev/null 2>&1; then
+    if guess_is_on >/dev/null; then
       choose guess-block on
       echo "password guessers at the server's own login are blocked: yes"
       exit 0
     fi
     sleep 1
   done
-  die "fail2ban runs but does not watch the login"
+  back
+  systemctl restart fail2ban
+  die "fail2ban runs but does not hold up who guesses at the login; it has its earlier settings again"
   ;;
 # Lets everybody it holds back in at once.
 guess-block-off)

@@ -322,12 +322,14 @@ RUN() {{ echo "$*" >>{d}/asked
                          (["firewall-on", "server-check", "hub-check", "firewall-keep", "guess-block-on"], 0))
 
     def test_later_deploys_look_and_say_so(self):
-        self.assertEqual(self.step("on yes", "on yes"), (["firewall-refresh"], 0))
-        self.assertEqual(self.step("on no", "on no"), ([], 2))
+        # the block on guessers is gone over at every deploy; where all is well that changes nothing (test_guess_block.py)
+        self.assertEqual(self.step("on yes", "on yes"), (["firewall-refresh", "guess-block-on"], 0))
+        self.assertEqual(self.step("on no", "on no"), (["guess-block-on"], 1))
         self.assertEqual(self.step("off no", "off no"), ([], 2))  # switched off by hand: named, never switched on again
 
     def test_a_fault_is_a_warning(self):
         self.assertEqual(self.step("on yes", "on yes", refuses="doors-state"), ([], 1))
+        self.assertEqual(self.step("on yes", "on no", refuses="guess-block-on"), (["firewall-refresh", "guess-block-on"], 1))
         asked, warned = self.step("new no", "new no", refuses="firewall-on guess-block-on")
         self.assertEqual((asked, warned), (["firewall-on", "guess-block-on"], 2))
 
