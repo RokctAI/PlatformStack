@@ -823,6 +823,29 @@ if __name__ == "__main__":
 PY
   exit $?
   ;;
+# Do Ray's own businesses have their teams of Sticks (Ray 2026-12-27: "Why my businesses still don't have sticks")? The
+# engine makes them when the platform's owner opens a business in the app; this only counts, on a read-only connection.
+# A member counts when it is there, not archived, and has its chat and its computer. The logs are public: each business's
+# short name with yes/no and counts, never a Stick's name.
+own-teams-look)
+  [ $# -eq 0 ] || die "own-teams-look takes nothing"
+  docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20000' "${HUB_DB_CONTAINER:-platform-db-1}" \
+    psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d sticks_shared <<'SQL' 2>/dev/null || die "the Sticks could not be counted"
+WITH stick AS (
+  SELECT "spaceId" AS space, "spawnKey" AS key, "archivedAt" IS NULL AS here,
+         "computerId" IS NOT NULL AND EXISTS (SELECT 1 FROM threads t WHERE t."botId" = b.id) AS ready
+  FROM bots b),
+team AS (
+  SELECT split_part(key, ':', 2) AS business, space, count(*) FILTER (WHERE here AND ready) AS good, count(*) AS made
+  FROM stick WHERE key LIKE 'preset-team:%' GROUP BY 1, 2)
+SELECT own.name || ': chief of staff ' ||
+       CASE WHEN EXISTS (SELECT 1 FROM stick s WHERE s.space = team.space AND s.key LIKE 'chief-of-staff:%' AND s.here AND s.ready)
+            THEN 'yes' ELSE 'no' END ||
+       ', other Sticks of its team ' || coalesce(team.good, 0) || ' of ' || coalesce(team.made, 0) || ' made'
+FROM (VALUES (1, 'supacharge'), (2, 'cortex'), (3, 'polaris')) AS own (place, name)
+LEFT JOIN team ON team.business = own.name ORDER BY own.place, team.space;
+SQL
+  ;;
 # Ray's own businesses on the list of the platform's own administrator (Ray 2026-12-25: "Link them"), so they show as
 # rows on his home: core platform_workspaces.add for Supacharge, Cortex Agency and Polaris. Safe to repeat; the way back
 # is api.platform.remove_business. A business that is not on the one site is left out and named. Public logs: short
