@@ -128,7 +128,7 @@ if [ "$phase" = working ]; then
   for v in "$DB_VOLUME" "$HUB_VOLUME" "$ENGINE_VOLUME"; do docker volume rm "$v" >/dev/null 2>&1 || true; done
 fi
 set_phase working
-for n in rokct_tenants rokct_models; do docker network inspect $n >/dev/null 2>&1 || docker network create $n >/dev/null; done
+for n in rokct_tenants rokct_models rokct_cold; do docker network inspect $n >/dev/null 2>&1 || docker network create $n >/dev/null; done
 docker network inspect rokct_db >/dev/null 2>&1 || docker network create --internal rokct_db >/dev/null
 if [ -n "${GHCR_TOKEN:-}" ]; then ghcr_compose pull -q db >>"$LOG" 2>&1 || stop "the image of our Postgres could not be fetched"; fi
 docker compose up -d db >>"$LOG" 2>&1 || stop "Postgres did not start"

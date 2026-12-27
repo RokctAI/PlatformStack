@@ -13,7 +13,7 @@ DNS is kept. By our own guess steps 1 to 4 take an hour or two, and step 5 about
 | The hub's database: businesses, people, customers, books, plans, wallets | Everything after the last copy. It is made every night at 01:30 (Johannesburg), so up to a day |
 | The Sticks: chats, memory, routines, files, and the key that opens the chats | The mail server's signing key: step 7 |
 | Connected apps, and people's passwords | Sign-ins on the websites: everybody signs in there once more |
-| The hub's files | Mail that waited on the server, and the server's logs |
+| The hub's files. Old photos and files in cold storage open again too: the copy holds what opens them, and the bucket's settings (`COLD_...`) stand in production.env | Mail that waited on the server, and the server's logs |
 
 The copies are in the private repo platform-backups, one folder a day, locked. The password that opens them is `BACKUP_PASSPHRASE`.
 
