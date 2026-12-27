@@ -371,9 +371,12 @@ class Guesser(unittest.TestCase):
         self.assertIn("are blocked: yes", self.ask("guess-block-on"))
         self.assertTrue(self.greeted("10.213.8.2"))
         for n in range(7):
-            run("ip", "netns", "exec", "guesser", "sshpass", "-p", f"wrong{n}", "ssh", "-b", "10.213.8.2", "-o", "StrictHostKeyChecking=no",
-                "-o", "UserKnownHostsFile=/dev/null", "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=5", "root@10.213.8.1", "true",
-                check=False)
+            try:
+                run("ip", "netns", "exec", "guesser", "sshpass", "-p", f"wrong{n}", "ssh", "-b", "10.213.8.2", "-o", "StrictHostKeyChecking=no",
+                    "-o", "UserKnownHostsFile=/dev/null", "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=5", "root@10.213.8.1", "true",
+                    check=False, timeout=30)
+            except subprocess.TimeoutExpired:  # the block came down in the middle of this guess
+                break
         for _ in range(20):
             if not self.greeted("10.213.8.2"):
                 break
