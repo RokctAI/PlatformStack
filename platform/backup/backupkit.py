@@ -20,6 +20,7 @@
 #   backupkit.py verify <folder>               re-hash everything in MANIFEST.json, exit 1 on any mismatch
 #   backupkit.py assemble <folder> <name> <out> verify one file, then join its parts into <out>
 #   backupkit.py rotate <repo_dir> [--apply]   list (or with --apply, delete) dated folders past retention
+#   backupkit.py roles                         read a dump's SQL, print a CREATE ROLE for each role its row rules name
 import argparse
 import datetime
 import hashlib
@@ -36,6 +37,9 @@ WEEKLY_KEEP = 4
 FOLDER_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PART_RE = re.compile(r"^(.+)\.part(\d{3})$")
 CHUNK = 1024 * 1024
+# pg_dump writes a row rule's start on one line: CREATE POLICY name ON schema.table [AS ..] [FOR ..] [TO role, role] ...
+_NAME = r'(?:"(?:[^"]|"")+"|[^\W\d][\w$]*)'
+POLICY_RE = re.compile(r"^CREATE POLICY %(n)s ON %(n)s(?:\.%(n)s)?(?: AS \w+)?(?: FOR \w+)? TO (%(n)s(?:, %(n)s)*)" % {"n": _NAME})
 
 
 def _hash_stream(paths):
@@ -167,6 +171,17 @@ def assemble(folder, name, out):
     return out
 
 
+def policy_roles(lines):
+    """The roles that the row rules in a dump's SQL name, as SQL names. A dump holds the rules but not the roles, and
+    without its role a rule can't be restored."""
+    found = set()
+    for line in lines:
+        m = POLICY_RE.match(line)
+        if m:
+            found.update(re.findall(_NAME, m.group(1)))
+    return sorted(found)
+
+
 def folders_to_delete(names, daily=DAILY_KEEP, weekly=WEEKLY_KEEP):
     """Dated folders to remove: keep the newest `daily`, then the newest `weekly` Sunday folders older than that."""
     dated = []
@@ -204,6 +219,7 @@ def main(argv):
     r = sub.add_parser("rotate")
     r.add_argument("repo_dir")
     r.add_argument("--apply", action="store_true")
+    sub.add_parser("roles")
     args = ap.parse_args(argv)
 
     if args.cmd == "split":
@@ -220,6 +236,9 @@ def main(argv):
         print("verified: " + args.folder)
     elif args.cmd == "assemble":
         print(assemble(args.folder, args.name, args.out))
+    elif args.cmd == "roles":
+        for name in policy_roles(sys.stdin):
+            print("DO $$ BEGIN CREATE ROLE %s NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;" % name)
     elif args.cmd == "rotate":
         doomed = folders_to_delete(os.listdir(args.repo_dir))
         for n in doomed:

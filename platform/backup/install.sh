@@ -26,7 +26,7 @@ fi
 
 install -d -m 0755 "$LIB_DIR"
 install -m 0755 "$HERE/backup.sh" "$HERE/restore_test.sh" "$HERE/look.sh" "$LIB_DIR/"
-install -m 0644 "$HERE/lib.sh" "$HERE/backupkit.py" "$LIB_DIR/"
+install -m 0644 "$HERE/lib.sh" "$HERE/backupkit.py" "$HERE/open_keys.js" "$LIB_DIR/"
 
 install -d -m 0700 /etc/rokct
 {
