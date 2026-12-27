@@ -169,6 +169,7 @@ count() {
   n_business=$(docs "tenant = '_platform' AND doctype = 'Business'")
   n_people=$(people)
   say "businesses: $n_business, people: $n_people"
+  say "enquiries and leads, from the websites too: $(docs "doctype IN ('Lead', 'Opportunity', 'CRM Lead', 'CRM Deal')")"
   say "customers $(docs "doctype = 'Customer'"), invoices $(docs "doctype = 'Sales Invoice'"), payments written in the books $(docs "doctype = 'Payment Entry'"), projects $(docs "doctype = 'Project'"), tasks $(docs "doctype = 'Task'"), coupons $(docs "doctype = 'Subscription Voucher'")"
   say "Sticks $(live_sql -d "$ENGINE_DB" -c "SELECT count(*) FROM bots" 2>>"$log" || echo unknown)"
   n_money=$(docs "doctype IN ('PayFast Saved Card', 'PayFast Card Charge', 'Play Purchase', 'Plan Payment', 'PayFast Credit Order', 'Payment Refund', 'Payment Refund Send', 'Saved Card', 'Card Charge Attempt', 'Tenant Payout Request', 'Wallet Payout Request')")
