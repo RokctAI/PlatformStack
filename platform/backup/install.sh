@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs the VPS backup. Run as root by deploy_master_control_plane.sh (cwd: the shipped platform/ directory):
 #   bash backup/install.sh [env-file]   (default env file: .env)
+# Also by pulsar_deploy_run.sh backup-setup, which brings only this folder (ROKCT_BACKUP_FIRST=no: it starts no backup).
 # Idempotent. Without BACKUP_PASSPHRASE the backups run too, but stay on this server (lib.sh, LOCAL_DIR); it never
 # generates a passphrase. Installs scripts to /usr/local/lib/rokct-backup, secrets to /etc/rokct/backup.env (0600),
 # and three systemd timers: daily backup 01:30, weekly restore test on Sunday 03:30, and every morning at 08:00 a look
@@ -116,7 +117,7 @@ install -d -m 0700 "$STATE_DIR"
 systemctl daemon-reload
 systemctl enable --now rokct-backup.timer rokct-backup-restore-test.timer rokct-backup-look.timer
 # The first backup starts right away instead of the next night; later deploys don't start one.
-if [ ! -e "$STATE_DIR/$done_file" ]; then
+if [ "${ROKCT_BACKUP_FIRST:-yes}" = yes ] && [ ! -e "$STATE_DIR/$done_file" ]; then
   systemctl start --no-block rokct-backup.service || echo "::warning title=VPS backups::the first backup did not start; the timer runs it tonight"
 fi
 echo "VPS backup timers installed (values not shown)"

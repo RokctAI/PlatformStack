@@ -90,6 +90,7 @@ turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin
   extract-platform | extract-sites-env) who="the hub update (its files)" limit=300 takes=archive ;;
   write-env | merge-hub-env) who="the hub update (its settings)" limit=300 takes=all ;;
   auth-secrets | signup-token | site-mail) who="the hub update (its settings)" limit=300 takes=nothing ;;
+  backup-setup) who="the setup of the nightly backup" limit=300 takes=archive ;;
   mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
   test-customers-delete) who="the removal of our own test customers" limit=900 takes=nothing ;;
   own-businesses-add) who="adding Ray's own businesses" limit=900 takes=nothing ;;
@@ -1256,6 +1257,40 @@ DOORS
 backup-check)
   [ $# -eq 0 ] || die "backup-check takes nothing"
   [ -x "$BACKUP_LOOK" ] || die "the nightly backup is not set up on this server"
+  bash "$BACKUP_LOOK" 2>/dev/null
+  rc=$?
+  [ "$rc" -le 1 ] || echo "backup check: could not run"
+  exit "$rc"
+  ;;
+# The nightly backup without a hub update (agent queue item 1165): only its own folder comes, on stdin, and only its scripts,
+# settings and timers are put in place, with the password and the token that the last update left in .env. No container
+# is touched and no copy taken away. backup-now then makes one.
+backup-setup)
+  [ $# -eq 0 ] || die "backup-setup takes nothing"
+  [ -s "$ROOT_DIR/.env" ] || die "no settings on this server yet; nothing changed"
+  d=$(mktemp -d) || die "cannot make a folder; nothing changed"
+  trap 'rm -rf "$d"' EXIT
+  tar -xz --no-same-owner -C "$d" backup || die "the backup's files did not arrive whole; nothing changed"
+  for f in install.sh lib.sh backup.sh restore_test.sh look.sh backupkit.py; do
+    if [ -L "$d/backup/$f" ] || [ ! -s "$d/backup/$f" ]; then die "$f is missing; nothing changed"; fi
+  done
+  ROKCT_BACKUP_FIRST=no bash "$d/backup/install.sh" "$ROOT_DIR/.env"
+  ;;
+# One backup now, as the night makes it, and how it ended. It waits for its turn itself (backup/lib.sh), so none is taken here.
+backup-now)
+  [ $# -eq 0 ] || die "backup-now takes nothing"
+  [ -x "$BACKUP_LOOK" ] || die "the nightly backup is not set up on this server"
+  systemctl start --no-block rokct-backup.service 2>/dev/null || die "the backup could not be started"
+  echo "a backup is started"
+  n=0
+  while sleep "${ROKCT_BACKUP_LOOKS:-10}" && [ "$(systemctl is-active rokct-backup.service 2>/dev/null)" = activating ]; do
+    n=$((n + 1))
+    if [ $n -ge 240 ]; then
+      echo "it is still at work and goes on by itself; \"Hub check\" says later how it ended"
+      exit 0
+    fi
+    [ $((n % 6)) -ne 0 ] || echo "still at work"
+  done
   bash "$BACKUP_LOOK" 2>/dev/null
   rc=$?
   [ "$rc" -le 1 ] || echo "backup check: could not run"

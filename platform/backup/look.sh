@@ -38,9 +38,9 @@ watched=$(age_of watched-since)
 watched=${watched:-$((TEST_DAYS * 86400 + 1))} # never written down: not new, so nothing is forgiven
 
 # --- the copy
-limit=$COPY_HOURS
+limit=$COPY_HOURS running=no
 if [ "$(systemctl is-active rokct-backup.service 2>/dev/null)" = activating ]; then
-  limit=$SLOW_HOURS
+  limit=$SLOW_HOURS running=yes
   echo "a nightly run is at work now: yes"
 fi
 good=$(age_of backup-good)
@@ -64,8 +64,20 @@ last() { # <backup|restore> -> yes, no, or nothing when none has run
   case "$(cat "$STATE_DIR/$1-last" 2>/dev/null)" in yes) echo yes ;; no) echo no ;; esac
 }
 night=$(last backup)
-echo "last nightly run ended well: ${night:-not known yet}"
-[ "$night" != no ] || needs night "the last nightly run did not end well"
+where=
+if [ -e "$AT_FILE" ] && [ "$running" = no ]; then
+  step=$(head -n 1 "$AT_FILE" 2>/dev/null) || step=
+  step=${step//[^a-z-]/}
+  where=${STEPS[${step:-none}]:-}
+  [ "$night" = no ] || night=cut # it was killed, or the disk had no room left to say more
+fi
+case "$night" in
+no) echo "last nightly run ended well: no" && needs night "the last nightly run did not end well" ;;
+cut) echo "last nightly run ended well: no, it was cut off" && needs night "the last nightly run was cut off" ;;
+*) echo "last nightly run ended well: ${night:-not known yet}" ;;
+esac
+case "$night" in no | cut) echo "where it stopped: ${where:-not known}" ;; esac
+if [ -n "$(env_value BACKUP_PASSPHRASE)" ]; then echo "copies go to GitHub, locked: yes"; else echo "copies go to GitHub, locked: no, they stay on the server"; fi
 
 opened=$(age_of restore-good)
 if [ -n "$opened" ]; then
@@ -112,7 +124,7 @@ if [ "$(sed -n 2p "$TOLD" 2>/dev/null)" = "${kinds[*]}" ]; then
     exit 0
   fi
 fi
-WORDS="Something is wrong with the server's nightly backup: $all. Everything goes on working, but if the server broke now, \
+WORDS="Something is wrong with the server's nightly backup: $all. ${where:+Where the last run stopped: $where. }Everything goes on working, but if the server broke now, \
 there might be no fresh copy to go back to. Somebody who looks after the server should look at it today."
 for try in 1 2 3; do
   hub=$(docker ps --filter "name=^$HUB_APP_PREFIX" --format '{{.Names}}' 2>/dev/null | head -1) || hub=

@@ -61,8 +61,11 @@ class Look(MadeUpServer):
         self.in_order()
         said = self.look(code=0)
         self.assertEqual(said, "newest whole copy: 0 hours old\nlast nightly run ended well: yes\n"
+                               "copies go to GitHub, locked: no, they stay on the server\n"
                                "a copy was opened again to test it: 0 days ago\nlast restore test ended well: yes\n"
                                "both start by themselves: yes\nneeds a look: nothing\n")
+        self.put("backup.env", "BACKUP_PASSPHRASE=a long pass phrase\nMONOREPO_PAT=x\n")
+        self.assertIn("copies go to GitHub, locked: yes\n", self.look(code=0))
         self.ago("backup-good", 25.5 * HOUR)
         self.ago("restore-good", 7.5 * DAY)
         self.assertIn("needs a look: nothing\n", self.look(code=0))
