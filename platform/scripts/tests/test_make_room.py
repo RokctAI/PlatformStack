@@ -1,3 +1,16 @@
+# Copyright (c) 2026 ROKCT INTELLIGENCE (PTY) LTD
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, version 3.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
 """The server's watch over its own disk (platform/room/make_room.sh) on a made-up server with a small disk that really fills:
 a disk of its own in a file (needs root), a stand-in for docker, the real cold.py and, with ROKCT_COLD_S3 (test_cold.py), a
 real S3 service."""
