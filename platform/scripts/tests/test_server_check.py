@@ -14,6 +14,7 @@
 
 # Tests for server-check of pulsar_deploy_run.sh (agent queue item 724) on a made-up server: every program it asks is a
 # stand-in, and a stand-in that is asked to change something fails the test.
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -22,26 +23,41 @@ from pathlib import Path
 WRAPPER = Path(__file__).resolve().parents[1] / "pulsar_deploy_run.sh"
 SAFE = "LISTEN 0 4096 {} 0.0.0.0:*"
 # what each program may be asked; everything else counts as a change
-ALLOWED = {"ufw": "status", "iptables": "-S INPUT", "nft": "list ruleset", "fail2ban-client": "status sshd", "sshd": "-T", "ss": "-ltnH"}
+ALLOWED = {"ufw": ["status"], "iptables": ["-S INPUT", "-w -S f2b-sshd"], "ip6tables": ["-w -S f2b-sshd"], "nft": ["list ruleset", "list table inet f2b-table"],
+           "fail2ban-client": ["status sshd", "get sshd actions", "get sshd banip"], "sshd": ["-T"], "ss": ["-ltnH"]}
 GOOD = ["0.0.0.0:22", "[::]:22", "0.0.0.0:80", "[::]:443", "*:25", "0.0.0.0:587", "127.0.0.1:5432", "172.18.0.1:8000", "[::1]:3100",
         "127.0.0.53%lo:53"]
 
 
 class ServerCheck(unittest.TestCase):
-    def look(self, doors=GOOD, ufw="Status: active", iptables="-P INPUT ACCEPT", nft="", guard=True, password="no"):
+    def look(self, doors=GOOD, ufw="Status: active", iptables="-P INPUT ACCEPT", nft="", guard=True, password="no", tool="iptables-multiport", held="",
+             kept_out="", away=()):
         with tempfile.TemporaryDirectory() as d:
             say = {"ufw": ufw, "iptables": iptables, "nft": nft, "sshd": f"port 22\npasswordauthentication {password}",
-                   "ss": "\n".join(SAFE.format(x) for x in doors), "fail2ban-client": "ok" if guard else None}
+                   "ss": "\n".join(SAFE.format(x) for x in doors), "fail2ban-client": "ok" if guard else None, "ip6tables": ""}
+            answers = {"get sshd actions": f"The jail sshd has the following actions:\n{tool}", "get sshd banip": held,
+                       "-w -S f2b-sshd": kept_out, "list table inet f2b-table": kept_out}
             for name, text in say.items():
-                body = f"cat <<'X'\n{text}\nX\n" if text is not None else "exit 255\n"
-                Path(d, name).write_text(f'#!/bin/bash\n[ "$*" = "{ALLOWED[name]}" ] || {{ echo "$0 $*" >>{d}/changed; exit 9; }}\n{body}')
+                if name in away:
+                    continue
+                body = "#!/bin/bash\n"
+                for asked in ALLOWED[name]:
+                    said = answers.get(asked, text)
+                    say_it = f"cat <<'X'\n{said}\nX\nexit 0" if text is not None else "exit 255"
+                    body += f'if [ "$*" = "{asked}" ]; then\n{say_it}\nfi\n'
+                Path(d, name).write_text(f'{body}echo "$0 $*" >>{d}/changed; exit 9\n')
                 Path(d, name).chmod(0o755)
             Path(d, "id").write_text("#!/bin/bash\necho 0\n")
             Path(d, "id").chmod(0o755)
             # a copy that finds the stand-ins first; the wrapper sets its own PATH
             copy, text = Path(d, "wrapper.sh"), WRAPPER.read_text(encoding="utf-8")
             self.assertEqual(text.count("export PATH="), 1)
-            copy.write_text(text.replace("export PATH=", f"export PATH={d}:"), encoding="utf-8")
+            text = text.replace("export PATH=", f"export PATH={d}:").replace("sleep 3", ":")
+            if away:  # a program that isn't on the server: only the stand-ins and the plain tools are found
+                for name in ("bash", "cat", "grep", "awk", "sed", "sort", "tr", "head", "paste"):
+                    Path(d, name).symlink_to(shutil.which(name))
+                text = text.replace(f"export PATH={d}:", f"export PATH={d} #")
+            copy.write_text(text, encoding="utf-8")
             run = subprocess.run(["bash", str(copy), "server-check"], capture_output=True, text=True, cwd=d)
             self.assertFalse(Path(d, "changed").exists(), "it asked for a change")
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -61,6 +77,26 @@ class ServerCheck(unittest.TestCase):
         self.assertIn("firewall on: no", said)
         self.assertIn("the server's own login takes a password: yes", said)
         self.assertRegex(said, r"needs a look: firewall on: no; password guessers .* blocked: no\n")
+
+    def blocked(self, **server):
+        said = self.look(**server)
+        for word in ("203.0.113", "2001:db8"):
+            self.assertNotIn(word, said)  # the log is public
+        line = next(x for x in said.splitlines() if x.startswith("password guessers"))
+        self.assertEqual("needs a look: nothing" in said, line.endswith(": yes"), said)
+        return line.split(" are blocked: ")[1]
+
+    def test_guessers_that_are_only_counted_are_not_blocked(self):
+        self.assertEqual(self.blocked(), "yes")
+        self.assertEqual(self.blocked(tool="nftables"), "yes")
+        self.assertEqual(self.blocked(tool="nftables", away=["nft"]), "no, they are only counted: the tool of its blocks is not on this server")
+        self.assertEqual(self.blocked(tool="sendmail"), "no, they are only counted: the tool of its blocks is not on this server")
+        self.assertEqual(self.blocked(held="203.0.113.7 203.0.113.8"), "no, they are only counted: nobody on its list is kept out")
+        self.assertEqual(self.blocked(held="203.0.113.7", kept_out="-A f2b-sshd -s 203.0.113.70/32 -j REJECT"),
+                         "no, they are only counted: nobody on its list is kept out")
+        self.assertEqual(self.blocked(held="203.0.113.7", kept_out="-A f2b-sshd -s 203.0.113.7/32 -j REJECT"), "yes")
+        self.assertEqual(self.blocked(held="2001:db8::7", kept_out="-A f2b-sshd -s 2001:db8::7/128 -j REJECT"), "yes")
+        self.assertEqual(self.blocked(tool="nftables", held="203.0.113.7", kept_out="elements = { 203.0.113.7 }"), "yes")
 
     def test_a_firewall_without_ufw_counts(self):
         self.assertIn("firewall on: yes", self.look(ufw="", iptables="-P INPUT DROP"))
