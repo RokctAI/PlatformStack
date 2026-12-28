@@ -157,6 +157,11 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
     fi
   done &&
   docker compose up -d &&
+  # Out of docker-compose.yml because nothing uses them (Ray 2026-12-27 "Remove what we don't use"): the older copy of
+  # Juvo's website, and Redis, left from the old Frappe hub. Compose leaves their containers running. Redis's volume stays.
+  for svc in juvo-shell redis; do bash scripts/drop_unused_service.sh $svc || true; done &&
+  # The old Rakazo install goes for good, once (scripts/rakazo_delete.sh; Ray 2026-12-27 "Yes, delete them").
+  (bash scripts/rakazo_delete.sh || true) &&
   # The hub admin's password follows the settings (scripts/admin_password.sh). A new server's hub took it when it was
   # made. Only here, with the old hub gone, and never at a hub's own start: a hub that is put back changes nothing.
   if [ -n "$old" ]; then (bash scripts/admin_password.sh || true); fi &&
@@ -171,4 +176,6 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   docker compose restart -t 60 hub-cert &&
   # What runs on the server after this deploy (Ray 2026-12-19 "Count them live").
   echo "Containers running now: $(docker ps -q | wc -l) (stopped and kept: $(docker ps -aq --filter status=exited | wc -l))" &&
-  docker ps --format '{{.Names}}\t{{.Status}}' | sort
+  docker ps --format '{{.Names}}\t{{.Status}}' | sort &&
+  echo "Stopped and kept, by name:" &&
+  docker ps -a --filter status=exited --filter status=created --filter status=dead --format '{{.Names}}\t{{.Status}}' | sort

@@ -123,7 +123,7 @@ def render_compose(sites):
             "    profiles: [\"sites\"]",
             "    restart: unless-stopped",
             # Any answer within 10s counts (a page error is the site's, not a hang): only a hung or dead Next.js
-            # server is unhealthy, and rokct-heal (heal_unhealthy.sh) restarts it (Ray 2026-12-19). Same as juvo-shell.
+            # server is unhealthy, and rokct-heal (heal_unhealthy.sh) restarts it (Ray 2026-12-19).
             "    healthcheck:",
             f"      test: {json.dumps(NEXT_HEALTH)}",
             "      interval: 30s",
