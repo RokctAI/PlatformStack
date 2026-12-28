@@ -213,7 +213,7 @@ class Script(unittest.TestCase):
                     job["main"](mode, lambda write: opened.append((mode, write)) or (s, {k: "hello@%s.example" % k for k in KEYS}))
         self.assertEqual(opened, [("look", False), ("give", False), ("give", True)])
         self.assertIn("default_transaction_read_only%3Don", SOURCE)
-        self.assertIn("options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free]", WORKFLOW)
+        self.assertIn("options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free, coupon-look, coupon-make]", WORKFLOW)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", WORKFLOW)
         self.assertNotIn("push:", WORKFLOW)
 
