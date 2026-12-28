@@ -1,3 +1,17 @@
+# Copyright (c) 2026 ROKCT INTELLIGENCE (PTY) LTD
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, version 3.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+
 """The count of the Sticks in Ray's own businesses and the hub (scripts/own_sticks_count.sh): it takes nothing, writes nothing,
 counts right on a real Postgres and prints no Stick's or other business's name. The second part needs HUB_CHECK_PG_PORT."""
 import os

@@ -1,13 +1,32 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 ROKCT INTELLIGENCE (PTY) LTD
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, version 3.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
 # How many Sticks stand in Ray's own three businesses, in the hub's own business and in the hub's team, and of what kind
 # (Ray 2026-12-28: "I have 16 sticks"). It only counts, on a read-only connection. own-businesses-owner.yml sends it along
 # for one call, so it needs no hub update. The logs are public: kinds and counts only, never a Stick's name; every other
 # business is counted together, in one line.
 set -uo pipefail
 
-[ $# -eq 0 ] || { echo "own_sticks_count.sh takes nothing" >&2; exit 2; }
+stop() {
+  echo "$*" >&2
+  exit 2
+}
+
+[ $# -eq 0 ] || stop "own_sticks_count.sh takes nothing"
 docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20000' "${HUB_DB_CONTAINER:-platform-db-1}" \
-  psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d sticks_shared <<'SQL' 2>/dev/null || { echo "the Sticks could not be counted" >&2; exit 2; }
+  psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d sticks_shared <<'SQL' 2>/dev/null || stop "the Sticks could not be counted"
 WITH place AS (
   SELECT array_position(ARRAY['supacharge', 'cortex', 'polaris'], tenant) AS nr, tenant AS name, space_id
   FROM sticks_tenants WHERE tenant IN ('supacharge', 'cortex', 'polaris')
