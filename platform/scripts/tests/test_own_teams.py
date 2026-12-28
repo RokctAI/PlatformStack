@@ -27,7 +27,8 @@ SQL = BLOCK[BLOCK.index("\n", BLOCK.index("<<'SQL'")) + 1:BLOCK.index("\nSQL\n")
 WORKFLOW = (HERE.parents[2] / ".github" / "workflows" / "signup-ops.yml").read_text()
 READ_ONLY = "-c default_transaction_read_only=on"
 TABLES = """
-CREATE TABLE bots (id text PRIMARY KEY, name text, "spaceId" text, "spawnKey" text, "computerId" text, "archivedAt" timestamptz);
+CREATE TABLE bots (id text PRIMARY KEY, name text, "spaceId" text, "spawnKey" text, "computerId" text, "archivedAt" timestamptz, "modelId" text);
+CREATE TABLE sticks_chief_models (bot_id text PRIMARY KEY);
 CREATE TABLE threads ("botId" text);
 """
 
@@ -70,10 +71,10 @@ class Counts(unittest.TestCase):
     def tearDown(self):
         self.psql("DROP DATABASE IF EXISTS own_teams;", "postgres")
 
-    def stick(self, key, space, chat=True, computer=True, gone=False):
+    def stick(self, key, space, chat=True, computer=True, gone=False, model=None):
         sid = "%s-%s" % (space, key)
-        sql = "INSERT INTO bots VALUES ('%s', 'Thandi', '%s', '%s', %s, %s);" % (
-            sid, space, key, "'c'" if computer else "NULL", "now()" if gone else "NULL")
+        sql = "INSERT INTO bots VALUES ('%s', 'Thandi', '%s', '%s', %s, %s, %s);" % (
+            sid, space, key, "'c'" if computer else "NULL", "now()" if gone else "NULL", "'%s'" % model if model else "NULL")
         self.assertEqual(self.psql(sql + ("INSERT INTO threads VALUES ('%s');" % sid if chat else "")).returncode, 0)
 
     def lines(self):
@@ -83,10 +84,11 @@ class Counts(unittest.TestCase):
         return r.stdout.splitlines()
 
     def test_before_the_owner_opened_the_app_there_is_nobody(self):
-        self.assertEqual(self.lines(), ["%s: chief of staff no, other Sticks of its team 0 of 0 made" % b for b in ("supacharge", "cortex", "polaris")])
+        self.assertEqual(self.lines(), ["%s: chief of staff no, other Sticks of its team 0 of 0 made" % b for b in ("supacharge", "cortex", "polaris")]
+                         + ["every business and the hub: chiefs of staff 0, on Everyday 0"])
 
     def test_whole_teams_and_what_is_missing(self):
-        self.stick("chief-of-staff:a", "s1")
+        self.stick("chief-of-staff:a", "s1", model="claude-sonnet-5-6")
         for k in "abc":
             self.stick("preset-team:supacharge:%s:s1" % k, "s1")
         self.stick("chief-of-staff:b", "s2", chat=False)
@@ -97,7 +99,22 @@ class Counts(unittest.TestCase):
         self.stick("preset-team:polaris:rules:s3", "s3")
         self.assertEqual(self.lines(), ["supacharge: chief of staff yes, other Sticks of its team 3 of 3 made",
                                         "cortex: chief of staff no, other Sticks of its team 1 of 3 made",
-                                        "polaris: chief of staff no, other Sticks of its team 1 of 1 made"])
+                                        "polaris: chief of staff no, other Sticks of its team 1 of 1 made",
+                                        "every business and the hub: chiefs of staff 3, on Everyday 1"])
+
+    def test_a_chief_that_is_not_on_everyday_is_named_by_its_business_alone(self):
+        self.stick("chief-of-staff:a", "s1", model="claude-haiku-5-5")
+        self.stick("preset-team:supacharge:a:s1", "s1")
+        self.stick("chief-of-staff:b", "s2", model="claude-sonnet-5-5")
+        self.stick("preset-team:cortex:a:s2", "s2")
+        self.stick("sticks-hub-senior-chief-of-staff", "s0", model="claude-sonnet-5-5")
+        self.stick("hired", "s0")
+        self.stick("chief-of-staff:old", "s9", gone=True)
+        self.assertEqual(self.psql("INSERT INTO sticks_chief_models VALUES ('s0-hired');").returncode, 0)
+        self.assertEqual(self.lines(), ["supacharge: chief of staff yes, not on Everyday, other Sticks of its team 1 of 1 made",
+                                        "cortex: chief of staff yes, other Sticks of its team 1 of 1 made",
+                                        "polaris: chief of staff no, other Sticks of its team 0 of 0 made",
+                                        "every business and the hub: chiefs of staff 4, on Everyday 2"])
 
 
 if __name__ == "__main__":
