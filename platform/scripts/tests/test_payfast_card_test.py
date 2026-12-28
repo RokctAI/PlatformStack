@@ -44,6 +44,7 @@ class Row(dict):
 
 class Hub:
     def __init__(self, sandbox=0, rows=()):
+        self.parts = {}
         self.rows = {r["name"]: Row(r) for r in rows}
         self.pf = types.SimpleNamespace(
             DOCTYPE="PayFast Signup", enabled=lambda: True, notify_url=lambda: "https://hub", plan_price=lambda p: "178.00",
@@ -73,7 +74,7 @@ class Hub:
         exec(SOURCE, space)
 
         def open_hub():
-            return None, {"payfast_billing": self.pf}.get
+            return None, dict(self.parts, payfast_billing=self.pf).get
         with mock.patch.dict(sys.modules, dict(mods, pulsar=top)), contextlib.redirect_stdout(out):
             code = space["main"](mode, open_hub)
         return code, out.getvalue()
@@ -111,6 +112,27 @@ class CardTest(unittest.TestCase):
             self.assertIn(words, text)
         self.no_secret(text)
 
+    def test_free_counts_what_stands_behind_each_paid_plan(self):
+        def sub(name, **row):
+            return dict({"name": name, "plan": "Basic (Monthly)", "status": "Active", "subscription_start_date": "2026-12-28"}, **row)
+        tables = {
+            "Subscription Plan": [{"name": "Basic (Monthly)", "cost": 10}, {"name": "Free", "cost": 0}],
+            "PayFast Signup": [{"subscription": "card", "payfast_token": "the-token"}, {"subscription": "left", "payfast_token": None}],
+            "Play Purchase": [{"subscription": "play"}],
+            "Company Subscription": [
+                sub("own", applied_voucher="OWN"), sub("gift", applied_voucher="GIFT"), sub("card"), sub("play"), sub("Sunny"),
+                sub("left"), sub("old", applied_voucher="DISCOUNT"), sub("free", plan="Free"), sub("gone", status="Canceled")]}
+        hub = Hub()
+        hub.get_all = lambda doctype, **kw: tables[doctype]
+        hub.parts = {"coupons": types.SimpleNamespace(LIVE_STATUSES=("Active", "Trialing"), find=lambda code: code, is_free_access=lambda c: c == "GIFT"),
+                     "own_businesses": types.SimpleNamespace(OWN_COUPON="OWN"), "play_billing": types.SimpleNamespace(DOCTYPE="Play Purchase")}
+        code, text = hub.run("free")
+        self.assertEqual(code, 0)
+        for words in ("open on a paid plan: 7", "own coupon behind it: 1", "free coupon behind it: 1", "PayFast behind it: 1", "Google Play behind it: 1",
+                      "NOTHING behind it: 3", "began on: 2026-12-28, 2026-12-28, 2026-12-28"):
+            self.assertIn(words, text)
+        self.no_secret(text)
+
     def test_an_error_s_text_stays_out(self):
         hub = Hub()
         hub.pf.enabled = mock.Mock(side_effect=ValueError("ann@x"))
@@ -128,8 +150,8 @@ class CardTest(unittest.TestCase):
             self.assertEqual((got.returncode, got.stderr), (2, "an update is running on the server; nothing changed\n"))
 
     def test_the_workflow_offers_it(self):
-        self.assertIn("card-look, card-after]", WORKFLOW)
-        self.assertIn("card-look | card-after) file=payfast_card_test.sh ACTION=${ACTION#card-} ;;", WORKFLOW)
+        self.assertIn("card-look, card-after, card-free]", WORKFLOW)
+        self.assertIn("card-look | card-after | card-free) file=payfast_card_test.sh ACTION=${ACTION#card-} ;;", WORKFLOW)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ on:
         required: true
         default: look
         type: choice
-        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after]
+        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free]
 
 permissions:
   contents: read
@@ -109,7 +109,7 @@ jobs:
           look | give | take-back) file=own_businesses_owner.sh ;;
           count-sticks) file=own_sticks_count.sh ACTION= ;;
           settings-look) file=settings_after_clean_start.sh ACTION= ;;
-          card-look | card-after) file=payfast_card_test.sh ACTION=${ACTION#card-} ;;
+          card-look | card-after | card-free) file=payfast_card_test.sh ACTION=${ACTION#card-} ;;
           *) exit 2 ;;
           esac
           admin_login

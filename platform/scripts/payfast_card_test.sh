@@ -17,6 +17,7 @@
 # business with reduced amount to test card"). own-businesses-owner.yml sends it along for one call, as root on the Master VPS;
 # it works inside the hub's container, with the hub's own code, on a read-only connection.
 #   look    is card payment on, on PayFast's real setting or its test one, does PayFast know our keys, what the Basic plan costs
+#   free    how many businesses are open on a paid plan, by what stands behind it, and how many have neither a payment nor a coupon
 #   after   the sign-ups of the last 45 days that went to PayFast: what the hub and PayFast have of each
 # It asks PayFast only for its lists. It types no card, signs nobody up, pays nothing and changes nothing. The logs are public:
 # amounts, days, yes/no and counts only, never a key, a business or a person.
@@ -29,7 +30,7 @@ stop() {
 }
 
 [ $# -le 1 ] || stop "one action at a time"
-case "$mode" in look | after) ;; *) stop "the action is look or after" ;; esac
+case "$mode" in look | after | free) ;; *) stop "the action is look, after or free" ;; esac
 cd "${CARD_TEST_ROOT:-/home/frappe/PlatformStack/platform}" 2>/dev/null || stop "the platform folder is not there"
 # The lock of the updates: never beside one, and none starts while this works.
 exec 8>"${CARD_TEST_LOCK:-/run/rokct-deploy.lock}" || stop "cannot open the lock of the updates"
@@ -118,6 +119,30 @@ def after(fx, lib):
     print("sign-ups that went to PayFast in %d days: %d" % (DAYS, found))
 
 
+def free(fx, lib):
+    """Until control #453 a sign-up for a paid plan opened with no card while PayFast wasn't set up."""
+    coupons, own = lib("coupons"), lib("own_businesses").OWN_COUPON
+    card = {r.get("subscription") for r in fx.get_all(lib("payfast_billing").DOCTYPE, fields=["subscription", "payfast_token"], limit_page_length=0) if r.get("payfast_token")}
+    play = {r.get("subscription") for r in fx.get_all(lib("play_billing").DOCTYPE, fields=["subscription"], limit_page_length=0)}
+    costs = {p["name"]: float(p.get("cost") or 0) > 0 for p in fx.get_all("Subscription Plan", fields=["name", "cost"], limit_page_length=0)}
+    found = dict.fromkeys(("the platform's own coupon", "another free coupon", "a card at PayFast", "Google Play", "NOTHING"), 0)
+    days = []
+    for s in fx.get_all("Company Subscription", fields=["name", "plan", "status", "applied_voucher", "subscription_start_date"], limit_page_length=0):
+        if s.get("status") not in (*coupons.LIVE_STATUSES, "Grace Period") or not costs.get(s.get("plan"), True):
+            continue
+        code = s.get("applied_voucher")
+        behind = ("the platform's own coupon" if code == own else "a card at PayFast" if s["name"] in card else "Google Play" if s["name"] in play
+                  else "another free coupon" if code and coupons.is_free_access(coupons.find(code)) else "NOTHING")
+        found[behind] += 1
+        if behind == "NOTHING":
+            days.append(str(s.get("subscription_start_date"))[:10])
+    print("businesses open on a paid plan: %d" % sum(found.values()))
+    for what, n in found.items():
+        print("  with %s behind it: %d" % (what, n))
+    if days:
+        print("  those with nothing behind them began on: %s" % ", ".join(sorted(days)[:20]))
+
+
 def main(mode, open_hub=open_hub):
     try:
         with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
@@ -125,7 +150,7 @@ def main(mode, open_hub=open_hub):
             from pulsar import sdk_fx_v16 as fx
             reg, lib = open_hub()
         with tenancy.use(platform_workspaces.home()), http_api.as_administrator(reg):
-            (look if mode == "look" else after)(fx, lib)
+            {"look": look, "after": after, "free": free}[mode](fx, lib)
         return 0
     except Exception as e:  # the kind of error only: its text can hold a record
         print("stopped (%s)" % type(e).__name__)
