@@ -5,7 +5,7 @@ name: Sign-up check
 # books until 2026-12-24; the second needs the two numbers that the first gives, and makes a backup first.
 # own-businesses-look, read-only, and own-businesses-add: Ray's own businesses on the one site (Supacharge, Cortex
 # Agency, Polaris); the add makes a backup first. own-businesses-link puts them on Ray's platform list (rows on his home).
-# own-teams-look, read-only: does each of the three have its chief of staff and its team of Sticks.
+# own-teams-look, read-only: does each of the three have its chief of staff and its team of Sticks, and is every chief of staff on Everyday.
 # night-summaries-look, read-only: did the Sticks' summaries of last night run.
 # coupon-ends-look, read-only, and coupon-ends-set: the one free coupon that isn't our own businesses' just ends on a day,
 # with no card emails, for who signed up already too; the set makes a backup first and needs that day.

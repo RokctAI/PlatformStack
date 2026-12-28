@@ -854,7 +854,10 @@ own-teams-look)
     psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d sticks_shared <<'SQL' 2>/dev/null || die "the Sticks could not be counted"
 WITH stick AS (
   SELECT "spaceId" AS space, "spawnKey" AS key, "archivedAt" IS NULL AS here,
-         "computerId" IS NOT NULL AND EXISTS (SELECT 1 FROM threads t WHERE t."botId" = b.id) AS ready
+         "computerId" IS NOT NULL AND EXISTS (SELECT 1 FROM threads t WHERE t."botId" = b.id) AS ready,
+         coalesce("modelId" LIKE 'claude-sonnet-%', false) AS everyday,
+         "spawnKey" LIKE 'chief-of-staff:%' OR "spawnKey" = 'sticks-hub-senior-chief-of-staff'
+           OR EXISTS (SELECT 1 FROM sticks_chief_models g WHERE g.bot_id = b.id) AS chief
   FROM bots b),
 team AS (
   SELECT split_part(key, ':', 2) AS business, space, count(*) FILTER (WHERE here AND ready) AS good, count(*) AS made
@@ -862,9 +865,15 @@ team AS (
 SELECT own.name || ': chief of staff ' ||
        CASE WHEN EXISTS (SELECT 1 FROM stick s WHERE s.space = team.space AND s.key LIKE 'chief-of-staff:%' AND s.here AND s.ready)
             THEN 'yes' ELSE 'no' END ||
+       CASE WHEN EXISTS (SELECT 1 FROM stick s WHERE s.space = team.space AND s.chief AND s.here AND NOT s.everyday)
+            THEN ', not on Everyday' ELSE '' END ||
        ', other Sticks of its team ' || coalesce(team.good, 0) || ' of ' || coalesce(team.made, 0) || ' made'
 FROM (VALUES (1, 'supacharge'), (2, 'cortex'), (3, 'polaris')) AS own (place, name)
 LEFT JOIN team ON team.business = own.name ORDER BY own.place, team.space;
+SELECT 'every business and the hub: chiefs of staff ' || count(*) || ', on Everyday ' || count(*) FILTER (WHERE everyday)
+FROM (SELECT coalesce("modelId" LIKE 'claude-sonnet-%', false) AS everyday FROM bots b
+      WHERE "archivedAt" IS NULL AND ("spawnKey" LIKE 'chief-of-staff:%' OR "spawnKey" = 'sticks-hub-senior-chief-of-staff'
+        OR EXISTS (SELECT 1 FROM sticks_chief_models g WHERE g.bot_id = b.id))) c;
 SQL
   ;;
 # Did last night's summaries run (Sticks release 1.28.0: in the night each Stick sums up its chat of the day before)? Read
