@@ -91,7 +91,7 @@ class Counts(unittest.TestCase):
         self.stick("chief-of-staff:a", "s1", model="claude-sonnet-5-6")
         for k in "abc":
             self.stick("preset-team:supacharge:%s:s1" % k, "s1")
-        self.stick("chief-of-staff:b", "s2", chat=False)
+        self.stick("chief-of-staff:b", "s2", chat=False, model="claude-sonnet-5-5")
         self.stick("preset-team:cortex:dev:s2", "s2")
         self.stick("preset-team:cortex:lead:s2", "s2", computer=False)
         self.stick("preset-team:cortex:web:s2", "s2", gone=True)
@@ -100,7 +100,7 @@ class Counts(unittest.TestCase):
         self.assertEqual(self.lines(), ["supacharge: chief of staff yes, other Sticks of its team 3 of 3 made",
                                         "cortex: chief of staff no, other Sticks of its team 1 of 3 made",
                                         "polaris: chief of staff no, other Sticks of its team 1 of 1 made",
-                                        "every business and the hub: chiefs of staff 3, on Everyday 1"])
+                                        "every business and the hub: chiefs of staff 3, on Everyday 2"])
 
     def test_a_chief_that_is_not_on_everyday_is_named_by_its_business_alone(self):
         self.stick("chief-of-staff:a", "s1", model="claude-haiku-5-5")
