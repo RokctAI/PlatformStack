@@ -37,6 +37,27 @@ IMAGE_HEALTH = {"app", "sticks-engine"}
 NO_HEALTH = {"hub-cert", "hub-mail"}
 
 
+# Containers of a Master VPS, by the names the heal script must tell apart during an update.
+SITE_HOSTING = "platform-site-hosting-1"
+SITE_HOSTING_OLD = "0123456789ab_platform-site-hosting-1"  # the old one, renamed while its new one comes
+SITE_STICKS = "platform-site-sticks-1"
+SITE_HOSTING_TWO = "platform-site-hosting-two-1"
+APP = "platform-app-1"
+DB = "platform-db-1"
+ENGINE = "rokct-sticks-engine"
+INGRESS = "rokct-ingress"
+CUSTOMER = "acme-app"  # a customer's own container
+DEPLOY_RUN = PLATFORM / "scripts/pulsar_deploy_run.sh"
+
+
+def turn_of_text():
+    """The turn_of() function of the deploy script, exactly as written there."""
+    lines = DEPLOY_RUN.read_text().splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("turn_of()"))
+    end = next(i for i in range(start + 1, len(lines)) if lines[i] == "}")
+    return "\n".join(lines[start:end + 1]) + "\n"
+
+
 def services(name):
     data = yaml.safe_load((PLATFORM / name).read_text())
     return {k: v for k, v in (data.get("services") or {}).items() if "old-db" not in (v.get("profiles") or [])}
@@ -97,7 +118,8 @@ class Healer(unittest.TestCase):
     def run_heal(self, rows, **env):
         (self.dir / "containers").write_text("".join("|".join(r) + "\n" for r in rows))
         e = {"PATH": f"{self.dir}/bin:{os.environ['PATH']}", "FAKE": str(self.dir),
-             "ROKCT_HEAL_STATE": str(self.dir / "state"), "ROKCT_HEAL_LOG": str(self.dir / "heal.log"), **env}
+             "ROKCT_HEAL_STATE": str(self.dir / "state"), "ROKCT_HEAL_LOG": str(self.dir / "heal.log"),
+             "ROKCT_TURNS": str(self.dir / "turns"), **env}
         subprocess.run(["sh", str(HEAL)], env=e, check=True)
         restarted = self.dir / "restarted"
         return restarted.read_text().split() if restarted.exists() else []
@@ -108,6 +130,106 @@ class Healer(unittest.TestCase):
     @staticmethod
     def started(seconds_ago):
         return time.strftime("%Y-%m-%dT%H:%M:%S.000000000Z", time.gmtime(time.time() - seconds_ago))
+
+    def fresh(self):
+        # Forget the restarts, the log and the turn between two cases of one test.
+        shutil.rmtree(self.dir / "state", ignore_errors=True)
+        shutil.rmtree(self.dir / "turns", ignore_errors=True)
+        for f in ("restarted", "heal.log"):
+            (self.dir / f).unlink(missing_ok=True)
+
+    def turn(self, text):
+        # The turn file the deploy writes: "who|start epoch|limit"; text is written as it is.
+        (self.dir / "turns").mkdir(exist_ok=True)
+        (self.dir / "turns/now").write_text(text)
+
+    def fleet(self, names, seconds_ago=3600):
+        return [(n, n, "unless-stopped", self.started(seconds_ago), "<no value>", "unhealthy") for n in names]
+
+    def assertLeftAlone(self, name, who):
+        self.assertIn(f"{name} unhealthy, left alone for now: {who} is at work", self.log())
+        self.assertFalse((self.dir / "state" / name).exists(), f"{name} got restart history while left alone")
+
+    def test_website_update_leaves_its_own_site_alone(self):
+        rows = self.fleet([SITE_HOSTING, SITE_HOSTING_OLD, SITE_STICKS, SITE_HOSTING_TWO, APP, INGRESS])
+        self.turn(f"the update of website hosting|{int(time.time())}|900\n")
+        self.assertEqual(sorted(self.run_heal(rows)), sorted([SITE_STICKS, SITE_HOSTING_TWO, APP, INGRESS]))
+        self.assertLeftAlone(SITE_HOSTING, "the update of website hosting")
+        self.assertLeftAlone(SITE_HOSTING_OLD, "the update of website hosting")
+
+    def test_all_websites_update_leaves_every_site_alone(self):
+        rows = self.fleet([SITE_HOSTING, SITE_HOSTING_OLD, SITE_STICKS, SITE_HOSTING_TWO, APP, INGRESS])
+        self.turn(f"the update of all websites|{int(time.time())}|2700\n")
+        self.assertEqual(sorted(self.run_heal(rows)), sorted([APP, INGRESS]))
+        for site in (SITE_HOSTING, SITE_HOSTING_OLD, SITE_STICKS, SITE_HOSTING_TWO):
+            self.assertLeftAlone(site, "the update of all websites")
+
+    def test_hub_update_leaves_hub_containers_alone_not_customers(self):
+        rows = self.fleet([INGRESS, SITE_HOSTING, APP, DB, ENGINE, CUSTOMER])
+        self.turn(f"the hub update|{int(time.time())}|3600\n")
+        self.assertEqual(sorted(self.run_heal(rows)), sorted([INGRESS, SITE_HOSTING, CUSTOMER]))
+        for hub in (APP, DB, ENGINE):
+            self.assertLeftAlone(hub, "the hub update")
+
+    def test_an_update_older_than_leave_holds_nothing(self):
+        for who, names in (
+            ("the update of website hosting", [SITE_HOSTING]),
+            ("the hub update", [APP, DB, ENGINE]),
+        ):
+            with self.subTest(update=who):
+                self.fresh()
+                self.turn(f"{who}|{int(time.time()) - 960}|3600\n")
+                self.assertEqual(sorted(self.run_heal(self.fleet(names))), sorted(names))
+
+    def test_an_update_just_under_leave_still_holds(self):
+        self.turn(f"the hub update|{int(time.time()) - 300}|3600\n")
+        self.assertEqual(self.run_heal(self.fleet([APP])), [])
+
+    def test_next_run_after_the_turn_ends_restarts_it(self):
+        rows = self.fleet([APP])
+        self.turn(f"the hub update|{int(time.time())}|3600\n")
+        self.assertEqual(self.run_heal(rows), [])
+        self.assertFalse((self.dir / "state" / APP).exists())
+        (self.dir / "turns/now").unlink()
+        self.assertEqual(self.run_heal(rows), [APP])
+        self.assertIn(f"{APP} was unhealthy: restarted", self.log())
+        self.assertTrue((self.dir / "state" / APP).exists())
+
+    def test_odd_turn_files_and_turns_that_replace_no_container_restart_everything(self):
+        now = int(time.time())
+        rows = self.fleet([SITE_HOSTING, APP, INGRESS, DB])
+        cases = {
+            "empty file": "",
+            "no start epoch": "the hub update|soon|3600\n",
+            "empty start": "the hub update||3600\n",
+            "start in the future": f"the hub update|{now + 600}|3600\n",
+            "daily clean-up": f"the daily clean-up|{now}|900\n",
+            "hub update's files": f"the hub update (its files)|{now}|300\n",
+            "mail server start": f"the start of the mail server|{now}|300\n",
+        }
+        for case, text in cases.items():
+            with self.subTest(case=case):
+                self.fresh()
+                self.turn(text)
+                self.assertEqual(sorted(self.run_heal(rows)), sorted([SITE_HOSTING, APP, INGRESS, DB]))
+                self.assertNotIn("left alone", self.log())
+
+    def test_turn_names_still_match_what_the_deploy_gives(self):
+        cases = (
+            (["site-up", "hosting"], SITE_HOSTING),
+            (["sites-up"], SITE_STICKS),
+            (["control-plane"], APP),
+        )
+        for args, target in cases:
+            with self.subTest(action=" ".join(args)):
+                self.fresh()
+                out = subprocess.run(["bash", "-c", turn_of_text() + 'turn_of "$@" || exit 3\n'
+                                      'printf "%s|%s|%s\\n" "$who" "$(date +%s)" "$limit"\n', "turn_of", *args],
+                                     check=True, capture_output=True, text=True).stdout
+                self.turn(out)
+                rows = self.fleet([target, INGRESS])
+                self.assertEqual(self.run_heal(rows), [INGRESS])
+                self.assertLeftAlone(target, out.split("|")[0])
 
     def test_restarts_a_hung_front_door(self):
         old = self.started(3600)
