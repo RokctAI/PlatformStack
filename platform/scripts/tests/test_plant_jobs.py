@@ -1,0 +1,154 @@
+# Copyright (c) 2026 ROKCT INTELLIGENCE (PTY) LTD
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, version 3.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+"""The plant's maintenance jobs on the platform owner's own list (scripts/plant_jobs.sh, plant-jobs.yml; Ray 2026-12-28).
+
+The script's own Python runs here on a made-up hub: stand-ins for the few parts of the hub that it calls. The same Python was
+run on the hub's real code (core, productivity and commerce) before it went in. Every name here is made up."""
+import contextlib
+import io
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+HERE = pathlib.Path(__file__).resolve().parent
+SCRIPT = HERE.parent / "plant_jobs.sh"
+WORKFLOW = (HERE.parents[2] / ".github" / "workflows" / "plant-jobs.yml").read_text()
+TEXT = SCRIPT.read_text()
+SOURCE = TEXT[TEXT.index("<<'PY'\n") + 6:TEXT.index("\nPY\n") + 1]
+OWNER = "Owner@example.test"
+SECRET = "words nobody may read"
+JOBS = '''
+import hub
+JOBS = {"softener": ("Softener", (), "Weekly", None, None), "megachar": ("Megachar", (), "Weekly", None, None)}
+def bring_plant_jobs(user, replaced_on=None, save=True):
+    print("%s")
+    have = [t["subject"] for t in hub.tasks if t["owner"] == user]
+    new = [k for k, j in JOBS.items() if j[0] not in have]
+    if save:
+        hub.tasks += [{"name": user + k, "owner": user, "subject": JOBS[k][0], "status": "Open"} for k in new]
+        hub.after()
+    return {"added": new, "filled": [], "there": [k for k in JOBS if k not in new]}
+def take_plant_jobs_back(user):
+    gone = [t for t in hub.tasks if t["owner"] == user]
+    hub.tasks[:] = [t for t in hub.tasks if t["owner"] != user]
+    return [t["subject"] for t in gone]
+''' % SECRET
+
+
+class PlantJobs(unittest.TestCase):
+    def setUp(self):
+        self.tasks = [{"name": "T1", "owner": "somebody@example.test", "subject": "Softener", "status": "Open"}]
+        self.users = [{"name": OWNER, "enabled": 1}]
+        self.opened, self.after = [], lambda: None
+        self.job = {"__name__": "job"}
+        exec(compile(SOURCE, "plant-jobs", "exec"), self.job)
+
+    def hub(self):
+        mods = {"pulsar": types.ModuleType("pulsar"), "hub": types.SimpleNamespace(tasks=self.tasks, after=self.after)}
+        ctx = types.SimpleNamespace(user=None)
+        mine = lambda limit: {"tasks": [dict(t, subtasks=[{"duration_seconds": 60}, {}]) for t in self.tasks if t["owner"] == ctx.user]}
+        for name, values in {
+            "tenancy": dict(use=lambda key: contextlib.nullcontext()),
+            "platform_workspaces": dict(own_admin=lambda: OWNER.lower(), is_admin=lambda store, who: True, home=lambda: "home"),
+            "http_api": dict(USER_DOCTYPE="User", _ctx=ctx, WHITELIST={self.job["LIST"]: {"fn": mine}}, as_administrator=lambda reg: contextlib.nullcontext()),
+        }.items():
+            mods["pulsar." + name] = types.ModuleType(name)
+            mods["pulsar." + name].__dict__.update(values)
+            setattr(mods["pulsar"], name, mods["pulsar." + name])
+        return mods
+
+    def go(self, mode, jobs=JOBS, opens=None):
+        out, err = io.StringIO(), io.StringIO()
+        store = types.SimpleNamespace(own_rows_of=lambda kind: [dict(r) for r in (self.users if kind == "User" else self.tasks)])
+        opens = opens or (lambda write: self.opened.append(write) or types.SimpleNamespace(store=store))
+        with mock.patch.dict(sys.modules, self.hub()), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = self.job["main"](mode, io.StringIO(jobs), opens)
+        for word in (SECRET, "@", OWNER):  # the log is public
+            self.assertNotIn(word, out.getvalue())
+        return rc, out.getvalue()
+
+    def test_look_changes_nothing(self):
+        rc, said = self.go("look")
+        self.assertEqual((rc, self.opened, len(self.tasks)), (0, [False], 1), said)
+        self.assertIn("2 would be new on his list: softener, megachar\n", said)
+        self.assertTrue(said.endswith("nothing changed, this only looked\n"))
+
+    def test_bring_twice_makes_no_second_and_take_back_is_the_way_back(self):
+        rc, said = self.go("bring")
+        self.assertEqual((rc, self.opened, len(self.tasks)), (0, [False, True], 3), said)
+        self.assertIn("the app shows him 2 of them, 2 steps with a timer; everybody else's tasks are as before: yes\n", said)
+        self.assertEqual({t["owner"] for t in self.tasks[1:]}, {OWNER.lower()})
+        self.assertIn("done: 0 new, 0 completed, 2 as they were\n", self.go("bring")[1])
+        self.assertIn("done: 2 taken back\n", self.go("take-back")[1])
+        self.assertEqual([t["name"] for t in self.tasks], ["T1"])
+
+    def test_somebody_elses_task_changed_ends_red(self):
+        self.after = lambda: self.tasks[0].update(status="Completed")
+        rc, said = self.go("bring")
+        self.assertEqual(rc, 1)
+        self.assertIn("as before: no\n", said)
+
+    def test_what_is_not_as_expected_changes_nothing(self):
+        self.assertEqual(self.go("bring", jobs="JOBS = {}"), (1, "stopped: the jobs did not come as expected; nothing changed\n"))
+        self.users = []
+        self.assertEqual(self.go("bring"), (1, "stopped: his account in Sticks Platforms was not found; nothing changed\n"))
+        self.assertNotIn(True, self.opened)
+
+    def test_an_error_gives_its_kind_only(self):
+        def broken(write):
+            raise RuntimeError(SECRET)
+        self.assertEqual(self.go("look", opens=broken), (1, "stopped (RuntimeError); nothing changed\n"))
+
+
+class Script(unittest.TestCase):
+    def run_it(self, *args, hold=False, switch=""):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = pathlib.Path(tmp, "docker")
+            fake.write_text("#!/usr/bin/env bash\necho \"${@:1:7}|${*: -1}|$(cat)\"\n")
+            fake.chmod(0o755)
+            pathlib.Path(tmp, "state").write_text(switch)
+            env = dict(os.environ, PATH=tmp + ":" + os.environ["PATH"], PLANT_ROOT=tmp, PLANT_LOCK=tmp + "/lock", PLANT_SWITCH_STATE=tmp + "/state")
+            holder = subprocess.Popen(["flock", tmp + "/lock", "sh", "-c", "echo held; sleep 30"], stdout=subprocess.PIPE) if hold else None
+            if holder:
+                holder.stdout.readline()
+            r = subprocess.run(["bash", str(SCRIPT), *args], input="the jobs", capture_output=True, text=True, env=env)
+            if holder:
+                holder.kill()
+                holder.stdout.close()
+                holder.wait()
+            return r.returncode, r.stdout
+
+    def test_it_runs_in_the_hub_with_one_action_and_the_jobs_over_stdin(self):
+        self.assertEqual(self.run_it("bring"), (0, "compose exec -T -u pulsar app python|bring|the jobs\n"))
+        self.assertEqual(self.run_it(), (0, "compose exec -T -u pulsar app python|look|the jobs\n"))
+
+    def test_it_refuses_before_anything(self):
+        for args, more in ((("remove",), {}), (("bring", "x"), {}), (("bring",), {"hold": True}), (("bring",), {"switch": "phase=running\n"})):
+            self.assertEqual(self.run_it(*args, **more), (2, ""))
+
+    def test_the_workflow_is_by_hand_from_main_and_its_first_look_cannot_write(self):
+        self.assertIn("default_transaction_read_only%3Don", SOURCE)
+        self.assertIn("options: [look, bring, take-back]", WORKFLOW)
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", WORKFLOW)
+        self.assertNotIn("push:", WORKFLOW)
+        self.assertNotIn("upload-artifact", WORKFLOW)
+
+
+if __name__ == "__main__":
+    unittest.main()
