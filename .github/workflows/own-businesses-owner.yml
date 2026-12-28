@@ -5,20 +5,22 @@ name: Own businesses owner
 #  - live: only by hand (write access needed), from main, and never beside a hub update. The repo is public and so are
 #    its run logs: short names, yes/no and counts only.
 #    count-sticks (own_sticks_count.sh) only counts the Sticks of the three and of the hub.
+#    settings-look (settings_after_clean_start.sh) names the hub's settings that the clean start took and nothing brought back.
 #  - code: the scripts on a made-up hub, for pull requests that change them.
 on:
   pull_request:
     paths: [".github/workflows/own-businesses-owner.yml", "platform/scripts/own_businesses_owner.sh",
             "platform/scripts/tests/test_own_businesses_owner.py", "platform/scripts/own_sticks_count.sh",
-            "platform/scripts/tests/test_own_sticks_count.py"]
+            "platform/scripts/tests/test_own_sticks_count.py",
+            "platform/scripts/settings_after_clean_start.sh", "platform/scripts/tests/test_settings_after_clean_start.py"]
   workflow_dispatch:
     inputs:
       action:
-        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks"
+        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks; settings-look only names settings"
         required: true
         default: look
         type: choice
-        options: [look, give, take-back, count-sticks]
+        options: [look, give, take-back, count-sticks, settings-look]
 
 permissions:
   contents: read
@@ -45,9 +47,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh platform/scripts/own_sticks_count.sh
+      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh platform/scripts/own_sticks_count.sh platform/scripts/settings_after_clean_start.sh
       - run: python3 platform/scripts/tests/test_own_businesses_owner.py -v
       - run: python3 platform/scripts/tests/test_own_sticks_count.py -v
+        env:
+          HUB_CHECK_PG_PORT: "5432"
+          HUB_CHECK_PG_PASSWORD: admin
+
+      - run: python3 platform/scripts/tests/test_settings_after_clean_start.py -v
         env:
           HUB_CHECK_PG_PORT: "5432"
           HUB_CHECK_PG_PASSWORD: admin
@@ -97,6 +104,7 @@ jobs:
           case "$ACTION" in
           look | give | take-back) file=own_businesses_owner.sh ;;
           count-sticks) file=own_sticks_count.sh ACTION= ;;
+          settings-look) file=settings_after_clean_start.sh ACTION= ;;
           *) exit 2 ;;
           esac
           admin_login
