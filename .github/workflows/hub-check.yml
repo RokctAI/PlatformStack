@@ -11,7 +11,7 @@ on:
   pull_request:
     paths: [".github/workflows/hub-check.yml", ".github/workflows/build.yml", "platform/scripts/pulsar_deploy_run.sh",
             "platform/scripts/tests/test_hub_check.py", "platform/scripts/tests/test_server_check.py",
-            "platform/scripts/tests/test_test_customers.py", "platform/scripts/tests/test_own_teams.py", "platform/backup/**", "platform/room/make_room.sh", "platform/scripts/tests/test_backup*.py", ".github/workflows/nightly-backup.yml"]
+            "platform/scripts/tests/test_test_customers.py", "platform/scripts/tests/test_own_teams.py", "platform/scripts/tests/test_night_summaries.py", "platform/backup/**", "platform/room/make_room.sh", "platform/scripts/tests/test_backup*.py", ".github/workflows/nightly-backup.yml"]
   workflow_dispatch:
 
 permissions:
@@ -59,7 +59,7 @@ jobs:
         env:
           HUB_CHECK_PG_PORT: "5432"
           HUB_CHECK_PG_PASSWORD: admin
-        run: python3 platform/scripts/tests/test_own_teams.py -v
+        run: python3 platform/scripts/tests/test_own_teams.py -v && python3 platform/scripts/tests/test_night_summaries.py -v
       - name: The test customers that our checks left, on a made-up hub
         env:
           HUB_CHECK_PG_PORT: "5432"
