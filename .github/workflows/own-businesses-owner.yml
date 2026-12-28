@@ -4,19 +4,21 @@ name: Own businesses owner
 # (platform/scripts/own_businesses_owner.sh; Ray 2026-12-26: "Yes"). take-back is the way back.
 #  - live: only by hand (write access needed), from main, and never beside a hub update. The repo is public and so are
 #    its run logs: short names, yes/no and counts only.
-#  - code: the script on a made-up hub, for pull requests that change it.
+#    count-sticks (own_sticks_count.sh) only counts the Sticks of the three and of the hub.
+#  - code: the scripts on a made-up hub, for pull requests that change them.
 on:
   pull_request:
     paths: [".github/workflows/own-businesses-owner.yml", "platform/scripts/own_businesses_owner.sh",
-            "platform/scripts/tests/test_own_businesses_owner.py"]
+            "platform/scripts/tests/test_own_businesses_owner.py", "platform/scripts/own_sticks_count.sh",
+            "platform/scripts/tests/test_own_sticks_count.py"]
   workflow_dispatch:
     inputs:
       action:
-        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again"
+        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks"
         required: true
         default: look
         type: choice
-        options: [look, give, take-back]
+        options: [look, give, take-back, count-sticks]
 
 permissions:
   contents: read
@@ -31,12 +33,24 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: admin
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh
+      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh platform/scripts/own_sticks_count.sh
       - run: python3 platform/scripts/tests/test_own_businesses_owner.py -v
+      - run: python3 platform/scripts/tests/test_own_sticks_count.py -v
+        env:
+          HUB_CHECK_PG_PORT: "5432"
+          HUB_CHECK_PG_PASSWORD: admin
 
   live:
     if: github.repository == 'RokctAI/PlatformStack' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -80,8 +94,12 @@ jobs:
           [ "$(grep -c "$stop" platform/scripts/vps_ssh.sh)" = 1 ] || { echo "::error::vps_ssh.sh has changed; nothing changed on the server."; exit 1; }
           sed "/$stop/,\$d" platform/scripts/vps_ssh.sh >"$RUNNER_TEMP/admin_login.sh"
           . "$RUNNER_TEMP/admin_login.sh"
-          case "$ACTION" in look | give | take-back) ;; *) exit 2 ;; esac
+          case "$ACTION" in
+          look | give | take-back) file=own_businesses_owner.sh ;;
+          count-sticks) file=own_sticks_count.sh ACTION= ;;
+          *) exit 2 ;;
+          esac
           admin_login
           # The script goes along for this one call and leaves nothing on the server.
-          script=$(base64 -w0 platform/scripts/own_businesses_owner.sh)
+          script=$(base64 -w0 "platform/scripts/$file")
           ADMIN_RUN "f=\$(mktemp) && printf %s $script | base64 -d >\$f && bash \$f $ACTION; rc=\$?; rm -f \$f; exit \$rc" </dev/null
