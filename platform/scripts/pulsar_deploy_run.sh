@@ -867,6 +867,28 @@ FROM (VALUES (1, 'supacharge'), (2, 'cortex'), (3, 'polaris')) AS own (place, na
 LEFT JOIN team ON team.business = own.name ORDER BY own.place, team.space;
 SQL
   ;;
+# Did last night's summaries run (Sticks release 1.28.0: in the night each Stick sums up its chat of the day before)? Read
+# only: how many chats with something from before today are in their summary, and from the engine's own log how many looks
+# of the night met a fault. The logs are public: counts only, never a chat, a name or the reason.
+night-summaries-look)
+  [ $# -eq 0 ] || die "night-summaries-look takes nothing"
+  docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20000' "${HUB_DB_CONTAINER:-platform-db-1}" \
+    psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d sticks_shared <<'SQL' 2>/dev/null || die "the summaries could not be counted"
+WITH night AS (
+  SELECT date_trunc('day', now() AT TIME ZONE 'Africa/Johannesburg') AT TIME ZONE 'Africa/Johannesburg' AT TIME ZONE 'UTC' AS began),
+chat AS (
+  SELECT coalesce(t."historyCompactedUpToSeq", -1) AS summed,
+         (SELECT max(m.seq) FROM messages m, night WHERE m."threadId" = t.id AND m."createdAt" < began AND m."createdAt" >= began - interval '8 days') AS last
+  FROM threads t JOIN bots b ON b.id = coalesce(t."botId", t."memberBotId")
+  WHERE b."archivedAt" IS NULL AND NOT EXISTS (SELECT 1 FROM sticks_lesson_runs l WHERE l.stick_id = b.id))
+SELECT 'Chats with something from before today: ' || count(*) || ', in their summary: ' || count(*) FILTER (WHERE summed >= last)
+FROM chat WHERE last IS NOT NULL;
+SQL
+  since=$(date -u -d 'TZ="Africa/Johannesburg" 00:00' '+%F %T UTC') || die "the night could not be worked out"
+  journalctl CONTAINER_NAME=rokct-sticks-engine --since "$since" -o cat --no-pager 2>/dev/null |
+    awk '/the night.s chat summaries(: some)? failed/ { bad++; next } /the night.s chat summaries/ { good++ }
+      END { printf "Looks since midnight that made a summary or left one for later: %d, looks with a fault: %d\n", good, bad }'
+  ;;
 # Ray's own businesses on the list of the platform's own administrator (Ray 2026-12-25: "Link them"), so they show as
 # rows on his home: core platform_workspaces.add for Supacharge, Cortex Agency and Polaris. Safe to repeat; the way back
 # is api.platform.remove_business. A business that is not on the one site is left out and named. Public logs: short
