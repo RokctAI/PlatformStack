@@ -32,7 +32,7 @@ WORKFLOW = (HERE.parents[2] / ".github" / "workflows" / "plant-jobs.yml").read_t
 TEXT = SCRIPT.read_text()
 SOURCE = TEXT[TEXT.index("<<'PY'\n") + 6:TEXT.index("\nPY\n") + 1]
 OWNER = "Owner@example.test"
-SECRET = "words nobody may read"
+WORDS = "words nobody may read"
 JOBS = '''
 import hub
 JOBS = {"softener": ("Softener", (), "Weekly", None, None), "megachar": ("Megachar", (), "Weekly", None, None)}
@@ -48,7 +48,7 @@ def take_plant_jobs_back(user):
     gone = [t for t in hub.tasks if t["owner"] == user]
     hub.tasks[:] = [t for t in hub.tasks if t["owner"] != user]
     return [t["subject"] for t in gone]
-''' % SECRET
+''' % WORDS
 
 
 class PlantJobs(unittest.TestCase):
@@ -79,7 +79,7 @@ class PlantJobs(unittest.TestCase):
         opens = opens or (lambda write: self.opened.append(write) or types.SimpleNamespace(store=store))
         with mock.patch.dict(sys.modules, self.hub()), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = self.job["main"](mode, io.StringIO(jobs), opens)
-        for word in (SECRET, "@", OWNER):  # the log is public
+        for word in (WORDS, "@", OWNER):  # the log is public
             self.assertNotIn(word, out.getvalue())
         return rc, out.getvalue()
 
@@ -112,7 +112,7 @@ class PlantJobs(unittest.TestCase):
 
     def test_an_error_gives_its_kind_only(self):
         def broken(write):
-            raise RuntimeError(SECRET)
+            raise RuntimeError(WORDS)
         self.assertEqual(self.go("look", opens=broken), (1, "stopped (RuntimeError); nothing changed\n"))
 
 
