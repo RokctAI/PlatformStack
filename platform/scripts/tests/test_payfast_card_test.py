@@ -150,7 +150,7 @@ class CardTest(unittest.TestCase):
             self.assertEqual((got.returncode, got.stderr), (2, "an update is running on the server; nothing changed\n"))
 
     def test_the_workflow_offers_it(self):
-        self.assertIn("card-look, card-after, card-free]", WORKFLOW)
+        self.assertIn("card-look, card-after, card-free, ", WORKFLOW)
         self.assertIn("card-look | card-after | card-free) file=payfast_card_test.sh ACTION=${ACTION#card-} ;;", WORKFLOW)
 
 
