@@ -43,7 +43,7 @@ class Script(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", "the copy of the clean start is not on the server\n"))
 
     def test_the_workflow_offers_it(self):
-        self.assertIn("count-sticks, settings-look]", WORKFLOW)
+        self.assertIn("count-sticks, settings-look,", WORKFLOW)
         self.assertIn("settings-look) file=settings_after_clean_start.sh ACTION= ;;", WORKFLOW)
 
 
