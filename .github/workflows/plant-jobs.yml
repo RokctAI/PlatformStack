@@ -1,0 +1,97 @@
+name: Plant jobs
+
+# Puts the maintenance jobs of the platform owner's own water plant on his list in the app, under Tasks, Mine
+# (platform/scripts/plant_jobs.sh; Ray 2026-12-28: "put it in server for me"). take-back is the way back.
+#  - live: only by hand (write access needed), from main, and never beside a hub update. The jobs' code is read in the private
+#    commerce repo at one commit and goes to the server over stdin. This repo and its run logs are public, so only the jobs'
+#    short names, yes/no and counts are printed.
+#  - code: the script on a made-up hub, for pull requests that change it.
+on:
+  pull_request:
+    paths: [".github/workflows/plant-jobs.yml", "platform/scripts/plant_jobs.sh", "platform/scripts/tests/test_plant_jobs.py"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "look changes nothing; bring puts the jobs on his own list; take-back takes away those he has not begun"
+        required: true
+        default: look
+        type: choice
+        options: [look, bring, take-back]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: plant-jobs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  code:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: shellcheck -S warning platform/scripts/plant_jobs.sh
+      - run: python3 platform/scripts/tests/test_plant_jobs.py -v
+
+  live:
+    if: github.repository == 'RokctAI/PlatformStack' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: No hub update is running or waiting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?per_page=20" \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          [ "$n" = 0 ] || { echo "::error::A hub update is running or waiting; try again after it."; exit 1; }
+
+      - name: Checkout Occultation for the VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Checkout the jobs
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/commerce
+          ref: b087ac566d1097b20af234f304b8d7fef38faf6c
+          path: overrides/commerce
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Look, bring or take back
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          # Never a server that an update hasn't met before.
+          [ -s .vps-known-hosts/master ] || { echo "::error::The server's host key is not at hand; nothing changed."; exit 1; }
+          jobs=overrides/commerce/water/pulsar/cmds_ported.py
+          [ -s "$jobs" ] || { echo "::error::The jobs could not be read; nothing changed."; exit 1; }
+          # Only its admin login: the part after this line can renew the deploy login's files on the server.
+          stop='^# Deploy login: the key from MASTER_VPS_DEPLOY_KEY_B64'
+          [ "$(grep -c "$stop" platform/scripts/vps_ssh.sh)" = 1 ] || { echo "::error::vps_ssh.sh has changed; nothing changed on the server."; exit 1; }
+          sed "/$stop/,\$d" platform/scripts/vps_ssh.sh >"$RUNNER_TEMP/admin_login.sh"
+          . "$RUNNER_TEMP/admin_login.sh"
+          case "$ACTION" in look | bring | take-back) ;; *) exit 2 ;; esac
+          admin_login
+          # The script goes along for this one call and leaves nothing on the server.
+          script=$(base64 -w0 platform/scripts/plant_jobs.sh)
+          ADMIN_RUN "f=\$(mktemp) && printf %s $script | base64 -d >\$f && bash \$f $ACTION; rc=\$?; rm -f \$f; exit \$rc" <"$jobs"
