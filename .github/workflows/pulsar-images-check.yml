@@ -44,7 +44,7 @@ jobs:
       - name: Build Sticks engine (pinned)
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
-          STICKS_SERVER_REF: b72b65806fc5589d597e496e862bb70f7444eb50  # sticks-server v1.33.0
+          STICKS_SERVER_REF: 62ca7d1f8d9666685d30001c415fa8f96e8257fe  # sticks-server v1.34.0
         run: |
           set -eu
           git init -q sticks-server
