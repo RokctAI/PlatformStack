@@ -31,6 +31,35 @@ not_on_half_a_copy() {
     die "the backup is only half put back on this server: run \"Bring the server back\" again first; nothing changed"
 }
 
+# The old server of a move (backup/rest.sh, backup/MOVE.md): everything on it is stopped on purpose. An update would start it beside
+# the new one, and both would answer people and send the same reminders.
+RESTING=/etc/rokct/resting
+not_on_a_resting_server() {
+  [ ! -e "$RESTING" ] ||
+    die "this server rests because it is being moved (Actions, \"Move the server\"): wake it first, or give the settings the new server's address; nothing changed"
+}
+
+# How long does the maker of this server's own system still close its security holes? Ubuntu's rule (ubuntu.com/about/release-cycle): the
+# release of April in an even year gets five years, until the end of May; every other one gets nine months. Says the months that are left,
+# "no", or "unknown" for another system. Never which release it is: the logs are public.
+fixes_left() {
+  local id='' v='' y m end now
+  id=$(sed -n 's/^ID=//p' /etc/os-release 2>/dev/null | tr -d '"')
+  v=$(sed -n 's/^VERSION_ID=//p' /etc/os-release 2>/dev/null | tr -d '"')
+  if [ "$id" != ubuntu ] || ! [[ "$v" =~ ^([0-9]{2})\.(04|10)$ ]]; then
+    echo unknown
+    return
+  fi
+  y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]}))
+  if [ $m -eq 4 ] && [ $((y % 2)) -eq 0 ]; then
+    end=$(((2000 + y + 5) * 12 + 5)) # the first month without: June
+  else
+    end=$(((2000 + y) * 12 + m - 1 + 9))
+  fi
+  now=$(($(date -u +%Y) * 12 + 10#$(date -u +%m) - 1))
+  if [ $end -gt $now ]; then echo $((end - now)); else echo no; fi
+}
+
 [ "$(id -u)" -eq 0 ] || {
   echo "pulsar-deploy-run: must run as root (through sudo)" >&2
   exit 1
@@ -39,6 +68,8 @@ not_on_half_a_copy() {
 action=${1:-}
 [ $# -gt 0 ] && shift
 [ "${ROKCT_TURN:-}" != held ] || not_after_half_a_switch
+# all that change the server take a turn (below); only the backup's own scripts may come to one that rests
+[ "${ROKCT_TURN:-}" != held ] || [ "$action" = backup-setup ] || not_on_a_resting_server
 
 # Registry login per pull: the GitHub actor as an argument, the token as the first line of stdin.
 read_ghcr() {
@@ -76,6 +107,7 @@ export -f ghcr_compose
 #  - What comes on stdin is read whole before the turn is asked for, so a slow line holds nobody up.
 LOCK=/run/rokct-deploy.lock
 BACKUP_LOOK=/usr/local/lib/rokct-backup/look.sh
+BACKUP_REST=/usr/local/lib/rokct-backup/rest.sh
 ROOM_LOOK=/usr/local/lib/rokct-room/make_room.sh
 # now: whose turn it is; hub-files-in: the hub update's files are here, it follows at once
 TURNS=/run/rokct-turns
@@ -397,7 +429,7 @@ merge-hub-env)
   PY=$(
     cat <<'PYEOF'
 import os, re, sys
-allowed = re.compile(r'^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|SITE_NAME|TENANT_DOMAIN|MONOREPO_PAT|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE|SIGNUP_TOKEN|BACKUP_PASSPHRASE|ANTHROPIC_COST_KEY|ROOM(_(WARN|ACT|DOWN_TO)_PERCENT)?|COLD_(MOVE|ENDPOINT|BUCKET|ACCESS_KEY|SECRET_KEY|REGION|AGE_DAYS|MIN_KB))$')
+allowed = re.compile(r'^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|SITE_NAME|TENANT_DOMAIN|MONOREPO_PAT|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE|GOOGLE_(STICKS_MAP_KEY|MAP_PICTURE_(KEY|SECRET))|SIGNUP_TOKEN|BACKUP_PASSPHRASE|ANTHROPIC_COST_KEY|ROOM(_(WARN|ACT|DOWN_TO)_PERCENT)?|COLD_(MOVE|ENDPOINT|BUCKET|ACCESS_KEY|SECRET_KEY|REGION|AGE_DAYS|MIN_KB))$')
 p = "/home/frappe/PlatformStack/platform/.env"
 new = {}
 for l in sys.stdin:
@@ -1277,7 +1309,9 @@ PY
   exit "$rc"
   ;;
 # Read-only look at the server's own doors for the hub-check workflow (agent queue item 724): is a firewall on, are
-# password guessers blocked, which doors stand open to everybody. It changes nothing and installs nothing. The run logs
+# password guessers blocked, which doors stand open to everybody. And do the security holes of its own system still get closed,
+# and by themselves (item 1147)? The websites, the hub and the engine run in containers of their own; the login, the system's core
+# and Docker are the system's. It changes nothing and installs nothing. The run logs
 # are public: yes/no, the names and ports of our own services, and for anything else only how many. No address, no user.
 server-check)
   [ $# -eq 0 ] || die "server-check takes nothing"
@@ -1286,6 +1320,53 @@ server-check)
     echo "$1: $2"
     [ "$2" = "$3" ] || look="${look:+$look; }$1: $2"
   }
+  left=$(fixes_left)
+  case "$left" in
+  no | unknown) say "the server's own system still gets security fixes" "$left" yes ;;
+  *)
+    echo "the server's own system still gets security fixes: yes, months left: $left"
+    [ "$left" -gt 6 ] || look="the server's own system soon gets no security fixes any more, months left: $left"
+    ;;
+  esac
+  on=no
+  if [ "$(apt-config dump 2>/dev/null | sed -n 's/^APT::Periodic::Unattended-Upgrade "\(.*\)";$/\1/p')" = 1 ] &&
+    command -v unattended-upgrade >/dev/null && [ "$(systemctl is-active apt-daily-upgrade.timer 2>/dev/null)" = active ]; then on=yes; fi
+  say "they go in by themselves" "$on" yes
+  # What the server already knows of but doesn't have. A practice run (-s): it installs nothing, fetches nothing and keeps no file.
+  if plan=$(LC_ALL=C apt-get -s -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= dist-upgrade 2>/dev/null); then
+    n=$(grep -c '^Inst ' <<<"$plan")
+    sec=$(grep '^Inst ' <<<"$plan" | grep -cE '[-/]security[ ,)]')
+    echo "updates that wait to go in: $n, for security: $sec"
+    [ "$sec" -eq 0 ] || look="${look:+$look; }security fixes wait to go in: $sec"
+  else
+    echo "updates that wait to go in: could not read"
+    look="${look:+$look; }the updates that wait could not be read"
+  fi
+  # the stamp is made when fetching the list went well; without it, when the lists last changed
+  at=$(stat -c %Y /var/lib/apt/periodic/update-success-stamp 2>/dev/null || stat -c %Y /var/lib/apt/lists 2>/dev/null) || at=
+  if [ -n "$at" ]; then
+    days=$((($(date +%s) - at) / 86400))
+    echo "the list of updates was last fetched: $days days ago"
+    [ "$days" -lt 15 ] || look="${look:+$look; }the list of updates is $days days old"
+  else
+    echo "the list of updates was last fetched: not known"
+  fi
+  at=
+  for f in /var/log/apt/history.log /var/log/apt/history.log.*; do
+    [ -e "$f" ] || continue
+    day=$(zcat -f "$f" 2>/dev/null | awk '/^Start-Date:/ {d = $2} /^Upgrade:/ {u = d} END {print u}')
+    if [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [[ "$day" > "$at" ]]; then at=$day; fi
+  done
+  if [ -n "$at" ]; then echo "updates last went in: $((($(date +%s) - $(date -d "$at" +%s)) / 86400)) days ago"; else echo "updates last went in: not known"; fi
+  # the system's core is only replaced when the server starts again
+  since=$(stat -c %Y /var/run/reboot-required 2>/dev/null) || since=
+  if [ -n "$since" ]; then
+    days=$((($(date +%s) - since) / 86400))
+    echo "some of them wait for a restart of the server: yes, for $days days"
+    [ "$days" -lt 30 ] || look="${look:+$look; }security fixes wait for a restart of the server for $days days"
+  else
+    echo "some of them wait for a restart of the server: no"
+  fi
   on=no
   if ufw status 2>/dev/null | grep -q '^Status: active'; then on=yes; fi
   # a firewall that somebody set up without ufw: whatever isn't let in is dropped
@@ -1364,7 +1445,7 @@ backup-setup)
   d=$(mktemp -d) || die "cannot make a folder; nothing changed"
   trap 'rm -rf "$d"' EXIT
   tar -xz --no-same-owner -C "$d" backup || die "the backup's files did not arrive whole; nothing changed"
-  for f in install.sh lib.sh backup.sh restore_test.sh look.sh backupkit.py; do
+  for f in install.sh lib.sh backup.sh restore_test.sh look.sh rest.sh backupkit.py; do
     if [ -L "$d/backup/$f" ] || [ ! -s "$d/backup/$f" ]; then die "$f is missing; nothing changed"; fi
   done
   ROKCT_BACKUP_FIRST=no bash "$d/backup/install.sh" "$ROOT_DIR/.env"
@@ -1401,6 +1482,10 @@ is-new)
   fi
   echo "this server has no hub yet: yes"
   echo "memory: $(awk '/^MemTotal:/ {printf "%.0f", $2 / 1048576}' /proc/meminfo) GB, free disk: $(df -BG --output=avail / | tail -1 | tr -dc 0-9) GB"
+  left=$(fixes_left)
+  if [ "$left" = no ] || { [ "$left" != unknown ] && [ "$left" -lt 12 ]; }; then
+    die "the system on this server gets no security fixes any more, or for less than a year: have it reinstalled with Ubuntu 24.04; nothing changed"
+  fi
   [ -c /dev/kvm ] || die "this server can't run small computers of its own (no /dev/kvm), so the Sticks' engine won't start on it: rent one that can; nothing changed"
   ;;
 # What a new server needs before the first update, from Ubuntu's own packages. Does nothing where Docker is there.
@@ -1421,6 +1506,29 @@ bring-back)
   [ $# -eq 2 ] || [ $# -eq 3 ] || die "bring-back needs look or put-back, the GitHub actor, and maybe a day"
   how=$1 day=${3:-}
   read_ghcr "$2" && cd "$ROOT_DIR" && bash backup/bring_back.sh "$how" "$day"
+  ;;
+# Before a move to another server, or to a newer system on this one (agent queue item 1147, backup/rest.sh and backup/MOVE.md).
+# server-rest stops everything but the database and makes a last copy; server-wake is the way back. Only a person starts them,
+# with their words and today's date. rest.sh takes the lock of the updates itself.
+rest-look)
+  [ $# -eq 0 ] || die "rest-look takes nothing"
+  [ -s "$BACKUP_REST" ] || die "the script comes with the next update of the server"
+  bash "$BACKUP_REST" look
+  ;;
+server-rest | server-wake)
+  [ $# -eq 1 ] || die "$action needs its words"
+  today=$(date -u +%F)
+  [ -s "$BACKUP_REST" ] || die "the script comes with the next update of the server; nothing changed"
+  if [ "$action" = server-wake ]; then
+    [ "$1" = "wake $today, the new server is off" ] || die "nothing done: give the words \"wake $today, the new server is off\""
+  elif [ -n "$(find /etc/rokct/bring-back -mtime -14 2>/dev/null)" ]; then
+    # the settings already name the new server, and this would stop that one
+    [ "$1" = "rest $today, this is the new server" ] ||
+      die "nothing done: this server got the copy only days ago, so it is the new one. To stop it all the same give the words \"rest $today, this is the new server\""
+  else
+    [ "$1" = "rest $today" ] || die "nothing done: give the words \"rest $today\""
+  fi
+  bash "$BACKUP_REST" "${action#server-}"
   ;;
 # Switch the firewall on for a few minutes. It goes off again by itself unless firewall-keep comes in time over a new
 # login, which proves that we still get in. Nothing of it outlives a restart of the server until then.

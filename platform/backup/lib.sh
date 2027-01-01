@@ -18,6 +18,9 @@ LOCAL_KEEP=3
 STATE_DIR=${ROKCT_BACKUP_STATE:-/var/lib/rokct-backup}
 # shellcheck disable=SC2034
 HUB_APP_PREFIX=platform-app-
+# There while this server rests before a move (rest.sh): everything but the database is stopped, on purpose.
+# shellcheck disable=SC2034
+RESTING=${ROKCT_RESTING:-/etc/rokct/resting}
 
 log() { printf 'rokct-backup: %s\n' "$*"; }
 die() {
@@ -55,6 +58,7 @@ declare -A STEPS=(
   [databases]="while it copied the databases"
   ["hub-files"]="while it copied the hub's files"
   ["stick-files"]="while it copied the Sticks' files"
+  [mail]="while it copied the mailboxes and the mail server's signing keys"
   [check]="while it checked the finished copy"
   [keep]="while it put the finished copy away on the server"
   [ask]="the copy was ready, but GitHub didn't answer"
@@ -261,6 +265,23 @@ tar_engine_files() {
     --exclude=Cache --exclude='Code Cache' --exclude=GPUCache --ignore-failed-read --warning=no-file-changed . || rc=$?
   [ "$rc" -le 1 ]
 }
+
+# The mail server's two volumes (docker-compose.yml, hub-mail): its settings with the signing keys that our domains' DNS names,
+# and the mailboxes. Their folders on this server; nothing where there is no mail server.
+# shellcheck disable=SC2034
+MAIL_KEYS_VOLUME=platform_control-exim4-config MAIL_BOXES_VOLUME=platform_control-exim4-mailboxes
+folder_of_volume() { # <volume>
+  local at
+  at=$(docker volume inspect -f '{{.Mountpoint}}' "$1" 2>/dev/null) || return 0
+  [ ! -d "$at" ] || echo "$at"
+}
+# Mail goes on coming in meanwhile, as with the Sticks' files above.
+tar_folder() { # <folder> <what in it>
+  local rc=0
+  tar -C "$1" -cf - --ignore-failed-read --warning=no-file-changed "$2" || rc=$?
+  [ "$rc" -le 1 ]
+}
+fingerprint_folder() { (cd "$1" && find "$2" -type f -exec stat -c "%n|%s|%Y" {} + | sort); }
 
 fingerprint_engine_volume() { # volume image -> "path|size|mtime" lines of the secrets and the Sticks' folders
   docker run --rm --network none -v "$1:/v:ro" "$2" sh -c \
