@@ -56,7 +56,7 @@ def take_plant_jobs_back(user):
 ''' % WORDS
 
 
-class PlantJobs(unittest.TestCase):
+class Made(unittest.TestCase):
     def setUp(self):
         self.tasks = [{"name": "T1", "owner": "somebody@example.test", "subject": "Softener", "status": "Open"}]
         self.users = [{"name": OWNER, "enabled": 1}]
@@ -88,6 +88,8 @@ class PlantJobs(unittest.TestCase):
             self.assertNotIn(word, out.getvalue())
         return rc, out.getvalue()
 
+
+class PlantJobs(Made):
     def test_look_changes_nothing(self):
         rc, said = self.go("look")
         self.assertEqual((rc, self.opened, len(self.tasks)), (0, [False], 1), said)
@@ -131,6 +133,100 @@ class PlantJobs(unittest.TestCase):
         self.assertEqual(self.go("look", opens=broken), (1, "stopped (RuntimeError); nothing changed\n"))
 
 
+MOVES = JOBS + '''
+def _mine(user):
+    return [t for t in hub.tasks if t["owner"] == user and t.get("place", "home") == hub.place[-1]]
+def open_plant_jobs(user):
+    return [{"key": k, "doc": dict(t)} for k, j in JOBS.items() for t in _mine(user) if t["subject"] == j[0]]
+def take_in(user, jobs):
+    have = [j["key"] for j in open_plant_jobs(user)]
+    hub.tasks += [dict(j["doc"], name=j["doc"]["name"] + "+", owner=user, place=hub.place[-1]) for j in jobs if j["key"] not in have]
+    hub.after()
+    return jobs
+def let_go(user, jobs):
+    gone = [t for t in _mine(user) if t["subject"] in [JOBS[j["key"]][0] for j in jobs]]
+    hub.tasks[:] = [t for t in hub.tasks if t not in gone]
+    return gone
+def bring_recipes(user, save=True):
+    new = [] if any(t["subject"] == "Batch" for t in _mine(user)) else ["batch"]
+    if save:
+        hub.tasks += [{"name": "B", "owner": user, "subject": "Batch", "status": "Open", "place": hub.place[-1]} for _ in new]
+    return {"added": new, "there": [] if new else ["batch"]}
+'''
+
+
+class Moves(Made):
+    """To Helios and back. The made-up hub knows two businesses here, each with its own tasks."""
+    def setUp(self):
+        super().setUp()
+        self.place, self.companies = ["home"], [{"name": "h1", "company": "Helios Foundry"}, {"name": "x1", "company": "Other"}]
+        self.his, self.role = ["home", "h1"], "Owner"
+        self.tasks += [{"name": "S", "owner": OWNER.lower(), "subject": "Softener", "status": "Open", "place": "home", "subtasks": [{"is_done": 1}]},
+                       {"name": "M", "owner": OWNER.lower(), "subject": "Megachar", "status": "Open", "place": "home"}]
+
+    def hub(self):
+        @contextlib.contextmanager
+        def use(key):
+            self.place.append(key)
+            yield
+            self.place.pop()
+        mods = super().hub()
+        mods["hub"].place = self.place
+        for name, values in {"tenancy": dict(use=use, PLATFORM="platform"), "tenant_hosts": dict(BUSINESS_DOCTYPE="Business"),
+                             "stick_access": dict(OWNER_ROLE="Owner"), "platform_workspaces": dict(businesses_of=lambda store, who: self.his)}.items():
+            mod = mods.setdefault("pulsar." + name, types.ModuleType(name))
+            mod.__dict__.update(values)
+            setattr(mods["pulsar"], name, mod)
+        return mods
+
+    def go(self, mode, jobs=MOVES, opens=None):
+        def rows(kind):
+            return [dict(u, roles=[self.role]) for u in self.users] if kind == "User" else [dict(t) for t in self.tasks if t.get("place", "home") == self.place[-1]]
+        store = types.SimpleNamespace(own_rows_of=rows, rows_of=lambda kind: self.companies)
+        return super().go(mode, jobs, opens or (lambda write: self.opened.append(write) or types.SimpleNamespace(store=store)))
+
+    def at(self, place):
+        return sorted(t["subject"] for t in self.tasks if t["owner"] == OWNER.lower() and t.get("place", "home") == place)
+
+    def test_the_look_only_looks(self):
+        rc, said = self.go("helios-look")
+        self.assertEqual((rc, self.opened, said), (0, [False], "2 stand open in Sticks Platforms: softener, megachar\n0 stand open in Helios\n"))
+
+    def test_to_helios_whole_once_and_back(self):
+        rc, said = self.go("to-helios")
+        self.assertEqual((rc, self.at("home"), self.at("h1")), (0, [], ["Megachar", "Softener"]), said)
+        self.assertIn("done: 2 moved; 2 stand open in Helios now: softener, megachar\n0 left in Sticks Platforms; everybody else's tasks are as before: yes\n", said)
+        self.assertIn([{"is_done": 1}], [t.get("subtasks") for t in self.tasks if t.get("place") == "h1"])
+        self.assertIn("done: 0 moved; 2 stand open in Helios now", self.go("to-helios")[1])
+        self.assertEqual(self.go("from-helios")[0], 0)
+        self.assertEqual((self.at("home"), self.at("h1"), self.tasks[0]["name"]), (["Megachar", "Softener"], [], "T1"))
+
+    def test_the_recipes_once(self):
+        self.assertEqual(self.go("recipes-look"), (0, "1 would be new on his list in Helios, 0 there already\n"))
+        self.assertEqual(self.opened, [False])
+        self.assertIn("done: 1 new; everybody else's tasks are as before: yes\n", self.go("recipes")[1])
+        self.assertIn("done: 0 new", self.go("recipes")[1])
+        self.assertEqual(self.at("h1"), ["Batch"])
+
+    def test_somebody_elses_task_changed_on_the_move_ends_red(self):
+        self.after = lambda: self.tasks[0].update(status="Completed")
+        rc, said = self.go("to-helios")
+        self.assertEqual(rc, 1)
+        self.assertIn("as before: no\n", said)
+
+    def test_only_one_helios_of_his_own_with_him_as_owner(self):
+        self.role = "Clerk"
+        self.assertEqual(self.go("to-helios"), (1, "stopped: he is not an owner of Helios; nothing changed\n"))
+        self.role, one = "Owner", "stopped: one Helios among his own businesses was expected; nothing changed\n"
+        self.his = ["home"]
+        self.assertEqual(self.go("to-helios"), (1, one))
+        self.his = ["home", "h1", "h2"]
+        self.companies.append({"name": "h2", "company": "Helios Two"})
+        self.assertEqual(self.go("to-helios"), (1, one))
+        self.assertEqual(self.go("to-helios", jobs=JOBS)[0], 1)  # jobs from before the move was written
+        self.assertNotIn(True, self.opened)
+
+
 class Script(unittest.TestCase):
     def run_it(self, *args, hold=False, switch=""):
         with tempfile.TemporaryDirectory() as tmp:
@@ -159,7 +255,7 @@ class Script(unittest.TestCase):
 
     def test_the_workflow_is_by_hand_from_main_and_its_first_look_cannot_write(self):
         self.assertIn("default_transaction_read_only%3Don", SOURCE)
-        self.assertIn("options: [look, bring, take-back]", WORKFLOW)
+        self.assertIn("options: [look, bring, take-back, helios-look, to-helios, from-helios, recipes-look, recipes]", WORKFLOW)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", WORKFLOW)
         self.assertNotIn("push:", WORKFLOW)
         self.assertNotIn("upload-artifact", WORKFLOW)

@@ -12,11 +12,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "look changes nothing; bring puts the jobs on his own list; take-back takes away those he has not begun"
+        description: "look changes nothing; bring puts the jobs on his own list; take-back takes away those he has not begun; the rest works between his own list and Helios"
         required: true
         default: look
         type: choice
-        options: [look, bring, take-back]
+        options: [look, bring, take-back, helios-look, to-helios, from-helios, recipes-look, recipes]
 
 permissions:
   contents: read
@@ -64,7 +64,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: RokctAI/commerce
-          ref: b087ac566d1097b20af234f304b8d7fef38faf6c
+          ref: 9b7837ee39a39ad1fec09551e1850945626dfdc4
           path: overrides/commerce
           token: ${{ secrets.MONOREPO_PAT }}
 
@@ -90,7 +90,7 @@ jobs:
           [ "$(grep -c "$stop" platform/scripts/vps_ssh.sh)" = 1 ] || { echo "::error::vps_ssh.sh has changed; nothing changed on the server."; exit 1; }
           sed "/$stop/,\$d" platform/scripts/vps_ssh.sh >"$RUNNER_TEMP/admin_login.sh"
           . "$RUNNER_TEMP/admin_login.sh"
-          case "$ACTION" in look | bring | take-back) ;; *) exit 2 ;; esac
+          case "$ACTION" in look | bring | take-back | helios-look | to-helios | from-helios | recipes-look | recipes) ;; *) exit 2 ;; esac
           admin_login
           # The script goes along for this one call and leaves nothing on the server.
           script=$(base64 -w0 platform/scripts/plant_jobs.sh)
