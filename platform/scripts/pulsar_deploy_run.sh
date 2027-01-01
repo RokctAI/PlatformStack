@@ -1332,6 +1332,32 @@ server-check)
   if [ "$(apt-config dump 2>/dev/null | sed -n 's/^APT::Periodic::Unattended-Upgrade "\(.*\)";$/\1/p')" = 1 ] &&
     command -v unattended-upgrade >/dev/null && [ "$(systemctl is-active apt-daily-upgrade.timer 2>/dev/null)" = active ]; then on=yes; fi
   say "they go in by themselves" "$on" yes
+  # What the server already knows of but doesn't have. A practice run (-s): it installs nothing, fetches nothing and keeps no file.
+  if plan=$(LC_ALL=C apt-get -s -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= dist-upgrade 2>/dev/null); then
+    n=$(grep -c '^Inst ' <<<"$plan")
+    sec=$(grep '^Inst ' <<<"$plan" | grep -cE '[-/]security[ ,)]')
+    echo "updates that wait to go in: $n, for security: $sec"
+    [ "$sec" -eq 0 ] || look="${look:+$look; }security fixes wait to go in: $sec"
+  else
+    echo "updates that wait to go in: could not read"
+    look="${look:+$look; }the updates that wait could not be read"
+  fi
+  # the stamp is made when fetching the list went well; without it, when the lists last changed
+  at=$(stat -c %Y /var/lib/apt/periodic/update-success-stamp 2>/dev/null || stat -c %Y /var/lib/apt/lists 2>/dev/null) || at=
+  if [ -n "$at" ]; then
+    days=$((($(date +%s) - at) / 86400))
+    echo "the list of updates was last fetched: $days days ago"
+    [ "$days" -lt 15 ] || look="${look:+$look; }the list of updates is $days days old"
+  else
+    echo "the list of updates was last fetched: not known"
+  fi
+  at=
+  for f in /var/log/apt/history.log /var/log/apt/history.log.*; do
+    [ -e "$f" ] || continue
+    day=$(zcat -f "$f" 2>/dev/null | awk '/^Start-Date:/ {d = $2} /^Upgrade:/ {u = d} END {print u}')
+    if [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [[ "$day" > "$at" ]]; then at=$day; fi
+  done
+  if [ -n "$at" ]; then echo "updates last went in: $((($(date +%s) - $(date -d "$at" +%s)) / 86400)) days ago"; else echo "updates last went in: not known"; fi
   # the system's core is only replaced when the server starts again
   since=$(stat -c %Y /var/run/reboot-required 2>/dev/null) || since=
   if [ -n "$since" ]; then
