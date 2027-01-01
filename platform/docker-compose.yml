@@ -143,6 +143,8 @@ services:
       QBO_CLIENT_SECRET: ${QBO_CLIENT_SECRET:-}
       XERO_CLIENT_ID: ${XERO_CLIENT_ID:-}
       XERO_CLIENT_SECRET: ${XERO_CLIENT_SECRET:-}
+      LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
+      LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET:-}
       OAUTH_CALLBACK_BASE: ${OAUTH_CALLBACK_BASE:-https://platform.usesticks.com}
     # Web, job worker and scheduler in this one container (Ray 2026-12-18: Postgres, the engine and Pulsar); they
     # were the app-worker and app-scheduler containers (platform/pulsar/entrypoint.sh `all`).
