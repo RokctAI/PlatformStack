@@ -17,9 +17,8 @@ case "$(of firewall)" in
 *) warn "The server's firewall is off, as it was left. Actions, Server firewall, firewall-on." ;;
 esac
 case "$(of guess-block)" in
-"on yes") echo "password guessers at the server's own login are blocked: yes" ;;
-"new "*) RUN guess-block-on || warn "The block on password guessers could not be switched on. The line above says why." ;;
-"on no") warn "The block on password guessers should be on and is not. Actions, Server firewall, guess-block-on." ;;
+# where it is on already it changes nothing, unless our settings are new or nobody is really held up
+"new "* | "on "*) RUN guess-block-on || warn "The block on password guessers is not on as it should be. The line above says why." ;;
 *) warn "The block on password guessers is off, as it was left. Actions, Server firewall, guess-block-on." ;;
 esac
 exit 0

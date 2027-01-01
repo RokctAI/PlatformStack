@@ -52,11 +52,22 @@ class Install(unittest.TestCase):
         said, calls = self.deploy("")
         self.assertIn("nothing leaves it", said)
         self.assertIn("enable --now rokct-backup.timer rokct-backup-restore-test.timer", calls)
+        self.assertRegex(calls, r"enable --now .* rokct-backup-look\.timer\n")
         self.assertIn("start --no-block rokct-backup.service", calls)
         self.assertEqual((self.tmp / "etc/backup.env").read_text(), "BACKUP_PASSPHRASE=\nMONOREPO_PAT=t0ken\n")
         self.assertEqual((self.tmp / "etc/backup.env").stat().st_mode & 0o077, 0)
         (self.tmp / "state/last-fingerprint-local").write_text("x")
         self.assertNotIn("start --no-block", self.deploy("")[1])
+
+    def test_every_morning_it_looks_whether_the_night_worked(self):
+        self.deploy("")
+        self.assertIn(f"ExecStart={self.tmp}/lib/look.sh tell\n", (self.tmp / "units/rokct-backup-look.service").read_text())
+        self.assertIn("OnCalendar=*-*-* 08:00:00 Africa/Johannesburg\n", (self.tmp / "units/rokct-backup-look.timer").read_text())
+        self.assertTrue(os.access(self.tmp / "lib/look.sh", os.X_OK))
+        # the first night is waited for once, not again after each deploy
+        (self.tmp / "state/watched-since").write_text("1700000000\n")
+        self.deploy("")
+        self.assertEqual((self.tmp / "state/watched-since").read_text(), "1700000000\n")
 
     def test_the_first_locked_copy_starts_with_the_deploy_that_brings_the_password(self):
         (self.tmp / "state/last-fingerprint-local").write_text("x")

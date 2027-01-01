@@ -1,0 +1,74 @@
+name: Bring the server back
+
+# After the server was lost: puts the newest nightly backup on a NEW, empty server (agent queue item 681). By hand only.
+# What comes before and after it, for somebody who has never done it: platform/backup/BRING-BACK.md.
+#  - look: may we sign in to the new server, is it empty, which copy is there, and does our password open it?
+#  - put-back: puts it back. Then run "Build (Smart)" once, which starts everything on it.
+# A server that has a hub is refused before anything is sent to it. The repo is public, so run logs are too: days, counts
+# and fixed words only. Needs write access; never on PRs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "look changes no data; put-back puts the copy on the new server"
+        required: true
+        default: look
+        type: choice
+        options: [look, put-back]
+      day:
+        description: "only for an older copy: its day, like 2027-01-31. Empty: the newest"
+        required: false
+        default: ""
+
+concurrency:
+  group: bring-back
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bring-back:
+    if: github.repository == 'RokctAI/PlatformStack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout Occultation for the login and the settings
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      # The kept host key of the old server is left out on purpose: a new machine at the same address has another one,
+      # and every update would refuse it. The new one is kept below and is the newest from then on.
+      - name: Run on the new server
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          MONOREPO_PAT: ${{ secrets.MONOREPO_PAT }}
+          ACTION: ${{ inputs.action }}
+          DAY: ${{ inputs.day }}
+        run: |
+          set -eo pipefail
+          . platform/scripts/vps_ssh.sh
+          RUN is-new
+          RUN new-server-tools
+          RUN prepare-static
+          printf '%s\n' "$MONOREPO_PAT" | RUN write-ghcr-env
+          # The settings that putting it back needs; the update brings all of them.
+          { grep -E '^(DB_ROOT_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PLATFORM_DOMAIN|TENANT_DOMAIN|BACKUP_PASSPHRASE)=' "$ENV_FILE"; printf 'MONOREPO_PAT=%s\n' "$MONOREPO_PAT"; } |
+            sed 's/\r$//; s/^DB_ROOT_PASSWORD=/DB_PASSWORD=/; s/^PLATFORM_DOMAIN=/SITE_NAME=/' | RUN merge-hub-env
+          tar -C platform -cz docker-compose.yml docker-compose.sites.yml docker-compose.sticks-engine.yml model-gateway sites/sites.json sites/routes \
+            pulsar/ingress juvo-shell mail scripts backup room | RUN extract-platform
+          printf '%s\n' "$MONOREPO_PAT" | RUN bring-back "$ACTION" "$GITHUB_ACTOR" "$DAY"
+
+      - name: Keep the new server's host key
+        if: always() && hashFiles('.vps-known-hosts/master') != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}

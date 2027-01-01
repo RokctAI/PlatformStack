@@ -2,7 +2,8 @@ name: Hub check
 
 # A read-only look inside the live hub (platform/scripts/pulsar_deploy_run.sh hub-check, agent queue item 543): do the
 # timed jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in.
-# Beside it a read-only look at the server's own doors (server-check, item 724): firewall, password guessers, open ports.
+# Beside it whether the nightly backup and its restore test worked (backup-check, item 900),
+# and a read-only look at the server's own doors (server-check, item 724): firewall, password guessers, open ports.
 #  - live: only by hand (write access needed), never for a pull request, so forks never get the key. build.yml also
 #    runs it after each hub deploy. The repo is public and so are its run logs: yes/no and counts only.
 #  - code: the check on a made-up hub with the hub's own code from main, for pull requests that change it.
@@ -10,7 +11,7 @@ on:
   pull_request:
     paths: [".github/workflows/hub-check.yml", ".github/workflows/build.yml", "platform/scripts/pulsar_deploy_run.sh",
             "platform/scripts/tests/test_hub_check.py", "platform/scripts/tests/test_server_check.py",
-            "platform/scripts/tests/test_test_customers.py"]
+            "platform/scripts/tests/test_test_customers.py", "platform/scripts/tests/test_own_teams.py", "platform/scripts/tests/test_night_summaries.py", "platform/backup/**", "platform/room/make_room.sh", "platform/scripts/tests/test_backup*.py", ".github/workflows/nightly-backup.yml"]
   workflow_dispatch:
 
 permissions:
@@ -46,12 +47,19 @@ jobs:
           done
       - name: The look at the server's doors, on a made-up server
         run: python3 platform/scripts/tests/test_server_check.py
+      - name: The backup, its restore test and the look at both, on a made-up server
+        run: for t in platform/scripts/tests/test_backup*.py; do python3 "$t" -v || exit 1; done
       - run: python3 -m pip install -q pypika "psycopg[binary]" jinja2 babel cryptography
       - name: The check on a made-up hub
         env:
           HUB_CHECK_PG_PORT: "5432"
           HUB_CHECK_PG_PASSWORD: admin
         run: PULSAR_SRC="$RUNNER_TEMP/src" python3 platform/scripts/tests/test_hub_check.py -v
+      - name: The look at the Sticks of our own businesses, on a made-up database
+        env:
+          HUB_CHECK_PG_PORT: "5432"
+          HUB_CHECK_PG_PASSWORD: admin
+        run: python3 platform/scripts/tests/test_own_teams.py -v && python3 platform/scripts/tests/test_night_summaries.py -v
       - name: The test customers that our checks left, on a made-up hub
         env:
           HUB_CHECK_PG_PORT: "5432"
@@ -87,5 +95,7 @@ jobs:
           . platform/scripts/vps_ssh.sh
           rc=0
           RUN hub-check || rc=$?
+          RUN backup-check || rc=$?
+          RUN room-check || rc=$?
           RUN server-check
           exit "$rc"

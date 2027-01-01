@@ -1,0 +1,17 @@
+# The Sticks' own web search: SearXNG, asked by the shared Sticks engine only (agent queue item 302, Ray 2026-12-26 "Yes,
+# put it live"). Started by scripts/search_up.sh, described in docker-compose.sticks-engine.yml (service "search").
+# The secret key comes from the environment (SEARXNG_SECRET, made on the server), never from here.
+use_default_settings: true
+general:
+  debug: false
+  instance_name: search
+  # Its page with figures on how its sources do isn't needed by anybody.
+  enable_metrics: false
+search:
+  # The engine asks for json; html is only for its own start page.
+  formats: [html, json]
+server:
+  # Only the engine reaches it, so there is nobody to slow down (the limiter would want a database of its own).
+  limiter: false
+  public_instance: false
+  image_proxy: false

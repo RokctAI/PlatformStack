@@ -14,6 +14,8 @@ on:
       - 'platform/postgres.Dockerfile'
       - 'platform/scripts/db_upgrade_entrypoint.sh'
       - 'platform/docker-compose.pulsar.yml'
+      - 'platform/scripts/fresh_start.sh'
+      - 'platform/scripts/tests/test_fresh_start.py'
 
 permissions:
   contents: read
@@ -42,7 +44,7 @@ jobs:
       - name: Build Sticks engine (pinned)
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
-          STICKS_SERVER_REF: c857092d8445ba085b1612c325367c5c1afa0607  # sticks-server v1.26.0
+          STICKS_SERVER_REF: 366f550c9964d84be06a3529ca18c9877ec84c03  # sticks-server v1.38.0
         run: |
           set -eu
           git init -q sticks-server
@@ -153,3 +155,11 @@ jobs:
           PULSAR_TENANT_IMAGE: pulsar-tenant:check
           STICKS_ENGINE_IMAGE: sticks-engine:check
         run: bash docker-context/platform/tests/run_platform_test.sh sticks-tests
+
+      # A made-up server is emptied and put back with the real images (scripts/fresh_start.sh).
+      - name: The clean start, there and back
+        env:
+          FRESH_DB_IMAGE: rpanel-db:check
+          FRESH_HUB_IMAGE: pulsar-hub:check
+          FRESH_ENGINE_IMAGE: sticks-engine:check
+        run: sudo --preserve-env=FRESH_DB_IMAGE,FRESH_HUB_IMAGE,FRESH_ENGINE_IMAGE python3 -W ignore docker-context/platform/scripts/tests/test_fresh_start.py

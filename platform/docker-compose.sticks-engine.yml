@@ -75,6 +75,8 @@ services:
       # got 404 on every Pulsar call. STICKS_PULSAR_URL is only a default: calls for a site go to that tenant's own
       # Pulsar (pulsar-site-fetch.ts).
       STICKS_PULSAR_URL: ${STICKS_PULSAR_URL:-http://hub:8000}
+      # Where an old photo or file that moved to cold storage is read (docker-compose.yml "cold").
+      STICKS_COLD_URL: http://cold:8099
       # Model calls go through model-gateway below; the entrypoint writes STICKS_GATEWAY_KEY to secrets/gateway_key.
       # Auto model router (cheapest first).
       STICKS_AUTO_MODELS: ${STICKS_AUTO_MODELS:-anthropic/claude-haiku-5-5,anthropic/claude-sonnet-5-5,anthropic/claude-opus-5-5}
@@ -95,10 +97,14 @@ services:
       # HUB_ADMIN_EMAIL: the hub owner's ADMIN_EMAIL, shown on their Sticks profile (sticks-server #210).
       - path: engine-hub.env
         required: false
+      # WEB_PROVIDER and WEB_SEARCH_URL, written by scripts/search_up.sh once the search below runs; empty without it.
+      - path: search.env
+        required: false
     volumes: [sticks-engine-data:/data]
     networks:
       default: {}
       rokct_db: {}
+      rokct_cold: {}
       rokct_tenants:
         aliases: [sticks-engine]
 
@@ -132,6 +138,41 @@ services:
       retries: 3
       start_period: 20s
 
+  # The Sticks' own web search (SearXNG; agent queue item 302, Ray 2026-12-26 "Yes, put it live"). Only the engine reaches
+  # it, on this stack's default network as http://search:8080: no port is published and no tenant docker joins. It needs
+  # no key and costs nothing. Behind a profile, so that a search that won't start never holds up the engine:
+  # scripts/search_up.sh starts it, and tells the engine only when it answers.
+  search:
+    profiles: [search]
+    container_name: rokct-search
+    # The project's own image, pinned: the one tried on this server on 2026-12-22 (21 of 21 searches answered, 99 MB).
+    image: searxng/searxng@sha256:56b2e6d3c3d1ba7dc91d85404a84fadf9138e7ccb88bdd55571f2840390354e6
+    # No log at all: a failed source is written down with the words that were searched for.
+    logging: {driver: none}
+    deploy:
+      resources:
+        limits:
+          memory: 288M
+          cpus: "0.5"
+          pids: 128
+    memswap_limit: 288M
+    # The first to go when the server runs out of memory.
+    oom_score_adj: 1000
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    environment:
+      # Its web server listens on IPv6 by itself, which this network doesn't have.
+      GRANIAN_HOST: 0.0.0.0
+      SEARXNG_SECRET: ${STICKS_SEARCH_SECRET:-}
+    volumes: [./scripts/search/settings.yml:/etc/searxng/settings.yml:ro]
+    networks: [default]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+
 volumes:
   sticks-engine-db:
   sticks-engine-data:
@@ -143,4 +184,6 @@ networks:
   rokct_tenants:
     external: true
   rokct_models:
+    external: true
+  rokct_cold:
     external: true

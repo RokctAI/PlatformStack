@@ -15,13 +15,15 @@
 """Ray's own businesses on the one site (pulsar_deploy_run.sh own-businesses-look and -add): the look takes nothing and
 makes no backup, the add makes a backup first and stops when it can't, both run the hub's own command, and the public log
 gets short names and counts only."""
+import contextlib
+import io
 import pathlib
 import subprocess
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 WRAPPER = (HERE.parent / "pulsar_deploy_run.sh").read_text()
-BLOCK = WRAPPER[WRAPPER.index("\nown-businesses-look | own-businesses-add)\n") + 1:]
+BLOCK = WRAPPER[WRAPPER.index("\nown-businesses-look | own-businesses-add | coupon-ends-look | coupon-ends-set)\n") + 1:]
 BLOCK = BLOCK[:BLOCK.index("\n  exit $?\n  ;;\n") + 15]
 SOURCE = BLOCK[BLOCK.index("<<'PY'"):]
 SOURCE = SOURCE[SOURCE.index("\n") + 1:SOURCE.index("\nPY\n") + 1]
@@ -30,6 +32,10 @@ LINK = LINK[:LINK.index("\n  exit $?\n  ;;\n") + 15]
 LINK_SOURCE = LINK[LINK.index("<<'PY'"):]
 LINK_SOURCE = LINK_SOURCE[LINK_SOURCE.index("\n") + 1:LINK_SOURCE.index("\nPY\n") + 1]
 WORKFLOW = (HERE.parents[2] / ".github" / "workflows" / "signup-ops.yml").read_text()
+
+
+EXEC = ("docker compose exec -T -u pulsar -e STICKS_ENGINE_URL=http://sticks-engine:3100 "
+        "-e STICKS_ENGINE_SECRET_FILE=/sticks-engine/secrets/engine_secret -e STICKS_PULSAR_LISTEN=0.0.0.0:8001 app python - ")
 
 
 class Action(unittest.TestCase):
@@ -42,22 +48,52 @@ class Action(unittest.TestCase):
 
     def test_the_look_takes_nothing_and_makes_no_backup(self):
         self.assertEqual(self.run_block("own-businesses-look"),
-                         (0, "docker compose exec -T -u pulsar app python - own-businesses-look\n"))
+                         (0, EXEC + "own-businesses-look\n"))
         self.assertEqual(self.run_block("own-businesses-look", "x"), (2, ""))
 
     def test_the_add_makes_a_backup_first_and_stops_without_one(self):
         backup = "/var/backups/rokct/own-businesses scripts/hub_db_backup.sh\n"
         self.assertEqual(self.run_block("own-businesses-add", backup=1), (2, backup))
         self.assertEqual(self.run_block("own-businesses-add"),
-                         (0, backup + "backup made and read back: yes\ndocker compose exec -T -u pulsar app python - own-businesses-add\n"))
+                         (0, backup + "backup made and read back: yes\n" + EXEC + "own-businesses-add\n"))
         self.assertEqual(self.run_block("own-businesses-add", "all"), (2, ""))
+
+    def test_the_day_a_coupon_ends(self):
+        backup = "/var/backups/rokct/own-businesses scripts/hub_db_backup.sh\n"
+        self.assertEqual(self.run_block("coupon-ends-look"), (0, EXEC + "coupon-ends-look\n"))
+        self.assertEqual(self.run_block("coupon-ends-set", "2027-01-18"),
+                         (0, backup + "backup made and read back: yes\n" + EXEC + "coupon-ends-set 2027-01-18\n"))
+        self.assertEqual(self.run_block("coupon-ends-set", "2027-01-18", backup=1), (2, backup))
+        for wrong in ((), ("soon",), ("2027-01-18", "x"), ("2027-01-18; id",)):
+            self.assertEqual(self.run_block("coupon-ends-set", *wrong), (2, ""), wrong)
+
+    def test_the_log_says_how_the_coupon_ends_and_nothing_else(self):
+        said = {}
+        exec(compile(SOURCE, "own-businesses", "exec"), said)  # noqa: S102  our own script
+        one = {"coupons": 1, "changed": True, "uses": 1, "ends_on": "2027-01-18", "just_ends": True}
+        for out, text in ((one, "used: 1; the last free day is the same for everybody: 2027-01-18; it just ends, with no card emails: yes; changed now: yes"),
+                          ({"coupons": 2, "changed": False}, "free coupons it could be: 2; it has to be one, so nothing is changed")):
+            log = io.StringIO()
+            with contextlib.redirect_stdout(log):
+                said["show"](out)
+            self.assertIn(text, log.getvalue())
+        self.assertIn("coupon-ends-set) who=", WRAPPER)
+        for action in ("coupon-ends-look", "coupon-ends-set"):
+            self.assertIn("RUN " + action, WORKFLOW)
+
+    def test_the_engine_is_named_as_the_hubs_start_script_names_it(self):
+        """A business made without it is one that the Sticks engine never heard of (2026-12-25)."""
+        start = (HERE.parents[1] / "pulsar" / "entrypoint.sh").read_text()
+        for value in ("http://sticks-engine:3100", "/sticks-engine/secrets/engine_secret", "0.0.0.0:8001"):
+            self.assertIn(value, start)
+            self.assertIn("=" + value, EXEC)
 
     def test_the_add_takes_its_turn(self):
         self.assertIn('own-businesses-add) who="adding Ray\'s own businesses"', WRAPPER)
 
     def test_its_python_compiles_runs_the_hubs_command_and_prints_no_email(self):
         compile(SOURCE, "own-businesses", "exec")
-        self.assertIn('CMD = "control:setup_own_businesses"', SOURCE)
+        self.assertIn('"control:setup_own_businesses", "control:coupon_just_ends"', SOURCE)
         self.assertIn("default_transaction_read_only", SOURCE)  # the look can't write
         for word in ("owner", "email", "address", "needs\") or ()))"):
             self.assertNotIn('row.get("%s")' % word, SOURCE.replace('row.get("needs") or ()', ""))

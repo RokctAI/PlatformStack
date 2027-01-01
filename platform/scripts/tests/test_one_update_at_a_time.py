@@ -39,6 +39,7 @@ FAKE_DOCKER = r"""#!/usr/bin/env bash
 echo "$(date +%s.%N) $*" >>"$FAKE/calls.log"
 case "$*" in
 *"config --services"*) printf 'app\nsite-one\nsite-two\n' ;;
+"ps -aq" | "inspect -f {{.Image}} app") echo app ;; # one container, for the clean-up: with none it removes no image
 *" up "*)
   if [ -e "$FAKE/hang" ]; then
     rm "$FAKE/hang"
@@ -139,12 +140,13 @@ class Server(unittest.TestCase):
 
 
 # These start, replace or remove no container and write no file that an update reads, so they never wait. The firewall's
-# have a safety catch that must never wait; the one-site switch takes the lock itself.
-NEVER_WAIT = {"version", "prepare-static", "signup-diag", "test-customers-count", "own-businesses-look", "hub-check", "write-ghcr-env", "mail-diag",
-              "mail-dkim",
+# have a safety catch that must never wait; backup-now's backup takes its turn itself; the one-site switch takes the lock itself.
+NEVER_WAIT = {"version", "prepare-static", "is-new", "signup-diag", "test-customers-count", "own-businesses-look", "coupon-ends-look", "own-teams-look", "night-summaries-look", "hub-check", "write-ghcr-env",
+              "mail-diag", "mail-dkim",
               "one-site-rehearsal", "one-site-rehearsal-clean", "one-site-check", "one-site-status", "one-site-switch",
-              "one-site-back", "server-check", "firewall-on", "firewall-keep", "firewall-start", "firewall-refresh",
-              "firewall-off", "doors-state", "guess-block-look", "guess-block-on", "guess-block-off"}
+              "one-site-back", "server-check", "backup-check", "room-check", "backup-now", "firewall-on", "firewall-keep", "firewall-start", "firewall-refresh",
+              "firewall-off", "doors-state", "guess-block-look", "guess-block-on", "guess-block-off",
+              "fresh-look", "fresh-start", "fresh-settle", "fresh-back", "fresh-clear-old"}  # fresh_start.sh holds the lock itself
 
 
 class EveryAction(unittest.TestCase):

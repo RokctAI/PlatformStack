@@ -9,10 +9,7 @@
         "supacharge.school"
       ],
       "memory": "256m",
-      "app": "SUPACHARGE",
-      "env": {
-        "SITE_CHAT_URL": "https://platform.usesticks.com"
-      }
+      "app": "SUPACHARGE"
     },
     {
       "name": "juvo-platforms",
@@ -35,7 +32,7 @@
       "memory": "256m",
       "mail": true,
       "env": {
-        "SITE_CHAT_URL": "https://platform.usesticks.com"
+        "STUDIO_BACKEND_URL": "https://cortex.usesticks.com"
       }
     },
     {
@@ -71,10 +68,7 @@
         "polaris.cortexagency.co"
       ],
       "memory": "256m",
-      "app": "POLARIS",
-      "env": {
-        "SITE_CHAT_URL": "https://platform.usesticks.com"
-      }
+      "app": "POLARIS"
     },
     {
       "name": "southriver",

@@ -35,6 +35,7 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   (bash scripts/install_server_agent.sh || echo '::warning title=Server agent::install_server_agent.sh failed; tenants cannot be placed on this host until it runs') &&
   (docker network create rokct_tenants 2>/dev/null || true) &&
   (docker network create rokct_models 2>/dev/null || true) &&
+  (docker network create rokct_cold 2>/dev/null || true) &&
   (docker network inspect rokct_db >/dev/null 2>&1 || docker network create --internal rokct_db >/dev/null) &&
   (docker volume create sticks-engine_sticks-engine-data >/dev/null) &&
   # Keep the hub's current images as :previous for at least a day, for rollback (Ray 2026-12-08);
@@ -88,7 +89,7 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   echo 'Postgres password matches DB_PASSWORD (an existing volume keeps its old one otherwise)' &&
   # The shared engine first: a new hub links itself at start only when it can read the engine's
   # engine_secret, so the engine (which sets that file's permissions) must be up before the hub switch.
-  for n in rokct_tenants rokct_models; do docker network inspect $n >/dev/null 2>&1 || docker network create $n >/dev/null; done &&
+  for n in rokct_tenants rokct_models rokct_cold; do docker network inspect $n >/dev/null 2>&1 || docker network create $n >/dev/null; done &&
   (test -s sticks-engine.env || printf 'STICKS_DB_PASSWORD=%s\n' $(openssl rand -hex 24) >sticks-engine.env) &&
   chmod 600 sticks-engine.env &&
   (grep -q '^STICKS_GATEWAY_KEY=' sticks-engine.env || printf 'STICKS_GATEWAY_KEY=%s\n' $(openssl rand -hex 32) >>sticks-engine.env) &&
@@ -101,6 +102,8 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
   # The old stand-alone Rakazo install: its data is kept in the hub Postgres as rakazo_archive, then its five
   # containers are stopped and kept (scripts/rakazo_archive.sh; Ray 2026-12-18 "Prepare it"). Never blocks a deploy.
   bash scripts/rakazo_archive.sh &&
+  # The Sticks' own web search, before the engine so that it starts with it. Never blocks a deploy (scripts/search_up.sh).
+  (timeout --kill-after=30 660 bash scripts/search_up.sh || echo '::warning title=Search::search_up.sh stopped; Sticks search the web as they did') &&
   # Drain, switch, health-check and roll back the shared engine (scripts/engine_switch.sh).
   bash scripts/engine_switch.sh &&
   # Containers of services now folded into the hub container (Ray 2026-12-18: three containers). Compose leaves a
@@ -154,15 +157,25 @@ mkdir -p /etc/nginx/conf.d /etc/letsencrypt /var/www/acme /etc/rokct &&
     fi
   done &&
   docker compose up -d &&
+  # Out of docker-compose.yml because nothing uses them (Ray 2026-12-27 "Remove what we don't use"): the older copy of
+  # Juvo's website, and Redis, left from the old Frappe hub. Compose leaves their containers running. Redis's volume stays.
+  for svc in juvo-shell redis; do bash scripts/drop_unused_service.sh $svc || true; done &&
+  # The old Rakazo install goes for good, once (scripts/rakazo_delete.sh; Ray 2026-12-27 "Yes, delete them").
+  (bash scripts/rakazo_delete.sh || true) &&
   # The hub admin's password follows the settings (scripts/admin_password.sh). A new server's hub took it when it was
   # made. Only here, with the old hub gone, and never at a hub's own start: a hub that is put back changes nothing.
   if [ -n "$old" ]; then (bash scripts/admin_password.sh || true); fi &&
   # VPS backup timers (platform/backup): warns and carries on, so a backup problem never blocks a hub deploy.
   (bash backup/install.sh .env || echo '::warning title=VPS backups::backup install failed; see the step log') &&
+  # The server watches its own disk and makes room (platform/room, Ray 2026-12-27); cold storage once a bucket is set.
+  (bash room/install.sh .env || echo '::warning title=Disk::the watch over the disk was not set up; see the step log') &&
+  (bash room/cold_up.sh || true) &&
   echo 'Restarting rokct-ingress so it reads the shipped ingress script and the new container addresses' &&
   docker compose restart ingress &&
   # hub-cert's script is mounted too, and a running shell keeps the old one. It ends by itself once it is not asking.
   docker compose restart -t 60 hub-cert &&
   # What runs on the server after this deploy (Ray 2026-12-19 "Count them live").
   echo "Containers running now: $(docker ps -q | wc -l) (stopped and kept: $(docker ps -aq --filter status=exited | wc -l))" &&
-  docker ps --format '{{.Names}}\t{{.Status}}' | sort
+  docker ps --format '{{.Names}}\t{{.Status}}' | sort &&
+  echo "Stopped and kept, by name:" &&
+  docker ps -a --filter status=exited --filter status=created --filter status=dead --format '{{.Names}}\t{{.Status}}' | sort

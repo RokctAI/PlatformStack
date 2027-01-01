@@ -158,6 +158,35 @@ class Parts(unittest.TestCase):
                                                ["the hub admin has records to look at, told by email"]))
         self.assertEqual(self.hub_with(None), ("records for the hub admin: not in this version of the hub yet\n", []))
 
+    def websites(self, answers):
+        """What the check says of our websites when they answer so; `answers` gets the address and the name it came under."""
+        ns, out, asked = check(), io.StringIO(), []
+
+        def get(url, timeout, headers=None):
+            asked.append(url)
+            said = answers(url, (headers or {}).get("User-Agent"))
+            if isinstance(said, Exception):
+                raise said
+            return types.SimpleNamespace(status_code=said)
+        layers = json.dumps([["AI", "Model gateway", "http://model-gateway:8080/health"], ["Websites", "shop.example", "https://shop.example/"],
+                             ["Websites", "shop.example/funding", "https://shop.example/funding"], ["Payments", "Cards", "https://pay.example/"]])
+        with mock.patch.dict(os.environ, {"STATUS_LAYERS": layers}), contextlib.redirect_stdout(out):
+            ns["own_websites"](get)
+        self.assertEqual(asked, ["https://shop.example/"] * 2 + ["https://shop.example/website-chat.json"] * 2)  # our own websites only, each page under both names
+        return out.getvalue(), ns["bad"]
+
+    def test_a_website_of_ours_that_turns_the_hub_away_shows(self):
+        out, bad = self.websites(lambda url, name: 200 if name else 403)
+        self.assertEqual(out, "our website shop.example/, asked for by the hub: 403, under another name: 200\n"
+                              "our website shop.example/website-chat.json, asked for by the hub: 403, under another name: 200\n")
+        self.assertEqual(bad, ["one of our own websites turns the hub away"])
+
+    def test_websites_that_open_or_are_away_are_no_fault_of_the_hub(self):
+        self.assertEqual(self.websites(lambda url, name: 404 if url.endswith("json") else 200)[1], [])
+        out, bad = self.websites(lambda url, name: ValueError("no answer for person@example.com"))
+        self.assertIn("asked for by the hub: ValueError, under another name: ValueError\n", out)
+        self.assertEqual((bad, "person@" in out), ([], False))
+
 
 SECRETS = ("person@example.com", "Dear Thandi", "sip.secret.example", "Thandi", "hub-check.example.test")
 
@@ -387,8 +416,8 @@ class RealHub(unittest.TestCase):
         code, out = self.look(IGNITION_DB_URL=self.url.replace(self.name, "gone"))
         self.assertEqual((code, out), (1, "the hub's records: could not open (OperationalError)\n"))
 
-    def test_the_one_site(self):
-        """After the switch every business has its own rows; the check reads them one business at a time."""
+    def one_site(self):
+        """Moves this hub to the one site, with one business beside Sticks Platforms; returns what its programs run with."""
         one = {"PULSAR_MULTI_TENANT": "1", "IGNITION_DB_URL": self.url}
         self.py("from pulsar import business_mode_move as m, db\nimport os\nd = db.connect(os.environ['IGNITION_DB_URL'])\n"
                 "m.move(d, 'sticks-platforms')", IGNITION_DB_URL=self.url)
@@ -396,13 +425,80 @@ class RealHub(unittest.TestCase):
                 "d = db.connect(os.environ['IGNITION_DB_URL'])\nreg = a.make_registry(d)\n"
                 "h = tenant_hosts.hosts_for_store(reg.store)\n[h.add(k) for k in ('sticks-platforms', 'acme')]\n"
                 "s.migrate_businesses(reg, d, os.environ)\ntenant_hosts.tick_all(queue.Queue(d), a.scheduler_entries(os.environ), reg.store)", **one)
+        return one
+
+    def test_a_backup_that_failed_reaches_the_hub_s_admin(self):
+        """What the server itself sends every morning (platform/backup/look.sh tell, agent queue item 900), into a real hub,
+        and from there the email that the hub's own five minute job makes of it."""
+        here = pathlib.Path(tempfile.mkdtemp(dir=self.tmp.name))
+        for name, text in (("docker", '[ "$1" = ps ] && { echo platform-app-1; exit; }\n[ "$1 $2 $3 $4 $5 $6 $7" = "exec -i -u pulsar platform-app-1 python -" ]'
+                                      ' || exit 9\nshift 7\nexec "$HUB_PYTHON" - "$@"\n'), ("systemctl", "echo active\n")):
+            (here / name).write_text("#!/usr/bin/env bash\n" + text)
+            (here / name).chmod(0o755)
+        for make in (dict, self.one_site):  # a hub of its own, then the same one moved to the one site
+            site = make()
+            state = here / ("state-one" if site else "state")
+            env = {**self.env, "IGNITION_DB_URL": self.url, **site, "HUB_PYTHON": sys.executable, "PATH": "%s:%s" % (here, os.environ["PATH"]),
+                   "ROKCT_BACKUP_STATE": str(state), "ROKCT_BACKUP_TELL_WAIT": "0", "ROKCT_BACKUP_ENV": str(here / "none")}
+            state.mkdir()
+            r = subprocess.run(["bash", str(ROOT / "platform/backup/look.sh"), "tell"], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            mails = json.loads(self.py(
+                "from pulsar import db, error_watch, tenancy\nfrom pulsar.ignition import pulsar_api\nimport contextlib, json, os\n"
+                "reg = pulsar_api.make_registry(db.connect(os.environ['IGNITION_DB_URL']))\nreg.conf = {'app_role': 'control'}\n"
+                "mails = []\nreg.sendmail = lambda **kw: mails.append(kw)\n"
+                "with tenancy.use(tenancy.PLATFORM) if tenancy.enabled() else contextlib.nullcontext():\n    error_watch.run(reg)\n"
+                "print(json.dumps(mails))", **{**site, "IGNITION_DB_URL": self.url, "IGNITION_ADMIN_EMAIL": "admin@example.com"}))
+            self.assertEqual([m["recipients"] for m in mails], [["admin@example.com"]])
+            self.assertIn("The nightly backup needs a look", mails[0]["subject"])
+            self.assertIn("there is no whole copy; no copy was ever opened again to test it. Everything goes on working", mails[0]["message"])
+
+    def test_a_full_disk_reaches_the_hub_s_admin(self):
+        """The server's watch over its own disk (platform/room/make_room.sh), as above, on a disk that says it is 80 percent full."""
+        here = pathlib.Path(tempfile.mkdtemp(dir=self.tmp.name))
+        for name, text in (("docker", 'case "$1" in ps) echo platform-app-1; exit ;; exec) ;; *) exit 1 ;; esac\n'
+                                      '[ "$2 $3 $4 $5 $6 $7" = "-i -u pulsar platform-app-1 python -" ] || exit 1\nshift 7\nexec "$HUB_PYTHON" - "$@"\n'),
+                           ("df", 'printf "used avail use iuse\\n60000000000 15000000000 80%% 10%%\\n"\n')):
+            (here / name).write_text("#!/usr/bin/env bash\n" + text)
+            (here / name).chmod(0o755)
+        for make in (dict, self.one_site):
+            site = make()
+            env = {**self.env, "IGNITION_DB_URL": self.url, **site, "HUB_PYTHON": sys.executable, "PATH": "%s:%s" % (here, os.environ["PATH"]),
+                   "ROKCT_ROOM_STATE": str(here / ("one" if site else "own")), "ROKCT_ROOM_ENV": str(here / "none")}
+            r = subprocess.run(["bash", str(ROOT / "platform/room/make_room.sh")], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("told the hub's admin: warn", r.stdout)
+            mails = json.loads(self.py(
+                "from pulsar import db, error_watch, tenancy\nfrom pulsar.ignition import pulsar_api\nimport contextlib, json, os\n"
+                "reg = pulsar_api.make_registry(db.connect(os.environ['IGNITION_DB_URL']))\nreg.conf = {'app_role': 'control'}\n"
+                "mails = []\nreg.sendmail = lambda **kw: mails.append(kw)\n"
+                "with tenancy.use(tenancy.PLATFORM) if tenancy.enabled() else contextlib.nullcontext():\n    error_watch.run(reg)\n"
+                "print(json.dumps(mails))", **{**site, "IGNITION_DB_URL": self.url, "IGNITION_ADMIN_EMAIL": "admin@example.com"}))
+            self.assertEqual([m["recipients"] for m in mails], [["admin@example.com"]])
+            self.assertIn("The server's disk is 80 percent full", mails[0]["subject"])
+            self.assertIn("15.0 GB is free. Nothing needs doing now", mails[0]["message"])
+
+    def test_the_one_site(self):
+        """After the switch every business has its own rows; the check reads them one business at a time."""
+        one = self.one_site()
         code, out = self.look(**one)
         self.assertEqual(code, 0, out)
         self.assertIn("businesses: 2", out)
         self.assertIn("one site for every business: yes\n", out)
+        self.assertIn("businesses that the Sticks engine has not taken yet: 0, for more than 10 minutes: 0\n", out)
         self.plan("left", "Canceled", (9, "Active", "Canceled", "Account deleted by its owner"), tenant="sticks-platforms")
         self.assertEqual(self.left(**one), ("yes", "no", "no"))
         self.assertIn("never seen by the scheduler: 0, late: 0\n", out)
+        for minutes, late in ((1, 0), (40, 1)):
+            self.py("from pulsar.ignition import pulsar_api as a\nfrom pulsar import db, tenancy\nimport datetime, os\n"
+                    "s = a.make_registry(db.connect(os.environ['IGNITION_DB_URL'])).store\n"
+                    "at = datetime.datetime.now() - datetime.timedelta(minutes=%d)\n"
+                    "with tenancy.use(tenancy.PLATFORM):\n"
+                    "    s.update('Business', 'acme', dict(s.get('Business', 'acme'), engine_waiting=at.isoformat(sep=' ', timespec='seconds')))"
+                    % minutes, **one)
+            code, out = self.look(**one)
+            self.assertIn("not taken yet: 1, for more than 10 minutes: %d\n" % late, out)
+            self.assertEqual((code, "a business has no Sticks yet" in out), (late, bool(late)))
         self.mail("a", "acme", age=datetime.timedelta(hours=3))
         self.doc("Ready Automation", "one", "acme", on=1)
         code, out = self.look(**one)

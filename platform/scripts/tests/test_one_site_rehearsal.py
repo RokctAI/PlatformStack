@@ -333,7 +333,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_script_ships_with_the_platform_tree(self):
         build = (ROOT / ".github/workflows/build.yml").read_text()
-        self.assertIn("scripts backup | RUN extract-platform", build)
+        self.assertRegex(build, r"scripts backup[\w ]* \| RUN extract-platform")
 
 
 if __name__ == "__main__":

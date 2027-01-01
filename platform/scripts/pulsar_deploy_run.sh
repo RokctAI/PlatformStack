@@ -25,6 +25,12 @@ not_after_half_a_switch() {
     die "the one-site switch stopped halfway: run its way back first (one-site-back); nothing changed"
 }
 
+# A new server whose copy is only half put back (backup/bring_back.sh): a hub that starts now would make itself an empty one.
+not_on_half_a_copy() {
+  ! grep -qx 'phase=working' /etc/rokct/bring-back 2>/dev/null ||
+    die "the backup is only half put back on this server: run \"Bring the server back\" again first; nothing changed"
+}
+
 [ "$(id -u)" -eq 0 ] || {
   echo "pulsar-deploy-run: must run as root (through sudo)" >&2
   exit 1
@@ -69,6 +75,8 @@ export -f ghcr_compose
 #  - An update has a time limit. One that hangs is stopped there and the next one goes.
 #  - What comes on stdin is read whole before the turn is asked for, so a slow line holds nobody up.
 LOCK=/run/rokct-deploy.lock
+BACKUP_LOOK=/usr/local/lib/rokct-backup/look.sh
+ROOM_LOOK=/usr/local/lib/rokct-room/make_room.sh
 # now: whose turn it is; hub-files-in: the hub update's files are here, it follows at once
 TURNS=/run/rokct-turns
 UPDATE_LOG=/var/log/rokct-updates.log
@@ -89,9 +97,14 @@ turn_of() { # <action> [args] -> who, limit (seconds) and what it takes on stdin
   extract-platform | extract-sites-env) who="the hub update (its files)" limit=300 takes=archive ;;
   write-env | merge-hub-env) who="the hub update (its settings)" limit=300 takes=all ;;
   auth-secrets | signup-token | site-mail) who="the hub update (its settings)" limit=300 takes=nothing ;;
+  backup-setup) who="the setup of the nightly backup" limit=300 takes=archive ;;
+  fresh-setup) who="the setup of the clean start" limit=120 takes=archive ;;
+  new-server-tools) who="the setup of a new server" limit=900 takes=nothing ;;
+  bring-back) who="putting the backup back on a new server" limit=3600 takes=line ;;
   mail-start) who="the start of the mail server" limit=300 takes=nothing ;;
   test-customers-delete) who="the removal of our own test customers" limit=900 takes=nothing ;;
   own-businesses-add) who="adding Ray's own businesses" limit=900 takes=nothing ;;
+  coupon-ends-set) who="setting the day a coupon ends" limit=900 takes=nothing ;;
   own-businesses-link) who="linking Ray's own businesses to his platform sign-in" limit=300 takes=nothing ;;
   *) return 1 ;;
   esac
@@ -262,9 +275,53 @@ guess_fault() { # the kind of fault in what fail2ban says, never its whole words
   kind=$(grep -oE 'Have not found any log file for [A-Za-z0-9_-]+ jail|No section|Unable to read the filter|Errors in jail|ModuleNotFoundError|ImportError' | sort -u | paste -sd, -)
   echo "${kind:-another fault}"
 }
+# Is the login watched, and is whoever stands on the list really kept out? fail2ban also counts somebody as held up when
+# the tool of its blocks isn't on this server (nft by its own choice), and lets them in (agent queue item 1145). Says "yes",
+# or "no" with the reason; never an address, because the logs are public.
+guess_is_on() {
+  local with tool held rules one
+  fail2ban-client status sshd >/dev/null 2>&1 || {
+    echo no
+    return 1
+  }
+  with=$(fail2ban-client get sshd actions 2>/dev/null | sed 1d)
+  case "$with" in
+  iptables*) tool=iptables ;;
+  nftables*) tool=nft ;;
+  *) tool= ;;
+  esac
+  if [ -z "$tool" ] || ! command -v "$tool" >/dev/null; then
+    echo "no, they are only counted: the tool of its blocks is not on this server"
+    return 1
+  fi
+  # looked at twice, a few seconds apart: somebody can come onto the list or leave it in between
+  for one in first second; do
+    held=$(fail2ban-client get sshd banip 2>/dev/null | tr -s ' \t' '\n' | grep .)
+    [ -n "$held" ] || break
+    if [ $tool = nft ]; then
+      rules=$(nft list table inet f2b-table 2>/dev/null)
+    else
+      rules=$(
+        iptables -w -S f2b-sshd 2>/dev/null
+        ip6tables -w -S f2b-sshd 2>/dev/null
+      )
+    fi
+    if grep -qwF -- "$held" <<<"$rules"; then break; fi
+    if [ $one = second ]; then
+      echo "no, they are only counted: nobody on its list is kept out"
+      return 1
+    fi
+    sleep 3
+  done
+  echo yes
+}
 FW_UNIT=/etc/systemd/system/rokct-firewall.service
 FW_UNDO=rokct-firewall-undo
-login_ports() { sshd -T 2>/dev/null | awk 'tolower($1)=="port" && $2 ~ /^[0-9]+$/ {print $2}' | sort -nu; }
+login_ports() {
+  # Ubuntu 24.04 makes this folder only when the first visitor comes, and sshd says nothing without it
+  [ -d /run/sshd ] || install -d -m 0755 /run/sshd
+  sshd -T 2>/dev/null | awk 'tolower($1)=="port" && $2 ~ /^[0-9]+$/ {print $2}' | sort -nu
+}
 fw_is_on() { iptables -w -C INPUT -j ROKCT-DOORS 2>/dev/null && ip6tables -w -C INPUT -j ROKCT-DOORS 2>/dev/null; }
 fw_clear() {
   for t in iptables ip6tables; do
@@ -340,7 +397,7 @@ merge-hub-env)
   PY=$(
     cat <<'PYEOF'
 import os, re, sys
-allowed = re.compile(r'^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|SITE_NAME|TENANT_DOMAIN|MONOREPO_PAT|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE|SIGNUP_TOKEN|BACKUP_PASSPHRASE)$')
+allowed = re.compile(r'^(SMTP_(SERVER|PORT|USERNAME|PASSWORD)|DB_PASSWORD|ADMIN_PASSWORD|ADMIN_EMAIL|PORTABILLING_(URL|USERNAME|PASSWORD)|EMAIL_ENCRYPTION_KEY|SITE_NAME|TENANT_DOMAIN|MONOREPO_PAT|(GOOGLE_OAUTH|MS_GRAPH|QBO|XERO)_CLIENT_(ID|SECRET)|OAUTH_CALLBACK_BASE|GOOGLE_(STICKS_MAP_KEY|MAP_PICTURE_(KEY|SECRET))|SIGNUP_TOKEN|BACKUP_PASSPHRASE|ANTHROPIC_COST_KEY|ROOM(_(WARN|ACT|DOWN_TO)_PERCENT)?|COLD_(MOVE|ENDPOINT|BUCKET|ACCESS_KEY|SECRET_KEY|REGION|AGE_DAYS|MIN_KB))$')
 p = "/home/frappe/PlatformStack/platform/.env"
 new = {}
 for l in sys.stdin:
@@ -701,20 +758,42 @@ PY
 # lib/own_businesses.py). -look changes nothing, on a read-only connection, and says what it would make. -add makes a
 # backup first and reads it back, then makes what is missing; a second run makes nothing new. The logs are public: each
 # business's short name with yes/no and counts only, never an email, address or error text.
-own-businesses-look | own-businesses-add)
-  [ $# -eq 0 ] || die "$action takes nothing"
+# The hub's own processes know the Sticks engine from their start script; a command beside them doesn't, so it is named
+# here as admin_password.sh does. Without it the engine never heard of the three made on 2026-12-25, and Ray's home said
+# that some of his team didn't load.
+#
+# coupon-ends-look and coupon-ends-set <yyyy-mm-dd> (Ray 2026-12-27, for somebody who tries Sticks: "They won't add card",
+# "Until 18 Jan"): the hub's own control:coupon_just_ends, for as long as no app has the switch. The one free coupon that
+# isn't our own businesses' ends on that day with no card emails, for who signed up already too. Of several it is the one that was used; with more than one of those it
+# changes nothing. Public logs: how many coupons fit, how often it was used and the day, never the code or a name.
+own-businesses-look | own-businesses-add | coupon-ends-look | coupon-ends-set)
+  day=
+  if [ "$action" = coupon-ends-set ]; then
+    [ $# -eq 1 ] && [[ "$1" =~ ^20[0-9]{2}-[01][0-9]-[0-3][0-9]$ ]] || die "coupon-ends-set takes the last free day, such as 2027-01-18"
+    day=$1
+  else
+    [ $# -eq 0 ] || die "$action takes nothing"
+  fi
   cd "$ROOT_DIR" || die "no platform dir"
-  if [ "$action" = own-businesses-add ]; then
+  if [ "$action" = own-businesses-add ] || [ "$action" = coupon-ends-set ]; then
     HUB_DB_BACKUPS=/var/backups/rokct/own-businesses bash scripts/hub_db_backup.sh >/dev/null 2>&1 || die "no backup could be made; nothing changed"
     echo "backup made and read back: yes"
   fi
-  docker compose exec -T -u pulsar app python - "$action" <<'PY' 2>/dev/null
+  docker compose exec -T -u pulsar \
+    -e STICKS_ENGINE_URL=http://sticks-engine:3100 -e STICKS_ENGINE_SECRET_FILE=/sticks-engine/secrets/engine_secret \
+    -e STICKS_PULSAR_LISTEN=0.0.0.0:8001 app python - "$action" $day <<'PY' 2>/dev/null
 import contextlib, os, sys
 
-CMD = "control:setup_own_businesses"
+BUSINESSES, COUPON = "control:setup_own_businesses", "control:coupon_just_ends"
 
 
 def show(out):
+    if "coupons" in out:
+        print("free coupons it could be: %d%s" % (out["coupons"], "" if out["coupons"] == 1 else "; it has to be one, so nothing is changed"))
+        if out["coupons"] == 1:
+            print("used: %d; the last free day is the same for everybody: %s; it just ends, with no card emails: %s; changed now: %s" % (
+                out["uses"], out["ends_on"] or "no", "yes" if out["just_ends"] else "no", "yes" if out["changed"] else "no"))
+        return
     print("business mode: %s; coupon: %s" % ("on" if out.get("business_mode") else "off", out.get("coupon_state")))
     for row in out.get("businesses") or ():
         print("%s: %s, subscription %s, on the one site %s, still needed %d" % (
@@ -726,8 +805,9 @@ def show(out):
         print("could not be made: %s" % (", ".join(sorted(out.get("failed") or {})) or "none"))
 
 
-def main(action):
-    add = action == "own-businesses-add"
+def main(action, day=None):
+    add = action in ("own-businesses-add", "coupon-ends-set")
+    cmd = COUPON if action.startswith("coupon") else BUSINESSES
     try:
         with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
             from pulsar import db, http_api, platform_workspaces, tenancy
@@ -744,14 +824,14 @@ def main(action):
             reg = services.attach_services(pulsar_api.make_registry(database), root, env)  # as the hub itself starts
             if os.environ.get("PULSAR_SITE_CONFIG"):  # the hub's own settings: its role, the engine's key
                 reg.conf = file_conf(os.environ["PULSAR_SITE_CONFIG"])
-            fn = http_api.WHITELIST[CMD]["fn"]
+            fn = http_api.WHITELIST[cmd]["fn"]
         with tenancy.use(platform_workspaces.home()), http_api.as_administrator(reg):
             with contextlib.redirect_stdout(sys.stderr):
-                out = fn(apply=1 if add else 0)
+                out = fn(ends_on=day) if cmd == COUPON else fn(apply=1 if add else 0)
         show(out)
-        return 1 if out.get("failed") else 0
+        return 1 if out.get("failed") or (day and not out["changed"]) else 0
     except KeyError:
-        print("the hub has no %s yet (RokctAI/control #340 is not on it)" % CMD)
+        print("the hub has no %s yet" % cmd)
     except Exception as e:  # the kind of error and its fixed heading only: its text can hold a record
         title = getattr(e, "title", "") or ""  # a fixed heading such as "Business Mode Off", never the message
         print("stopped (%s%s)" % (type(e).__name__, ": " + str(title)[:60] if title else ""))
@@ -760,9 +840,63 @@ def main(action):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(*sys.argv[1:]))
 PY
   exit $?
+  ;;
+# Do Ray's own businesses have their teams of Sticks (Ray 2026-12-27: "Why my businesses still don't have sticks")? The
+# engine makes them when the platform's owner opens a business in the app; this only counts, on a read-only connection.
+# A member counts when it is there, not archived, and has its chat and its computer. The logs are public: each business's
+# short name with yes/no and counts, never a Stick's name.
+own-teams-look)
+  [ $# -eq 0 ] || die "own-teams-look takes nothing"
+  docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20000' "${HUB_DB_CONTAINER:-platform-db-1}" \
+    psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d sticks_shared <<'SQL' 2>/dev/null || die "the Sticks could not be counted"
+WITH stick AS (
+  SELECT "spaceId" AS space, "spawnKey" AS key, "archivedAt" IS NULL AS here,
+         "computerId" IS NOT NULL AND EXISTS (SELECT 1 FROM threads t WHERE t."botId" = b.id) AS ready,
+         coalesce("modelId" LIKE 'claude-sonnet-%', false) AS everyday,
+         "spawnKey" LIKE 'chief-of-staff:%' OR "spawnKey" = 'sticks-hub-senior-chief-of-staff'
+           OR EXISTS (SELECT 1 FROM sticks_chief_models g WHERE g.bot_id = b.id) AS chief
+  FROM bots b),
+team AS (
+  SELECT split_part(key, ':', 2) AS business, space, count(*) FILTER (WHERE here AND ready) AS good, count(*) AS made
+  FROM stick WHERE key LIKE 'preset-team:%' GROUP BY 1, 2)
+SELECT own.name || ': chief of staff ' ||
+       CASE WHEN EXISTS (SELECT 1 FROM stick s WHERE s.space = team.space AND s.key LIKE 'chief-of-staff:%' AND s.here AND s.ready)
+            THEN 'yes' ELSE 'no' END ||
+       CASE WHEN EXISTS (SELECT 1 FROM stick s WHERE s.space = team.space AND s.chief AND s.here AND NOT s.everyday)
+            THEN ', not on Everyday' ELSE '' END ||
+       ', other Sticks of its team ' || coalesce(team.good, 0) || ' of ' || coalesce(team.made, 0) || ' made'
+FROM (VALUES (1, 'supacharge'), (2, 'cortex'), (3, 'polaris')) AS own (place, name)
+LEFT JOIN team ON team.business = own.name ORDER BY own.place, team.space;
+SELECT 'every business and the hub: chiefs of staff ' || count(*) || ', on Everyday ' || count(*) FILTER (WHERE everyday)
+FROM (SELECT coalesce("modelId" LIKE 'claude-sonnet-%', false) AS everyday FROM bots b
+      WHERE "archivedAt" IS NULL AND ("spawnKey" LIKE 'chief-of-staff:%' OR "spawnKey" = 'sticks-hub-senior-chief-of-staff'
+        OR EXISTS (SELECT 1 FROM sticks_chief_models g WHERE g.bot_id = b.id))) c;
+SQL
+  ;;
+# Did last night's summaries run (Sticks release 1.28.0: in the night each Stick sums up its chat of the day before)? Read
+# only: how many chats with something from before today are in their summary, and from the engine's own log how many looks
+# of the night met a fault. The logs are public: counts only, never a chat, a name or the reason.
+night-summaries-look)
+  [ $# -eq 0 ] || die "night-summaries-look takes nothing"
+  docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20000' "${HUB_DB_CONTAINER:-platform-db-1}" \
+    psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d sticks_shared <<'SQL' 2>/dev/null || die "the summaries could not be counted"
+WITH night AS (
+  SELECT date_trunc('day', now() AT TIME ZONE 'Africa/Johannesburg') AT TIME ZONE 'Africa/Johannesburg' AT TIME ZONE 'UTC' AS began),
+chat AS (
+  SELECT coalesce(t."historyCompactedUpToSeq", -1) AS summed,
+         (SELECT max(m.seq) FROM messages m, night WHERE m."threadId" = t.id AND m."createdAt" < began AND m."createdAt" >= began - interval '8 days') AS last
+  FROM threads t JOIN bots b ON b.id = coalesce(t."botId", t."memberBotId")
+  WHERE b."archivedAt" IS NULL AND NOT EXISTS (SELECT 1 FROM sticks_lesson_runs l WHERE l.stick_id = b.id))
+SELECT 'Chats with something from before today: ' || count(*) || ', in their summary: ' || count(*) FILTER (WHERE summed >= last)
+FROM chat WHERE last IS NOT NULL;
+SQL
+  since=$(date -u -d 'TZ="Africa/Johannesburg" 00:00' '+%F %T UTC') || die "the night could not be worked out"
+  journalctl CONTAINER_NAME=rokct-sticks-engine --since "$since" -o cat --no-pager 2>/dev/null |
+    awk '/the night.s chat summaries(: some)? failed/ { bad++; next } /the night.s chat summaries/ { good++ }
+      END { printf "Looks since midnight that made a summary or left one for later: %d, looks with a fault: %d\n", good, bad }'
   ;;
 # Ray's own businesses on the list of the platform's own administrator (Ray 2026-12-25: "Link them"), so they show as
 # rows on his home: core platform_workspaces.add for Supacharge, Cortex Agency and Polaris. Safe to repeat; the way back
@@ -1087,6 +1221,44 @@ def test_customers(store, keys):
         bad.append("a check left a test customer behind")
 
 
+def without_sticks(store):
+    """Has the Sticks engine taken every business (core pulsar.engine_spaces)? The hub asks again every 5 minutes, so
+    one that still waits after GRACE needs a look: the app can't sign its people in to their Sticks."""
+    from pulsar import engine_spaces, tenancy, tenant_hosts
+    with tenancy.use(tenancy.PLATFORM):
+        since = [str(r[engine_spaces.WAITING]) for r in store.rows_of(tenant_hosts.BUSINESS_DOCTYPE)
+                 if r.get(engine_spaces.WAITING) and not r.get("disabled")]
+    late = sum(datetime.fromisoformat(s) < datetime.now() - GRACE for s in since)
+    print("businesses that the Sticks engine has not taken yet: %d, for more than 10 minutes: %d" % (len(since), late))
+    if late:
+        bad.append("a business has no Sticks yet")
+
+
+def own_websites(get=None):
+    """Can the hub open our own websites, as it does to switch a website's chat on (core pulsar.website_chat)? Cloudflare, in
+    front of them, turned it away for its name alone (Ray 2027-01-01, on that switch: "I did said switch say not ready"), so
+    each is asked for twice: as the hub asks, and under another name. Their names are public, and what they say stays here."""
+    import json
+    from urllib.parse import urlsplit
+    if get is None:
+        from pulsar.http_client_v16 import get
+
+    def answer(host, path, **kw):
+        try:
+            return str(get("https://%s%s" % (host, path), timeout=8, **kw).status_code)
+        except Exception as e:
+            return type(e).__name__
+    sites = [urlsplit(url).hostname for group, _name, url in json.loads(os.environ.get("STATUS_LAYERS") or "[]") if group == "Websites" and urlsplit(url).path in ("", "/")]
+    away = False
+    for host in sites:
+        for path in ("/", "/website-chat.json"):
+            ours, other = answer(host, path), answer(host, path, headers={"User-Agent": "rokct-hub-check/1"})
+            away = away or ours in ("401", "403", "429")
+            print("our website %s%s, asked for by the hub: %s, under another name: %s" % (host, path, ours, other))
+    if away:
+        bad.append("one of our own websites turns the hub away")
+
+
 def part(name, fn, *args):
     try:
         fn(*args)
@@ -1115,7 +1287,10 @@ def main(wait):
     part("phone host", phone_host, store, keys)
     part("records for the hub admin", for_the_admin, store)
     part("businesses that left", gone, store, keys)
+    if keys != [None]:
+        part("businesses without Sticks", without_sticks, store)
     part("test customers", test_customers, store, keys)
+    part("our own websites", own_websites)
     print("needs a look: %s" % ("; ".join(bad) or "nothing"))
     return 1 if bad else 0
 
@@ -1144,8 +1319,7 @@ server-check)
   if nft list ruleset 2>/dev/null | grep -qE 'hook input .*policy drop'; then on=yes; fi
   if iptables -S INPUT 2>/dev/null | grep -qx -- '-A INPUT -j ROKCT-DOORS'; then on=yes; fi # our own, firewall-on
   say "firewall on" "$on" yes
-  if fail2ban-client status sshd >/dev/null 2>&1; then guess=yes; else guess=no; fi
-  say "password guessers at the server's own login are blocked" "$guess" yes
+  say "password guessers at the server's own login are blocked" "$(guess_is_on)" yes
   case "$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication" {print tolower($2)}')" in
   yes) pw=yes ;;
   no) pw=no ;;
@@ -1186,6 +1360,93 @@ DOORS
   [ "$n" -eq 0 ] || look="${look:+$look; }other doors open: $n"
   echo "needs a look: ${look:-nothing}"
   exit 0
+  ;;
+# Did the nightly backup and its Sunday restore test work, for the hub-check workflow and after each deploy (agent queue
+# item 900, backup/look.sh). It only reads. The run logs are public: yes/no, hours and days. Exits 1 when it needs a look.
+backup-check)
+  [ $# -eq 0 ] || die "backup-check takes nothing"
+  [ -x "$BACKUP_LOOK" ] || die "the nightly backup is not set up on this server"
+  bash "$BACKUP_LOOK" 2>/dev/null
+  rc=$?
+  [ "$rc" -le 1 ] || echo "backup check: could not run"
+  exit "$rc"
+  ;;
+# How full is the server's disk, and does it watch that itself (room/make_room.sh)? Yes/no and percents, never a name.
+# Exits 1 when it needs a look.
+room-check)
+  [ $# -eq 0 ] || die "room-check takes nothing"
+  [ -x "$ROOM_LOOK" ] || die "the watch over the disk is not set up on this server"
+  bash "$ROOM_LOOK" look 2>/dev/null
+  rc=$?
+  [ "$rc" -le 1 ] || echo "room check: could not run"
+  exit "$rc"
+  ;;
+# The nightly backup without a hub update (agent queue item 1165): only its own folder comes, on stdin, and only its scripts,
+# settings and timers are put in place, with the password and the token that the last update left in .env. No container
+# is touched and no copy taken away. backup-now then makes one.
+backup-setup)
+  [ $# -eq 0 ] || die "backup-setup takes nothing"
+  [ -s "$ROOT_DIR/.env" ] || die "no settings on this server yet; nothing changed"
+  d=$(mktemp -d) || die "cannot make a folder; nothing changed"
+  trap 'rm -rf "$d"' EXIT
+  tar -xz --no-same-owner -C "$d" backup || die "the backup's files did not arrive whole; nothing changed"
+  for f in install.sh lib.sh backup.sh restore_test.sh look.sh backupkit.py; do
+    if [ -L "$d/backup/$f" ] || [ ! -s "$d/backup/$f" ]; then die "$f is missing; nothing changed"; fi
+  done
+  ROKCT_BACKUP_FIRST=no bash "$d/backup/install.sh" "$ROOT_DIR/.env"
+  ;;
+# One backup now, as the night makes it, and how it ended. It waits for its turn itself (backup/lib.sh), so none is taken here.
+backup-now)
+  [ $# -eq 0 ] || die "backup-now takes nothing"
+  [ -x "$BACKUP_LOOK" ] || die "the nightly backup is not set up on this server"
+  systemctl start --no-block rokct-backup.service 2>/dev/null || die "the backup could not be started"
+  echo "a backup is started"
+  n=0
+  while sleep "${ROKCT_BACKUP_LOOKS:-10}" && [ "$(systemctl is-active rokct-backup.service 2>/dev/null)" = activating ]; do
+    n=$((n + 1))
+    if [ $n -ge 240 ]; then
+      echo "it is still at work and goes on by itself; \"Hub check\" says later how it ended"
+      exit 0
+    fi
+    [ $((n % 6)) -ne 0 ] || echo "still at work"
+  done
+  bash "$BACKUP_LOOK" 2>/dev/null
+  rc=$?
+  [ "$rc" -le 1 ] || echo "backup check: could not run"
+  exit "$rc"
+  ;;
+# A new server after the old one was lost (agent queue item 681, backup/BRING-BACK.md). is-new changes nothing: it stops
+# the workflow before anything is sent to a server that has a hub, or to one that our engine can't run on. bring-back puts
+# the nightly backup back.
+is-new)
+  [ $# -eq 0 ] || die "is-new takes nothing"
+  if command -v docker >/dev/null 2>&1; then
+    docker info >/dev/null 2>&1 || die "Docker does not answer on this server; nothing changed"
+    [ -z "$(docker ps -aq --filter name=^platform-app- --filter name=^rokct-sticks-engine$)" ] ||
+      die "this server has a hub or an engine already, so it is not a new one; nothing changed"
+  fi
+  echo "this server has no hub yet: yes"
+  echo "memory: $(awk '/^MemTotal:/ {printf "%.0f", $2 / 1048576}' /proc/meminfo) GB, free disk: $(df -BG --output=avail / | tail -1 | tr -dc 0-9) GB"
+  [ -c /dev/kvm ] || die "this server can't run small computers of its own (no /dev/kvm), so the Sticks' engine won't start on it: rent one that can; nothing changed"
+  ;;
+# What a new server needs before the first update, from Ubuntu's own packages. Does nothing where Docker is there.
+new-server-tools)
+  [ $# -eq 0 ] || die "new-server-tools takes nothing"
+  if docker compose version >/dev/null 2>&1; then
+    echo "Docker is on this server: yes"
+    exit 0
+  fi
+  # tools of a new server (test_bring_back.py installs this very line on an empty Ubuntu)
+  export DEBIAN_FRONTEND=noninteractive && apt-get update -qq >/dev/null && apt-get install -y -qq docker.io docker-compose-v2 docker-buildx git openssl python3 curl iproute2 >/dev/null ||
+    die "Docker could not be installed on this server"
+  systemctl enable --now docker >/dev/null 2>&1
+  docker info >/dev/null 2>&1 || die "Docker was installed but does not answer"
+  echo "Docker is installed: yes"
+  ;;
+bring-back)
+  [ $# -eq 2 ] || [ $# -eq 3 ] || die "bring-back needs look or put-back, the GitHub actor, and maybe a day"
+  how=$1 day=${3:-}
+  read_ghcr "$2" && cd "$ROOT_DIR" && bash backup/bring_back.sh "$how" "$day"
   ;;
 # Switch the firewall on for a few minutes. It goes off again by itself unless firewall-keep comes in time over a new
 # login, which proves that we still get in. Nothing of it outlives a restart of the server until then.
@@ -1270,7 +1531,7 @@ firewall-refresh)
 # (server_doors.sh). "off": switched off by hand or by the safety catch, so no deploy switches it on again.
 doors-state)
   if fw_is_on; then is=yes; else is=no; fi
-  if fail2ban-client status sshd >/dev/null 2>&1; then guess=yes; else guess=no; fi
+  if guess_is_on >/dev/null; then guess=yes; else guess=no; fi
   echo "firewall $(chosen firewall) $is"
   echo "guess-block $(chosen guess-block) $guess"
   ;;
@@ -1299,7 +1560,12 @@ guess-block-look)
     if [ -f "$f" ]; then echo "settings: ${f#/etc/fail2ban/} $(sha256sum "$f" | cut -c1-12), on: $(awk '/^\[/ { j = $1 } /^enabled *= *(true|yes)/ { print j }' "$f" | paste -sd' ' -)"; fi
   done
   if said=$(fail2ban-client -t 2>&1); then echo "it takes its settings: yes"; else echo "it takes its settings: no ($(guess_fault <<<"$said"))"; fi
+  echo "its blocks at the login are made with: $(fail2ban-client get sshd actions 2>/dev/null | sed 1d | grep -oE '^(iptables|nftables)[a-z-]*' | paste -sd' ' - | grep . || echo unknown)"
+  echo "on this server: iptables $(command -v iptables >/dev/null && echo yes || echo no), nft $(command -v nft >/dev/null && echo yes || echo no)"
+  echo "whoever is on its list is kept out: $(guess_is_on)"
   ;;
+# Also run by every deploy of a server where it is on (server_doors.sh): with our settings of today in place and somebody
+# on the list really kept out it changes nothing, not even a restart.
 guess-block-on)
   [ $# -eq 0 ] || die "guess-block-on takes nothing"
   login=$(login_ports | paste -sd, -)
@@ -1308,12 +1574,18 @@ guess-block-on)
     (export DEBIAN_FRONTEND=noninteractive && apt-get update -qq && apt-get install -y -qq fail2ban python3-systemd) >/dev/null 2>&1 ||
       die "fail2ban could not be installed"
   fi
-  cat >/etc/fail2ban/jail.d/rokct-login.conf <<JAIL
+  # iptables by name, the tool of our own firewall. fail2ban's own choice can be nft, and where that isn't installed it
+  # counts a guesser as held up and lets them in.
+  command -v iptables >/dev/null && command -v ip6tables >/dev/null || die "iptables is not on this server, so nobody could be held up; nothing changed"
+  jail=/etc/fail2ban/jail.d/rokct-login.conf
+  ours=$(
+    cat <<JAIL
 # Written by pulsar-deploy-run guess-block-on, taken away by guess-block-off.
 [sshd]
 enabled = true
 backend = systemd
 port = $login
+banaction = iptables-multiport
 maxretry = 6
 findtime = 10m
 bantime = 1h
@@ -1321,6 +1593,24 @@ bantime.increment = true
 bantime.maxtime = 1w
 ignoreip = 127.0.0.1/8 ::1
 JAIL
+  )
+  if [ "$(head -n "$(wc -l <<<"$ours")" "$jail" 2>/dev/null)" = "$ours" ] && guess_is_on >/dev/null; then
+    choose guess-block on
+    echo "password guessers at the server's own login are blocked: yes"
+    exit 0
+  fi
+  # What was there, for when the new settings don't work.
+  before=
+  if [ -f "$jail" ]; then before=$(cat "$jail"); fi
+  back() {
+    if [ -n "$before" ]; then printf '%s\n' "$before" >"$jail"; else rm -f "$jail"; fi
+  }
+  # Whoever is on a list that never kept anybody out starts afresh: somebody who only mistyped, and got in all the same, must
+  # not find the door shut because of this update. From a list that did hold, everybody stays held up.
+  if fail2ban-client status sshd >/dev/null 2>&1 && ! guess_is_on >/dev/null; then
+    for one in $(fail2ban-client get sshd banip 2>/dev/null); do fail2ban-client set sshd unbanip "$one" >/dev/null 2>&1; done
+  fi
+  printf '%s\n' "$ours" >"$jail"
   # One jail whose log is gone (a mail server that moved into its container, say) keeps fail2ban from starting at all, so
   # nobody is held up anywhere. It is switched off in our own file; its own file stays as it is.
   for _ in 1 2 3 4 5 6; do
@@ -1330,23 +1620,29 @@ JAIL
     fi
     gone=$(sed -nE 's/.*Have not found any log file for ([A-Za-z0-9_-]+) jail.*/\1/p' <<<"$said" | head -1)
     [ -n "$gone" ] && [ "$gone" != sshd ] || break
-    printf '[%s]\nenabled = false\n' "$gone" >>/etc/fail2ban/jail.d/rokct-login.conf
+    printf '[%s]\nenabled = false\n' "$gone" >>"$jail"
     echo "left out, its log is gone: $gone"
   done
   if [ -n "$said" ]; then
-    rm -f /etc/fail2ban/jail.d/rokct-login.conf
-    die "fail2ban does not take our settings ($(guess_fault <<<"$said")); they are taken out again"
+    back
+    die "fail2ban does not take our settings ($(guess_fault <<<"$said")); it is as it was before"
   fi
-  systemctl enable --quiet fail2ban && systemctl restart fail2ban || die "fail2ban does not start"
+  systemctl enable --quiet fail2ban && systemctl restart fail2ban || {
+    back
+    systemctl restart fail2ban
+    die "fail2ban does not start; it has its earlier settings again"
+  }
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if fail2ban-client status sshd >/dev/null 2>&1; then
+    if guess_is_on >/dev/null; then
       choose guess-block on
       echo "password guessers at the server's own login are blocked: yes"
       exit 0
     fi
     sleep 1
   done
-  die "fail2ban runs but does not watch the login"
+  back
+  systemctl restart fail2ban
+  die "fail2ban runs but does not hold up who guesses at the login; it has its earlier settings again"
   ;;
 # Lets everybody it holds back in at once.
 guess-block-off)
@@ -1393,6 +1689,7 @@ sites-up)
   ;;
 # The hub and engine deploy: the root-owned copy installed from the repo, run from the shipped tree.
 control-plane)
+  not_on_half_a_copy
   read_ghcr "$@" && cd "$ROOT_DIR" && bash "$CONTROL_PLANE"
   ;;
   # Read-only mail check for the mail-ops workflow. This repo is public, so its run logs are too: it prints only
@@ -1493,6 +1790,30 @@ one-site-switch | one-site-back)
   [ $# -eq 1 ] || die "$action needs its words"
   [[ "$1" =~ ^(switch|go\ back)\ [0-9]{4}-[0-9]{2}-[0-9]{2}(\ and\ lose\ new\ businesses)?$ ]] || die "bad words"
   cd "$ROOT_DIR" && bash scripts/one_site_switch.sh "${action#one-site-}" "$1"
+  ;;
+# A clean start of the hub and the Sticks (scripts/fresh_start.sh, fresh-start workflow). Only a person starts it: no deploy
+# calls these actions, and all but the two that delete nothing need their words with today's date, which the script checks.
+# It holds the lock of the updates itself. fresh-setup only puts that one script in place, so no hub update is needed for it.
+fresh-setup)
+  [ $# -eq 0 ] || die "fresh-setup takes nothing"
+  [ -s "$ROOT_DIR/scripts/one_site_lib.sh" ] || die "the platform is not on this server yet; nothing changed"
+  d=$(mktemp -d) || die "cannot make a folder; nothing changed"
+  trap 'rm -rf "$d"' EXIT
+  tar -xz --no-same-owner -C "$d" fresh_start.sh || die "the script did not arrive whole; nothing changed"
+  if [ -L "$d/fresh_start.sh" ] || [ ! -s "$d/fresh_start.sh" ] || ! bash -n "$d/fresh_start.sh"; then
+    die "the script did not arrive whole; nothing changed"
+  fi
+  install -m 755 "$d/fresh_start.sh" "$ROOT_DIR/scripts/fresh_start.sh" || die "the script could not be put in place"
+  echo "the clean start's script is in place; nothing else changed"
+  ;;
+fresh-look | fresh-settle)
+  [ $# -eq 0 ] || die "$action takes nothing"
+  cd "$ROOT_DIR" && bash scripts/fresh_start.sh "${action#fresh-}"
+  ;;
+fresh-start | fresh-back | fresh-clear-old)
+  [ $# -eq 1 ] || die "$action needs its words"
+  [[ "$1" =~ ^[a-z0-9\ -]{10,90}$ ]] || die "bad words"
+  cd "$ROOT_DIR" && bash scripts/fresh_start.sh "${action#fresh-}" "$1"
   ;;
 *) die "unknown action: ${action:-(none)}" ;;
 esac

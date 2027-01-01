@@ -32,9 +32,9 @@ ENTRYPOINT = (PLATFORM / "pulsar/ingress/entrypoint.sh").read_text()
 
 # Services whose image already carries a HEALTHCHECK (platform/pulsar/Dockerfile).
 IMAGE_HEALTH = {"app", "sticks-engine"}
-# Left without a health check on purpose: hub-cert is a renew loop that serves nothing; redis holds no Pulsar data;
+# Left without a health check on purpose: hub-cert is a renew loop that serves nothing;
 # adding one to hub-mail recreates it, which takes mail down and needs Ray's yes (queued in the agent repo).
-NO_HEALTH = {"redis", "hub-cert", "hub-mail"}
+NO_HEALTH = {"hub-cert", "hub-mail"}
 
 
 def services(name):

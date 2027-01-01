@@ -35,7 +35,7 @@ graph TD
 
 ### 1. Control Hub (Orchestrator)
 The central nervous system. Manages identity, global routing, SSL termination, and the lifecycle of all spokes.
-- **Stack**: Nginx, Exim4 + OpenDKIM, the Pulsar server, Redis.
+- **Stack**: Nginx, Exim4 + OpenDKIM, the Pulsar server.
 - **Database**: PostgreSQL 16 with `pgvector`, `cube`, and `earthdistance`.
 - **Ports**: 80 (HTTP), 443 (HTTPS), 8000 (API), 587 (SMTP-TLS).
 
@@ -90,8 +90,7 @@ rokctPlatformStack/
 │   ├── docker-compose.yml      # Control Hub Production Stack
 │   ├── docker-compose.tenant.yml
 │   ├── docker-compose.iot.yml  # Official Drone Brain
-│   ├── juvo-shell/Dockerfile   # Generic VPS-hosted Next.js shell image
-│   ├── juvo-shell.env.example  # Runtime env NAMES for the juvo shell
+│   ├── juvo-shell/Dockerfile   # The image of every website here (scripts/site_image.sh)
 │   └── scripts/
 │       ├── build_ecosystem.sh  # The one build: apps from templates, private code, images
 │       └── exim4_bootstrap.sh  # Production Mail Setup
@@ -148,31 +147,6 @@ VPS (`target_vps_ip`) are outside this network; create `rokct_tenants` on
 that host too before bringing a tenant up there, since the template declares
 it external.
 
-### 4. VPS-hosted shell (`juvo-shell`)
-
-The juvo (delivery platform) Next.js shell runs on this VPS behind the hub
-nginx instead of Vercel; other shells stay on Vercel. `docker-compose.yml`
-builds it from `RokctAI/Juvo-platforms` at the pinned ref
-(`JUVO_SHELL_REF`, default `main`; set a commit SHA for reproducible images)
-with `platform/juvo-shell/Dockerfile`, which mirrors the shell's own build
-(`npm ci && bash scripts/compose.sh && npm run build`, composing offline
-from the committed SDK cache) and then runs `next start` on port 3000. The
-image is generic: any shell that follows that model can reuse it via the
-`SHELL_REPO` / `SHELL_REF` build args.
-
-- The service joins `rokct_tenants` under the alias `juvo-shell` and is
-  **not** published to the host. rpanel proxies a tenant's shell domain the
-  same way it proxies a backend domain, with `http://juvo-shell:3000` as
-  the upstream (plus `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`
-  headers and the ACME location for the certificate).
-- Runtime environment is declared by name only in
-  `platform/juvo-shell.env.example`; copy it to `platform/juvo-shell.env`
-  (gitignored, optional for `docker compose config`) on the VPS and fill the
-  values there. `NEXT_PUBLIC_*` values are inlined at build time, so pass
-  `NEXT_PUBLIC_SITE_URL` as a build arg as well.
-- Private shell repos: pass a BuildKit secret named `git_token` to the
-  build; it is used for the fetch only and never written to a layer.
-
 ---
 
 ## ⚙️ Environment Configuration
@@ -185,8 +159,6 @@ image is generic: any shell that follows that model can reuse it via the
 | `DB_PASSWORD` | _(required)_ | Database password; compose refuses to start without it |
 | `ADMIN_PASSWORD` | _(required)_ | Hub Administrator password; compose refuses to start without it |
 | `DB_ROOT_PASS` | `admin` | PostgreSQL root credentials |
-| `REDIS_CACHE` | `redis://127.0.0.1:13000` | Redis cache instance |
-| `REDIS_QUEUE` | `redis://127.0.0.1:11000` | Redis queue instance |
 | `INSTALL_APPS` | — | Comma-separated extra apps to fetch |
 
 ---

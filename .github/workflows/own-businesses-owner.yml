@@ -4,19 +4,35 @@ name: Own businesses owner
 # (platform/scripts/own_businesses_owner.sh; Ray 2026-12-26: "Yes"). take-back is the way back.
 #  - live: only by hand (write access needed), from main, and never beside a hub update. The repo is public and so are
 #    its run logs: short names, yes/no and counts only.
-#  - code: the script on a made-up hub, for pull requests that change it.
+#    count-sticks (own_sticks_count.sh) only counts the Sticks of the three and of the hub.
+#    settings-look (settings_after_clean_start.sh) names the hub's settings that the clean start took and nothing brought back.
+#    card-look and card-after (payfast_card_test.sh) only look: is taking cards ready for a first client, on PayFast's real setting
+#    or its test one, and what came of the sign-ups that paid with PayFast.
+#    run-seconds (run_seconds.sh) only looks: how many seconds of a Stick's answer are the AI and how many our own server.
+#    failed-tools (failed_tools.sh) only looks: why tools of Sticks failed, and what the plans' lists leave out of his businesses.
+#    coupon-look and coupon-make (tester_coupon.sh): the one free coupon for somebody who tries Sticks until 18 January 2027.
+#    helios-look only looks; helios-add puts Helios Foundry, which he signed up himself, among his own businesses, with him as an owner
+#    (own_business_helios.sh; Ray 2027-01-01); helios-take-back is the way back.
+#  - code: the scripts on a made-up hub, for pull requests that change them.
 on:
   pull_request:
     paths: [".github/workflows/own-businesses-owner.yml", "platform/scripts/own_businesses_owner.sh",
-            "platform/scripts/tests/test_own_businesses_owner.py"]
+            "platform/scripts/tests/test_own_businesses_owner.py", "platform/scripts/own_sticks_count.sh",
+            "platform/scripts/tests/test_own_sticks_count.py",
+            "platform/scripts/settings_after_clean_start.sh", "platform/scripts/tests/test_settings_after_clean_start.py",
+            "platform/scripts/payfast_card_test.sh", "platform/scripts/tests/test_payfast_card_test.py",
+            "platform/scripts/tester_coupon.sh", "platform/scripts/tests/test_tester_coupon.py",
+            "platform/scripts/own_business_helios.sh", "platform/scripts/tests/test_own_business_helios.py",
+            "platform/scripts/run_seconds.sh", "platform/scripts/tests/test_run_seconds.py",
+            "platform/scripts/failed_tools.sh", "platform/scripts/tests/test_failed_tools.py"]
   workflow_dispatch:
     inputs:
       action:
-        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again"
+        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks; settings-look only names settings; card-look and card-after only look at card payments; coupon-look and coupon-make are for the one tester's coupon; run-seconds only adds up the seconds of a Stick's answers; failed-tools only looks at why tools failed; helios-look only looks, helios-add puts Helios Foundry among his own businesses and helios-take-back takes it off again"
         required: true
         default: look
         type: choice
-        options: [look, give, take-back]
+        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free, run-seconds, failed-tools, coupon-look, coupon-make, helios-look, helios-add, helios-take-back]
 
 permissions:
   contents: read
@@ -31,12 +47,42 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: admin
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh
+      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh platform/scripts/own_sticks_count.sh platform/scripts/settings_after_clean_start.sh platform/scripts/payfast_card_test.sh platform/scripts/tester_coupon.sh platform/scripts/run_seconds.sh platform/scripts/failed_tools.sh platform/scripts/own_business_helios.sh
+      - run: python3 platform/scripts/tests/test_tester_coupon.py -v
+      - run: python3 platform/scripts/tests/test_payfast_card_test.py -v
       - run: python3 platform/scripts/tests/test_own_businesses_owner.py -v
+      - run: python3 platform/scripts/tests/test_own_business_helios.py -v
+      - run: python3 platform/scripts/tests/test_own_sticks_count.py -v
+        env:
+          HUB_CHECK_PG_PORT: "5432"
+          HUB_CHECK_PG_PASSWORD: admin
+
+      - run: python3 platform/scripts/tests/test_failed_tools.py -v
+        env:
+          HUB_CHECK_PG_PORT: "5432"
+          HUB_CHECK_PG_PASSWORD: admin
+
+      - run: python3 platform/scripts/tests/test_run_seconds.py -v
+        env:
+          HUB_CHECK_PG_PORT: "5432"
+          HUB_CHECK_PG_PASSWORD: admin
+
+      - run: python3 platform/scripts/tests/test_settings_after_clean_start.py -v
+        env:
+          HUB_CHECK_PG_PORT: "5432"
+          HUB_CHECK_PG_PASSWORD: admin
 
   live:
     if: github.repository == 'RokctAI/PlatformStack' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -80,8 +126,18 @@ jobs:
           [ "$(grep -c "$stop" platform/scripts/vps_ssh.sh)" = 1 ] || { echo "::error::vps_ssh.sh has changed; nothing changed on the server."; exit 1; }
           sed "/$stop/,\$d" platform/scripts/vps_ssh.sh >"$RUNNER_TEMP/admin_login.sh"
           . "$RUNNER_TEMP/admin_login.sh"
-          case "$ACTION" in look | give | take-back) ;; *) exit 2 ;; esac
+          case "$ACTION" in
+          look | give | take-back) file=own_businesses_owner.sh ;;
+          count-sticks) file=own_sticks_count.sh ACTION= ;;
+          settings-look) file=settings_after_clean_start.sh ACTION= ;;
+          card-look | card-after | card-free) file=payfast_card_test.sh ACTION=${ACTION#card-} ;;
+          run-seconds) file=run_seconds.sh ACTION= ;;
+          failed-tools) file=failed_tools.sh ACTION= ;;
+          coupon-look | coupon-make) file=tester_coupon.sh ACTION=${ACTION#coupon-} ;;
+          helios-look | helios-add | helios-take-back) file=own_business_helios.sh ACTION=${ACTION#helios-} ;;
+          *) exit 2 ;;
+          esac
           admin_login
           # The script goes along for this one call and leaves nothing on the server.
-          script=$(base64 -w0 platform/scripts/own_businesses_owner.sh)
+          script=$(base64 -w0 "platform/scripts/$file")
           ADMIN_RUN "f=\$(mktemp) && printf %s $script | base64 -d >\$f && bash \$f $ACTION; rc=\$?; rm -f \$f; exit \$rc" </dev/null
