@@ -13,8 +13,6 @@ name: Own businesses owner
 #    coupon-look and coupon-make (tester_coupon.sh): the one free coupon for somebody who tries Sticks until 18 January 2027.
 #    helios-look only looks; helios-add puts Helios Foundry, which he signed up himself, among his own businesses, with him as an owner
 #    (own_business_helios.sh; Ray 2027-01-01); helios-take-back is the way back.
-#    own-chats (own_chats.sh) only reads: two of his own chats, for himself, locked on the server for one key before they leave
-#    it. Nothing of them is in the log; the sealed file is kept for one day. It is taken out again after that reading.
 #  - code: the scripts on a made-up hub, for pull requests that change them.
 on:
   pull_request:
@@ -26,16 +24,15 @@ on:
             "platform/scripts/tester_coupon.sh", "platform/scripts/tests/test_tester_coupon.py",
             "platform/scripts/own_business_helios.sh", "platform/scripts/tests/test_own_business_helios.py",
             "platform/scripts/run_seconds.sh", "platform/scripts/tests/test_run_seconds.py",
-            "platform/scripts/failed_tools.sh", "platform/scripts/tests/test_failed_tools.py",
-            "platform/scripts/own_chats.sh", "platform/scripts/tests/test_own_chats.py"]
+            "platform/scripts/failed_tools.sh", "platform/scripts/tests/test_failed_tools.py"]
   workflow_dispatch:
     inputs:
       action:
-        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks; settings-look only names settings; card-look and card-after only look at card payments; coupon-look and coupon-make are for the one tester's coupon; run-seconds only adds up the seconds of a Stick's answers; failed-tools only looks at why tools failed; own-chats only reads two of his own chats, locked for him; helios-look only looks, helios-add puts Helios Foundry among his own businesses and helios-take-back takes it off again"
+        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks; settings-look only names settings; card-look and card-after only look at card payments; coupon-look and coupon-make are for the one tester's coupon; run-seconds only adds up the seconds of a Stick's answers; failed-tools only looks at why tools failed; helios-look only looks, helios-add puts Helios Foundry among his own businesses and helios-take-back takes it off again"
         required: true
         default: look
         type: choice
-        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free, run-seconds, failed-tools, own-chats, coupon-look, coupon-make, helios-look, helios-add, helios-take-back]
+        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free, run-seconds, failed-tools, coupon-look, coupon-make, helios-look, helios-add, helios-take-back]
 
 permissions:
   contents: read
@@ -62,7 +59,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh platform/scripts/own_sticks_count.sh platform/scripts/settings_after_clean_start.sh platform/scripts/payfast_card_test.sh platform/scripts/tester_coupon.sh platform/scripts/run_seconds.sh platform/scripts/failed_tools.sh platform/scripts/own_business_helios.sh platform/scripts/own_chats.sh
+      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh platform/scripts/own_sticks_count.sh platform/scripts/settings_after_clean_start.sh platform/scripts/payfast_card_test.sh platform/scripts/tester_coupon.sh platform/scripts/run_seconds.sh platform/scripts/failed_tools.sh platform/scripts/own_business_helios.sh
       - run: python3 platform/scripts/tests/test_tester_coupon.py -v
       - run: python3 platform/scripts/tests/test_payfast_card_test.py -v
       - run: python3 platform/scripts/tests/test_own_businesses_owner.py -v
@@ -73,11 +70,6 @@ jobs:
           HUB_CHECK_PG_PASSWORD: admin
 
       - run: python3 platform/scripts/tests/test_failed_tools.py -v
-        env:
-          HUB_CHECK_PG_PORT: "5432"
-          HUB_CHECK_PG_PASSWORD: admin
-
-      - run: python3 platform/scripts/tests/test_own_chats.py -v
         env:
           HUB_CHECK_PG_PORT: "5432"
           HUB_CHECK_PG_PASSWORD: admin
@@ -134,7 +126,6 @@ jobs:
           [ "$(grep -c "$stop" platform/scripts/vps_ssh.sh)" = 1 ] || { echo "::error::vps_ssh.sh has changed; nothing changed on the server."; exit 1; }
           sed "/$stop/,\$d" platform/scripts/vps_ssh.sh >"$RUNNER_TEMP/admin_login.sh"
           . "$RUNNER_TEMP/admin_login.sh"
-          out=/dev/stdout
           case "$ACTION" in
           look | give | take-back) file=own_businesses_owner.sh ;;
           count-sticks) file=own_sticks_count.sh ACTION= ;;
@@ -142,7 +133,6 @@ jobs:
           card-look | card-after | card-free) file=payfast_card_test.sh ACTION=${ACTION#card-} ;;
           run-seconds) file=run_seconds.sh ACTION= ;;
           failed-tools) file=failed_tools.sh ACTION= ;;
-          own-chats) file=own_chats.sh out=$RUNNER_TEMP/own-chats.sealed ACTION= ;;
           coupon-look | coupon-make) file=tester_coupon.sh ACTION=${ACTION#coupon-} ;;
           helios-look | helios-add | helios-take-back) file=own_business_helios.sh ACTION=${ACTION#helios-} ;;
           *) exit 2 ;;
@@ -150,13 +140,4 @@ jobs:
           admin_login
           # The script goes along for this one call and leaves nothing on the server.
           script=$(base64 -w0 "platform/scripts/$file")
-          ADMIN_RUN "f=\$(mktemp) && printf %s $script | base64 -d >\$f && bash \$f $ACTION; rc=\$?; rm -f \$f; exit \$rc" </dev/null >"$out"
-
-      - name: Keep the sealed chats for a day
-        if: inputs.action == 'own-chats'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: own-chats
-          path: ${{ runner.temp }}/own-chats.sealed
-          retention-days: 1
-          if-no-files-found: error
+          ADMIN_RUN "f=\$(mktemp) && printf %s $script | base64 -d >\$f && bash \$f $ACTION; rc=\$?; rm -f \$f; exit \$rc" </dev/null
