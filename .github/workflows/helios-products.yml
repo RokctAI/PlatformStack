@@ -1,0 +1,97 @@
+name: Products of Helios
+
+# Puts South River's products into Helios Foundry, the platform owner's own business (platform/scripts/helios_products.sh; Ray
+# 2027-01-01: "South river products in southriver web"). He changes or removes them on the page Products himself.
+#  - live: only by hand (write access needed), from main, and never beside a hub update. The list is read in the private
+#    commerce repo at one commit and goes to the server over stdin. This repo and its run logs are public, so only the products'
+#    names, yes/no and counts are printed, never a price.
+#  - code: the script on a made-up hub, for pull requests that change it.
+on:
+  pull_request:
+    paths: [".github/workflows/helios-products.yml", "platform/scripts/helios_products.sh", "platform/scripts/tests/test_helios_products.py"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "look changes nothing; add puts in those that Helios doesn't have yet"
+        required: true
+        default: look
+        type: choice
+        options: [look, add]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: helios-products-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  code:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: shellcheck -S warning platform/scripts/helios_products.sh
+      - run: python3 platform/scripts/tests/test_helios_products.py -v
+
+  live:
+    if: github.repository == 'RokctAI/PlatformStack' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: No hub update is running or waiting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?per_page=20" \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          [ "$n" = 0 ] || { echo "::error::A hub update is running or waiting; try again after it."; exit 1; }
+
+      - name: Checkout Occultation for the VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Checkout the list of products
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/commerce
+          ref: 23520e7546d9a32715c93fde05e074b6259c5f72
+          path: overrides/commerce
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Look or add
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          # Never a server that an update hasn't met before.
+          [ -s .vps-known-hosts/master ] || { echo "::error::The server's host key is not at hand; nothing changed."; exit 1; }
+          list=overrides/commerce/water/south_river_products.json
+          [ -s "$list" ] || { echo "::error::The list could not be read; nothing changed."; exit 1; }
+          # Only its admin login: the part after this line can renew the deploy login's files on the server.
+          stop='^# Deploy login: the key from MASTER_VPS_DEPLOY_KEY_B64'
+          [ "$(grep -c "$stop" platform/scripts/vps_ssh.sh)" = 1 ] || { echo "::error::vps_ssh.sh has changed; nothing changed on the server."; exit 1; }
+          sed "/$stop/,\$d" platform/scripts/vps_ssh.sh >"$RUNNER_TEMP/admin_login.sh"
+          . "$RUNNER_TEMP/admin_login.sh"
+          case "$ACTION" in look | add) ;; *) exit 2 ;; esac
+          admin_login
+          # The script goes along for this one call and leaves nothing on the server.
+          script=$(base64 -w0 platform/scripts/helios_products.sh)
+          ADMIN_RUN "f=\$(mktemp) && printf %s $script | base64 -d >\$f && bash \$f $ACTION; rc=\$?; rm -f \$f; exit \$rc" <"$list"
