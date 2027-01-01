@@ -26,7 +26,7 @@ if [ -z "$PASS" ] || [ -z "$PAT" ]; then
 fi
 
 install -d -m 0755 "$LIB_DIR"
-install -m 0755 "$HERE/backup.sh" "$HERE/restore_test.sh" "$HERE/look.sh" "$LIB_DIR/"
+install -m 0755 "$HERE/backup.sh" "$HERE/restore_test.sh" "$HERE/look.sh" "$HERE/rest.sh" "$LIB_DIR/"
 install -m 0644 "$HERE/lib.sh" "$HERE/backupkit.py" "$LIB_DIR/"
 
 install -d -m 0700 /etc/rokct
@@ -115,6 +115,10 @@ install -d -m 0700 "$STATE_DIR"
 [ -e "$STATE_DIR/watched-since" ] || date +%s >"$STATE_DIR/watched-since"
 
 systemctl daemon-reload
+if [ -e "${ROKCT_RESTING:-/etc/rokct/resting}" ]; then # before a move (rest.sh): its timers stay off, or it would replace the new server's copies
+  echo "this server rests: the backup's scripts are in place, its timers stay off"
+  exit 0
+fi
 systemctl enable --now rokct-backup.timer rokct-backup-restore-test.timer rokct-backup-look.timer
 # The first backup starts right away instead of the next night; later deploys don't start one.
 if [ "${ROKCT_BACKUP_FIRST:-yes}" = yes ] && [ ! -e "$STATE_DIR/$done_file" ]; then
