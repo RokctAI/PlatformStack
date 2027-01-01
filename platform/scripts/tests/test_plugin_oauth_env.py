@@ -18,7 +18,7 @@ import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-KEYS = [f"{p}_CLIENT_{s}" for p in ("GOOGLE_OAUTH", "MS_GRAPH", "QBO", "XERO") for s in ("ID", "SECRET")]
+KEYS = [f"{p}_CLIENT_{s}" for p in ("GOOGLE_OAUTH", "MS_GRAPH", "QBO", "XERO") for s in ("ID", "SECRET")] + ["GOOGLE_STICKS_MAP_KEY", "GOOGLE_MAP_PICTURE_KEY", "GOOGLE_MAP_PICTURE_SECRET"]
 
 
 class PluginOAuthEnv(unittest.TestCase):
