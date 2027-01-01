@@ -192,10 +192,11 @@ PY
 rc=$?
 [ $rc = 0 ] || echo "ended with code $rc"
 [ "$mode" = look ] || exit $rc
+seen=0
 # What the engine holds of it: counts only, on a read-only connection. The engine's tenant is the business's key, which no
 # log shows, so its space is found by the company's name.
 docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20000' "${HUB_DB_CONTAINER:-platform-db-1}" \
-  psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d sticks_shared <<'SQL' 2>/dev/null || { echo "the engine could not be looked at"; rc=1; }
+  psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d sticks_shared <<'SQL' 2>/dev/null || seen=1
 WITH mine AS (SELECT t.* FROM sticks_tenants t JOIN organization o ON o.id = t.org_id WHERE o.name ILIKE 'helios%')
 SELECT 'the engine: spaces of it ' || (SELECT count(*) FROM mine)
   || ', Sticks at work ' || (SELECT count(*) FROM bots b JOIN spaces s ON s.id = b."spaceId" JOIN mine m ON m.org_id = s."organizationId" WHERE b."archivedAt" IS NULL)
@@ -203,4 +204,6 @@ SELECT 'the engine: spaces of it ' || (SELECT count(*) FROM mine)
   || ', people who opened it ' || (SELECT count(*) FROM member p JOIN mine m ON m.org_id = p."organizationId")
   || ', of those from the platform address ' || (SELECT count(*) FROM sticks_platform_caller c JOIN mine m ON lower(c.user_id) LIKE lower(m.user_prefix) || '/%');
 SQL
+[ $seen = 0 ] || echo "the engine could not be looked at"
+[ $rc != 0 ] || rc=$seen
 exit $rc
