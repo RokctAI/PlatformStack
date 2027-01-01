@@ -42,10 +42,17 @@ class Store:
         self.key, self.log, self.listed = None, [], ["home"]
         self.business = [{"name": "hf", "company": "Helios Foundry"}, {"name": "acme", "company": "Acme"}]
         self.subs = [{"business": "hf", "plan": "Ultra (Monthly)", "status": "Active"}]
+        self.single, self.shops = {"hf": {"disable_signup": 1}, "acme": {"disable_signup": 1}}, {}
         self.people = {k: {e: {"name": e, "enabled": 1, "roles": [ADMIN, OWNER]}} for k, e in (("hf", HIS), ("acme", "hello@acme.example"))}
 
     def rows_of(self, doctype):
         return [dict(r) for r in {"Business": self.business, "Company Subscription": self.subs}[doctype]]
+
+    def get(self, _doctype, _name):
+        return self.single.get(self.key)
+
+    def rows_where(self, _doctype, _want):
+        return self.shops.get(self.key, [])
 
     def own_rows_of(self, _doctype):
         return list(self.people[self.key].values())
@@ -76,11 +83,12 @@ def hub(s):
 
     parts = {
         "tenancy": dict(use=use, PLATFORM="_platform"),
-        "tenant_hosts": dict(BUSINESS_DOCTYPE="Business"),
+        "tenant_hosts": dict(BUSINESS_DOCTYPE="Business", hosts_for_store=lambda store: types.SimpleNamespace(
+            business_for=lambda site: {"hf.sticks.example": "hf"}.get(site))),
         "platform_workspaces": dict(own_admin=lambda: RAY, is_admin=lambda _s, a: a == RAY, home=lambda: "home", add=add, remove=remove,
                                     businesses_of=lambda store, a: list(store.listed), _log=lambda store, *a: store.log.append(a)),
         "stick_access": dict(OWNER_ROLE=OWNER),
-        "engine_spaces": dict(make_owner=make_owner),
+        "engine_spaces": dict(make_owner=make_owner, engine_waits=lambda store, key: False),
         "http_api": dict(USER_DOCTYPE="User", is_stick_account=lambda r: bool(r.get("is_stick"))),
     }
     mods = {"pulsar": types.ModuleType("pulsar")}
@@ -113,6 +121,24 @@ class Helios(unittest.TestCase):
         self.assertEqual((rc, self.s.kept(), self.opened), (0, before, [False]), said)
         self.assertIn("businesses called Helios: 1\nits plan: Ultra (Monthly), Active; owners beside him: 1; people in it: 1", said)
         self.assertIn("his account is there: no, on his list: no, he is an owner: no", said)
+
+    def test_look_finds_a_sign_up_that_names_its_business_by_address(self):
+        self.s.subs = [{"site_name": "hf.sticks.example", "plan": "Ultra (Monthly)", "status": "Active", "email_verified_on": "2026-12-31"},
+                       {"site_name": "other.sticks.example", "plan": "Basic", "status": "Active"}]
+        said = self.go("look")[1]
+        self.assertIn("its plan: Ultra (Monthly), Active;", said)
+        self.assertIn("email confirmed: yes, the Sticks engine still has to take it in: no", said)
+        self.s.subs = []
+        self.assertIn("its plan: 0 subscriptions;", self.go("look")[1])
+
+    def test_look_counts_who_lets_strangers_in_without_a_shop(self):
+        shut = self.go("look")[1]
+        self.assertIn("strangers can sign up there: no, approved shops: 0", shut)
+        self.assertIn("platform's own: 2, open to strangers: 0, of those without an approved shop: 0", shut)
+        self.s.single, self.s.shops = {"hf": {"disable_signup": 0}}, {"hf": [{"name": "south river"}]}  # acme: nothing written, so open
+        said = self.go("look")[1]
+        self.assertIn("strangers can sign up there: yes, approved shops: 1", said)
+        self.assertIn("platform's own: 2, open to strangers: 2, of those without an approved shop: 1", said)
 
     def test_add_puts_it_on_his_list_with_him_as_an_owner_beside_the_first(self):
         rc, said = self.go("add")
@@ -174,7 +200,10 @@ class Script(unittest.TestCase):
             return r.returncode, r.stdout
 
     def test_one_action_in_the_hub_and_never_beside_an_update(self):
-        self.assertTrue(self.run_it()[1].endswith(" app python - look\n"))
+        looked = self.run_it()[1].splitlines()
+        self.assertTrue(looked[0].endswith(" app python - look"))
+        self.assertIn("default_transaction_read_only=on", TEXT[TEXT.index("# What the engine holds"):])
+        self.assertTrue(looked[1].startswith("docker exec -i ") and looked[1].endswith(" -d sticks_shared"), looked)
         self.assertTrue(self.run_it("add")[1].endswith(" app python - add\n"))
         for args, more in ((("give",), {}), (("add", "acme"), {}), (("add",), {"hold": True}), (("add",), {"switch": "phase=running\n"})):
             self.assertEqual(self.run_it(*args, **more), (2, ""))
