@@ -12,11 +12,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "look changes nothing; bring puts the jobs on his own list; take-back takes away those he has not begun"
+        description: "look changes nothing; bring puts the jobs on his own list; take-back takes away those he has not begun; the rest works between his own list and Helios"
         required: true
         default: look
         type: choice
-        options: [look, bring, take-back]
+        options: [look, bring, take-back, helios-look, to-helios, from-helios, recipes-look, recipes]
 
 permissions:
   contents: read
@@ -90,7 +90,7 @@ jobs:
           [ "$(grep -c "$stop" platform/scripts/vps_ssh.sh)" = 1 ] || { echo "::error::vps_ssh.sh has changed; nothing changed on the server."; exit 1; }
           sed "/$stop/,\$d" platform/scripts/vps_ssh.sh >"$RUNNER_TEMP/admin_login.sh"
           . "$RUNNER_TEMP/admin_login.sh"
-          case "$ACTION" in look | bring | take-back) ;; *) exit 2 ;; esac
+          case "$ACTION" in look | bring | take-back | helios-look | to-helios | from-helios | recipes-look | recipes) ;; *) exit 2 ;; esac
           admin_login
           # The script goes along for this one call and leaves nothing on the server.
           script=$(base64 -w0 platform/scripts/plant_jobs.sh)
