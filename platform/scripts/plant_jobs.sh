@@ -3,7 +3,8 @@
 # 2026-12-28: "put it in server for me", then "nothing in mine"). Six jobs, with their steps, timers, limits and repeats.
 # Runs as root on the Master VPS, inside the hub's container, with the hub's own code. The jobs themselves come over stdin:
 # water/pulsar/cmds_ported.py of the commerce repo, the code that the next hub update brings anyway.
-#   look       changes nothing, on a read-only connection: which jobs would come, and what the app shows him now
+#   look       changes nothing, on a read-only connection: which jobs would come, what the app shows him now,
+#              and whether each weekly one stands on the coming Saturday at eight, comes back and has its reading boxes
 #   bring      the same look first; then puts them on his list, in Sticks Platforms. Safe to repeat: never a second one
 #   take-back  the way back: takes away those he has not begun
 # Only his own account's tasks: when anybody else's change, the run says so and ends red.
@@ -97,6 +98,26 @@ def in_the_app(reg, name, titles):
     return len(tasks), sum(1 for t in tasks for s in t.get("subtasks") or [] if s.get("duration_seconds"))
 
 
+def weekly_as_they_stand(plant, name):
+    """For each weekly job, in yes, no and counts: does the open one lack nothing and fall on the coming Saturday at eight."""
+    fx, said = plant.fx, []
+    for key, (title, _, repeat, days, _) in plant.JOBS.items():
+        if repeat != "Weekly":
+            continue
+        rows = [r for r in fx.get_all("Task", filters={"owner": name}, fields=["name", "subject", "status"]) if plant._name(r["subject"]) == plant._name(title)]
+        still = [fx.get_doc("Task", r["name"]) for r in rows if r["status"] not in ("Completed", "Cancelled")]
+        done = sum(1 for r in rows if r["status"] == "Completed")
+        for doc in still:
+            due = doc.get("exp_end_date")
+            marks = (("this Saturday at 8", bool(due) and fx.get_datetime(due) == plant._due(days, None)), ("has a day", bool(due)),
+                     ("comes back", doc.get("recurrence") == "Weekly"), ("reading boxes", any(row.get("kind") == "reading" for row in doc.get("subtasks") or [])),
+                     ("begun", plant._begun(doc)))
+            said.append("%s: %s, rounds done: %d" % (key, ", ".join("%s: %s" % (what, "yes" if is_so else "no") for what, is_so in marks), done))
+        if len(still) != 1:
+            said.append("%s: %d open" % (key, len(still)))
+    return said
+
+
 def run(reg, plant, what):
     """what(plant, his name) in his business as the server itself; with what the app is given after it."""
     from pulsar import http_api, tenancy
@@ -117,10 +138,11 @@ def main(mode, stream=sys.stdin, open_hub=open_hub):
         with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
             reg = open_hub(False)  # the first look can't write, whatever comes after it
             plant = jobs_of(stream.read())
-            got, _, shown = run(reg, plant, lambda p, name: p.bring_plant_jobs(name, save=False))
+            (got, stand), _, shown = run(reg, plant, lambda p, name: (p.bring_plant_jobs(name, save=False), weekly_as_they_stand(p, name)))
         for part, words in (("added", "would be new on his list"), ("filled", "there, and would be completed"), ("there", "there already, or done")):
             print("%d %s%s" % (len(got[part]), words, ": " + ", ".join(got[part]) if got[part] else ""))
         print("the app shows him %d of them now, %d steps with a timer" % shown)
+        print("\n".join(stand))
         if mode == "look":
             print("nothing changed, this only looked")
             return 0
@@ -129,8 +151,11 @@ def main(mode, stream=sys.stdin, open_hub=open_hub):
             begun = True
             act = (lambda p, name: p.bring_plant_jobs(name)) if mode == "bring" else (lambda p, name: p.take_plant_jobs_back(name))
             got, same, shown = run(reg, plant, act)
+            if mode == "bring":
+                stand = run(reg, plant, weekly_as_they_stand)[0]
         if mode == "bring":
             print("done: %d new, %d completed, %d as they were" % tuple(len(got[part]) for part in ("added", "filled", "there")))
+            print("\n".join(stand))
         else:
             print("done: %d taken back" % len(got))
         print("the app shows him %d of them, %d steps with a timer; everybody else's tasks are as before: %s" % (*shown, "yes" if same else "no"))

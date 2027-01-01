@@ -35,6 +35,11 @@ OWNER = "Owner@example.test"
 WORDS = "words nobody may read"
 JOBS = '''
 import hub
+import datetime, types
+fx = types.SimpleNamespace(get_datetime=datetime.datetime.fromisoformat, get_doc=lambda kind, name: next(t for t in hub.tasks if t["name"] == name),
+    get_all=lambda kind, filters, fields: [t for t in hub.tasks if t["owner"] == filters["owner"]])
+_name, _begun = str.casefold, lambda doc: any(row.get("is_done") for row in doc.get("subtasks") or [])
+_due = lambda days, replaced_on: datetime.datetime(2027, 1, 2, 8)
 JOBS = {"softener": ("Softener", (), "Weekly", None, None), "megachar": ("Megachar", (), "Weekly", None, None)}
 def bring_plant_jobs(user, replaced_on=None, save=True):
     print("%s")
@@ -88,6 +93,16 @@ class PlantJobs(unittest.TestCase):
         self.assertEqual((rc, self.opened, len(self.tasks)), (0, [False], 1), said)
         self.assertIn("2 would be new on his list: softener, megachar\n", said)
         self.assertTrue(said.endswith("nothing changed, this only looked\n"))
+
+    def test_look_says_how_each_weekly_job_stands(self):
+        mine = {"owner": OWNER.lower(), "subject": "Softener"}
+        self.tasks += [dict(mine, name="T2", status="Completed"),
+                       dict(mine, name="T3", status="Open", recurrence="Weekly", exp_end_date="2027-01-09 08:00:00", subtasks=[{"kind": "plain", "is_done": 1}]),
+                       dict(mine, name="T4", subject="Megachar", status="Open", recurrence="Weekly", exp_end_date="2027-01-02 08:00:00", subtasks=[{"kind": "reading"}])]
+        rc, said = self.go("look")
+        self.assertEqual(rc, 0, said)
+        self.assertIn("softener: this Saturday at 8: no, has a day: yes, comes back: yes, reading boxes: no, begun: yes, rounds done: 1\n", said)
+        self.assertIn("megachar: this Saturday at 8: yes, has a day: yes, comes back: yes, reading boxes: yes, begun: no, rounds done: 0\n", said)
 
     def test_bring_twice_makes_no_second_and_take_back_is_the_way_back(self):
         rc, said = self.go("bring")
