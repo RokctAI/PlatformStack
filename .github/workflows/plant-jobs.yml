@@ -64,7 +64,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: RokctAI/commerce
-          ref: b087ac566d1097b20af234f304b8d7fef38faf6c
+          ref: 9b7837ee39a39ad1fec09551e1850945626dfdc4
           path: overrides/commerce
           token: ${{ secrets.MONOREPO_PAT }}
 
