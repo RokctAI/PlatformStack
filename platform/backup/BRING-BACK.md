@@ -3,6 +3,8 @@
 For somebody who has never done it. Everything is done in a browser: at the hosting company, on GitHub and where our domains'
 DNS is kept. By our own guess steps 1 to 4 take an hour or two, and step 5 about half an hour more.
 
+Is the old server still there, and only too old or too small? Then take [MOVE.md](MOVE.md): nothing is lost that way.
+
 **Never type a password into a chat, a pull request or this page.** Every setting that is needed already stands in one file,
 `.env/production.env` of the private repo Occultation. This page only gives their names.
 
@@ -11,9 +13,10 @@ DNS is kept. By our own guess steps 1 to 4 take an hour or two, and step 5 about
 | Back, as in the last copy | Lost |
 |---|---|
 | The hub's database: businesses, people, customers, books, plans, wallets | Everything after the last copy. It is made every night at 01:30 (Johannesburg), so up to a day |
-| The Sticks: chats, memory, routines, files, and the key that opens the chats | The mail server's signing key: step 7 |
-| Connected apps, and people's passwords | Sign-ins on the websites: everybody signs in there once more |
-| The hub's files. Old photos and files in cold storage open again too: the copy holds what opens them, and the bucket's settings (`COLD_...`) stand in production.env | Mail that waited on the server, and the server's logs |
+| The Sticks: chats, memory, routines, files, and the key that opens the chats | Sign-ins on the websites: everybody signs in there once more |
+| Connected apps, and people's passwords | Mail that waited on the server, and the server's logs |
+| The hub's files. Old photos and files in cold storage open again too: the copy holds what opens them, and the bucket's settings (`COLD_...`) stand in production.env | |
+| The mailboxes and the mail server's signing keys, in copies from January 2027 on | |
 
 The copies are in the private repo platform-backups, one folder a day, locked. The password that opens them is `BACKUP_PASSPHRASE`.
 
@@ -58,8 +61,8 @@ server and starts hub, engine, websites and mail. An ordinary update took 32 min
   certificate was not there yet.
 - Sign in yourself in the Sticks app, open a chat with old messages, and open usesticks.com.
 
-**7. Mail.** It works again once the domains know the new signing key:
-- **Actions, "Mail check"**, `dkim`: it prints one TXT record for each domain. Put each in that domain's DNS in place of the old one.
+**7. Mail.**
+- Only when step 4 said that the copy has no signing keys: **Actions, "Mail check"**, `dkim`: it prints one TXT record for each domain. Put each in that domain's DNS in place of the old one.
 - At the hosting company set the server's name for its address ("reverse DNS") to the name in `SMTP_SERVER`, and ask them to open
   port 25 to the outside if it is closed. Until then our mail lands in spam or doesn't arrive.
 - **Actions, "Mail check"**, `diag`, says whether mail goes out.

@@ -12,7 +12,8 @@
 #   2 our Postgres, with the password from the settings
 #   3 the databases. A dump names the owners but doesn't make them, so they are made first; each site's own gets
 #     the password that stands in its site_config.json. The engine gives its own login a new password when it starts
-#   4 the hub's files, the Sticks' files and the engine's secrets (with the key that opens the chats)
+#   4 the hub's files, the Sticks' files, the engine's secrets (with the key that opens the chats), the mailboxes and the mail
+#     server's signing keys
 #   5 the settings that only stood on the lost server: that one site serves every business (scripts/one_site_switch.sh)
 #
 # It never touches a server that has a hub or an engine. One that was cut off halfway starts over: it takes away only what
@@ -30,6 +31,8 @@ ENGINE=rokct-sticks-engine
 DB_VOLUME=platform_control-db-data
 HUB_VOLUME=platform_pulsar-hub-data
 ENGINE_VOLUME=sticks-engine_sticks-engine-data
+# deploy_master_control_plane.sh takes the keys from here into the mail server's own volume when it starts for the first time
+HOST_MAIL=${ROKCT_BRING_BACK_MAIL:-/etc/exim4}
 STATE_FILE=${ROKCT_BRING_BACK_STATE:-/etc/rokct/bring-back}
 WORK_ROOT=${ROKCT_BACKUP_WORK:-/var/tmp/rokct-backup}
 LOG=${ROKCT_BRING_BACK_LOG:-/var/log/rokct-bring-back.log}
@@ -56,7 +59,7 @@ phase=$(sed -n 's/^phase=//p' "$STATE_FILE" 2>/dev/null | tail -1) || phase=
 [ "$phase" != done ] || stop "the copy is already on this server. Next: the update, \"Build (Smart)\""
 if [ "$phase" != working ]; then
   ! exists "$DB" || stop "there is a Postgres on this server already, so nothing is put back"
-  for v in "$DB_VOLUME" "$HUB_VOLUME" "$ENGINE_VOLUME"; do
+  for v in "$DB_VOLUME" "$HUB_VOLUME" "$ENGINE_VOLUME" "$MAIL_BOXES_VOLUME"; do
     ! docker volume inspect "$v" >/dev/null 2>&1 || stop "there are data of a hub on this server already, so nothing is put back"
   done
 fi
@@ -125,7 +128,7 @@ set_phase() {
 if [ "$phase" = working ]; then
   say "an earlier try was cut off halfway: it starts over"
   docker rm -f "$DB" >/dev/null 2>&1 || true
-  for v in "$DB_VOLUME" "$HUB_VOLUME" "$ENGINE_VOLUME"; do docker volume rm "$v" >/dev/null 2>&1 || true; done
+  for v in "$DB_VOLUME" "$HUB_VOLUME" "$ENGINE_VOLUME" "$MAIL_BOXES_VOLUME"; do docker volume rm "$v" >/dev/null 2>&1 || true; done
 fi
 set_phase working
 for n in rokct_tenants rokct_models rokct_cold; do docker network inspect $n >/dev/null 2>&1 || docker network create $n >/dev/null; done
@@ -205,6 +208,16 @@ unpack() { # <compose project> <its name for the volume> <volume> <archive>...
 unpack platform pulsar-hub-data "$HUB_VOLUME" hub-files
 unpack sticks-engine sticks-engine-data "$ENGINE_VOLUME" engine-files engine-secrets
 say "the files are back, and the key that opens the chats"
+# Copies from before January 2027 have no mail in them.
+if [ -s "$OPEN/mail-boxes.tar" ]; then unpack platform control-exim4-mailboxes "$MAIL_BOXES_VOLUME" mail-boxes; fi
+if [ -s "$OPEN/mail-keys.tar" ]; then
+  mkdir -p "$HOST_MAIL" # root only; inside it the keys keep the owners and rights that the mail server gave them
+  rm -rf "${HOST_MAIL:?}/dkim"
+  tar -C "$HOST_MAIL" --numeric-owner -xpf "$OPEN/mail-keys.tar" 2>>"$LOG" || stop "the mail server's signing keys could not be put back"
+  say "the mailboxes are back, and the mail server's signing keys: nothing to change for them in the DNS"
+else
+  say "this copy has no signing keys of the mail server: it makes new ones, which the DNS has to name (BRING-BACK.md, step 7)"
+fi
 
 # --- 5: the settings that only the lost server had
 one_site=$(sql -d "$hub_db" -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'tabPulsar Document' AND column_name = 'tenant'")
