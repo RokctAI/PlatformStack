@@ -955,7 +955,8 @@ PY
   ;;
 # Read-only look inside the hub for the hub-check workflow and after each deploy (agent queue item 543): do the timed
 # jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in, does
-# a business still stand here whose owner has left, did one of our own checks leave a test customer. This
+# a business still stand here whose owner has left, did one of our own checks leave a test customer,
+# can it open our own websites. This
 # repo is public, so its run logs are too: yes/no and counts only, never a name, address, record or error text. The
 # database itself refuses any write on this connection. "wait" gives a hub that just started up to 200 seconds to
 # finish its first timed job (some run every minute; a silent line longer than 4 minutes is cut on the way). Exits 1 when something needs a look now.

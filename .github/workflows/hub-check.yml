@@ -1,7 +1,8 @@
 name: Hub check
 
 # A read-only look inside the live hub (platform/scripts/pulsar_deploy_run.sh hub-check, agent queue item 543): do the
-# timed jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in.
+# timed jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in,
+# can the hub open our own websites.
 # Beside it whether the nightly backup and its restore test worked (backup-check, item 900),
 # and a read-only look at the server's own doors (server-check, item 724): firewall, password guessers, open ports.
 #  - live: only by hand (write access needed), never for a pull request, so forks never get the key. build.yml also
