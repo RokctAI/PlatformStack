@@ -15,8 +15,10 @@ on:
       - 'platform/scripts/tests/test_one_update_at_a_time.py'
       - 'platform/scripts/tests/test_engine_switch.py'
       - 'platform/scripts/tests/test_bring_back.py'
+      - 'platform/scripts/tests/test_rest.py'
       - 'platform/docker-compose*.yml'
       - '.github/workflows/bring-back.yml'
+      - '.github/workflows/move-server.yml'
   workflow_dispatch:
 
 permissions:
@@ -44,3 +46,6 @@ jobs:
           docker pull -q postgres:17-alpine
           docker pull -q alpine:3.20
           sudo --preserve-env=GITHUB_ACTIONS python3 -W ignore platform/scripts/tests/test_bring_back.py -v
+      # One is put to rest before a move, its last copy is put back as on a new one, and it is woken again (item 1147).
+      - name: The old server rests before a move, and wakes again
+        run: sudo --preserve-env=GITHUB_ACTIONS python3 -W ignore platform/scripts/tests/test_rest.py -v

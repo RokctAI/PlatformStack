@@ -4,8 +4,8 @@
 # Covers: every database in platform-db-1 (hub and tenants; not postgres or templates; the engine's sticks_shared
 # too, since it moved there: scripts/engine_db_move.sh), sticks_shared in sticks-engine-postgres-1 while that
 # container still runs (before the move, or after a move that failed), the hub files volume (mounted at /srv/pulsar in the hub app),
-# and the engine's volume (mounted at /data): its secrets, without which a restored engine database can't be read, and
-# the Sticks' own folders without caches. Each piece is
+# the engine's volume (mounted at /data): its secrets, without which a restored engine database can't be read, and
+# the Sticks' own folders without caches, and of the mail server the signing keys and the mailboxes. Each piece is
 # encrypted with openssl (AES-256, passphrase BACKUP_PASSPHRASE) before it leaves the host, split into parts of
 # at most 90 MB, and committed under YYYY-MM-DD/ with a MANIFEST.json (sizes and sha256).
 # A night with no changes since the last push is skipped; Sunday always makes a full copy.
@@ -62,12 +62,18 @@ at find
 ENGINE_DB_OWN=no
 if [ "$(docker inspect -f '{{.State.Running}}' "$ENGINE_DB_CONTAINER" 2>/dev/null)" = true ]; then ENGINE_DB_OWN=yes; fi
 HUB_APP=$(docker ps --filter "name=^${HUB_APP_PREFIX}" --format '{{.Names}}' | head -1)
+# On a server that rests (rest.sh) the hub is stopped on purpose, and its container still says where the files are.
+if [ -z "$HUB_APP" ] && [ -e "$RESTING" ]; then HUB_APP=$(docker ps -a --filter "name=^${HUB_APP_PREFIX}" --format '{{.Names}}' | head -1); fi
 [ -n "$HUB_APP" ] || die "no running ${HUB_APP_PREFIX}* container for the hub files"
 HUB_VOLUME=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/srv/pulsar"}}{{.Name}}{{end}}{{end}}' "$HUB_APP")
 [ -n "$HUB_VOLUME" ] || die "$HUB_APP does not mount /srv/pulsar"
 # Read from the container also when it is stopped; the backup fails loudly when there is none.
 ENGINE_VOLUME=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$ENGINE_CONTAINER" 2>/dev/null) || ENGINE_VOLUME=
 [ -n "$ENGINE_VOLUME" ] || die "$ENGINE_CONTAINER does not mount /data"
+
+MAIL_KEYS=$(folder_of_volume "$MAIL_KEYS_VOLUME")
+[ -d "$MAIL_KEYS/dkim" ] || MAIL_KEYS=
+MAIL_BOXES=$(folder_of_volume "$MAIL_BOXES_VOLUME")
 
 DATE=$(TZ=$BACKUP_TZ date +%F)
 DOW=$(TZ=$BACKUP_TZ date +%u)
@@ -94,6 +100,8 @@ FP=$({
   if [ "$ENGINE_DB_OWN" = yes ]; then fingerprint_db "$ENGINE_DB_CONTAINER" "$ENGINE_DB"; fi
   fingerprint_volume "$HUB_VOLUME" "$ALPINE"
   fingerprint_engine_volume "$ENGINE_VOLUME" "$ALPINE"
+  if [ -n "$MAIL_KEYS" ]; then fingerprint_folder "$MAIL_KEYS" dkim; fi
+  if [ -n "$MAIL_BOXES" ]; then fingerprint_folder "$MAIL_BOXES" .; fi
 } | sha256sum | cut -d' ' -f1) || FP=
 if [ -n "$FP" ] && [ "$DOW" != 7 ] && [ "$FP" = "$(cat "$FP_FILE" 2>/dev/null || true)" ] &&
   { [ "$OFFSITE" = yes ] || [ -n "$(local_sets)" ]; }; then
@@ -117,6 +125,10 @@ VOL_BYTES=$(docker run --rm --network none -v "$HUB_VOLUME:/v:ro" "$ALPINE" du -
 EST=$((EST + VOL_BYTES))
 VOL_BYTES=$(docker run --rm --network none -v "$ENGINE_VOLUME:/v:ro" "$ALPINE" du -sb /v | cut -f1) || die "cannot measure $ENGINE_VOLUME"
 EST=$((EST + VOL_BYTES))
+if [ -n "$MAIL_BOXES" ]; then
+  VOL_BYTES=$(du -sb "$MAIL_BOXES" 2>/dev/null | cut -f1) || true # a mail that is taken away meanwhile is no fault
+  EST=$((EST + ${VOL_BYTES:-0}))
+fi
 [ "$OFFSITE" = yes ] || prune_local $((LOCAL_KEEP - 1)) # the new one makes it full again
 FREE=$(df -B1 --output=avail "$WORK_ROOT" | tail -1 | tr -d ' ')
 log "expected size $EST bytes, free $FREE bytes"
@@ -151,6 +163,10 @@ log "archiving engine volume $ENGINE_VOLUME"
 docker run --rm --network none -v "$ENGINE_VOLUME:/v:ro" "$ALPINE" tar -C /v -cf - secrets | seal "$SET/engine-secrets.tar"
 ENGINE_DIR=$(docker volume inspect -f '{{.Mountpoint}}' "$ENGINE_VOLUME") || die "cannot find the folder of $ENGINE_VOLUME"
 tar_engine_files "$ENGINE_DIR" | seal "$SET/engine-files.tar"
+
+at mail
+if [ -n "$MAIL_KEYS" ]; then tar_folder "$MAIL_KEYS" dkim | seal "$SET/mail-keys.tar"; fi
+if [ -n "$MAIL_BOXES" ]; then tar_folder "$MAIL_BOXES" . | seal "$SET/mail-boxes.tar"; fi
 
 at check
 # Split anything over 90 MB for GitHub, then write the manifest over the final part files and check it.
