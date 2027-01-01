@@ -119,7 +119,7 @@ class Script(unittest.TestCase):
             self.assertEqual(self.run_it(*args, **more)[:2], (2, ""), args)
 
     def test_the_workflow_offers_both(self):
-        self.assertIn("coupon-look, coupon-make]", WORKFLOW)
+        self.assertIn("coupon-look, coupon-make", WORKFLOW)
         self.assertIn("coupon-look | coupon-make) file=tester_coupon.sh ACTION=${ACTION#coupon-} ;;", WORKFLOW)
         self.assertIn("default_transaction_read_only", SOURCE)
 

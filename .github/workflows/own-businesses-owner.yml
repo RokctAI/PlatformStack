@@ -11,6 +11,8 @@ name: Own businesses owner
 #    run-seconds (run_seconds.sh) only looks: how many seconds of a Stick's answer are the AI and how many our own server.
 #    failed-tools (failed_tools.sh) only looks: why tools of Sticks failed, and what the plans' lists leave out of his businesses.
 #    coupon-look and coupon-make (tester_coupon.sh): the one free coupon for somebody who tries Sticks until 18 January 2027.
+#    helios-look only looks; helios-add puts Helios Foundry, which he signed up himself, among his own businesses, with him as an owner
+#    (own_business_helios.sh; Ray 2027-01-01); helios-take-back is the way back.
 #  - code: the scripts on a made-up hub, for pull requests that change them.
 on:
   pull_request:
@@ -20,16 +22,17 @@ on:
             "platform/scripts/settings_after_clean_start.sh", "platform/scripts/tests/test_settings_after_clean_start.py",
             "platform/scripts/payfast_card_test.sh", "platform/scripts/tests/test_payfast_card_test.py",
             "platform/scripts/tester_coupon.sh", "platform/scripts/tests/test_tester_coupon.py",
+            "platform/scripts/own_business_helios.sh", "platform/scripts/tests/test_own_business_helios.py",
             "platform/scripts/run_seconds.sh", "platform/scripts/tests/test_run_seconds.py",
             "platform/scripts/failed_tools.sh", "platform/scripts/tests/test_failed_tools.py"]
   workflow_dispatch:
     inputs:
       action:
-        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks; settings-look only names settings; card-look and card-after only look at card payments; coupon-look and coupon-make are for the one tester's coupon; run-seconds only adds up the seconds of a Stick's answers; failed-tools only looks at why tools failed"
+        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks; settings-look only names settings; card-look and card-after only look at card payments; coupon-look and coupon-make are for the one tester's coupon; run-seconds only adds up the seconds of a Stick's answers; failed-tools only looks at why tools failed; helios-look only looks, helios-add puts Helios Foundry among his own businesses and helios-take-back takes it off again"
         required: true
         default: look
         type: choice
-        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free, run-seconds, failed-tools, coupon-look, coupon-make]
+        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free, run-seconds, failed-tools, coupon-look, coupon-make, helios-look, helios-add, helios-take-back]
 
 permissions:
   contents: read
@@ -56,10 +59,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh platform/scripts/own_sticks_count.sh platform/scripts/settings_after_clean_start.sh platform/scripts/payfast_card_test.sh platform/scripts/tester_coupon.sh platform/scripts/run_seconds.sh platform/scripts/failed_tools.sh
+      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh platform/scripts/own_sticks_count.sh platform/scripts/settings_after_clean_start.sh platform/scripts/payfast_card_test.sh platform/scripts/tester_coupon.sh platform/scripts/run_seconds.sh platform/scripts/failed_tools.sh platform/scripts/own_business_helios.sh
       - run: python3 platform/scripts/tests/test_tester_coupon.py -v
       - run: python3 platform/scripts/tests/test_payfast_card_test.py -v
       - run: python3 platform/scripts/tests/test_own_businesses_owner.py -v
+      - run: python3 platform/scripts/tests/test_own_business_helios.py -v
       - run: python3 platform/scripts/tests/test_own_sticks_count.py -v
         env:
           HUB_CHECK_PG_PORT: "5432"
@@ -130,6 +134,7 @@ jobs:
           run-seconds) file=run_seconds.sh ACTION= ;;
           failed-tools) file=failed_tools.sh ACTION= ;;
           coupon-look | coupon-make) file=tester_coupon.sh ACTION=${ACTION#coupon-} ;;
+          helios-look | helios-add | helios-take-back) file=own_business_helios.sh ACTION=${ACTION#helios-} ;;
           *) exit 2 ;;
           esac
           admin_login
