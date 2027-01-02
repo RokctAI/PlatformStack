@@ -41,12 +41,22 @@ class Store:
     def __init__(self):
         self.key, self.log, self.listed = None, [], ["home"]
         self.business = [{"name": "hf", "company": "Helios Foundry"}, {"name": "acme", "company": "Acme"}]
-        self.subs = [{"business": "hf", "plan": "Ultra (Monthly)", "status": "Active"}]
+        self.subs = [{"name": "S1", "business": "hf", "plan": "Ultra (Monthly)", "status": "Active", "applied_voucher": "GIFT", "trial_ends_on": "2027-01-18"}]
+        self.coupons = [{"name": "GIFT", "voucher_type": "Free Access", "until_ended": 0, "is_active": 1, "plans": "Ultra"},
+                        {"name": "SP-OWN-BUSINESSES", "voucher_type": "Free Access", "until_ended": 1, "is_active": 1, "plans": "LMS\nUltra"}]
+        self.events, self.paid = [], []
         self.single, self.shops = {"hf": {"disable_signup": 1}, "acme": {"disable_signup": 1}}, {}
         self.people = {k: {e: {"name": e, "enabled": 1, "roles": [ADMIN, OWNER]}} for k, e in (("hf", HIS), ("acme", "hello@acme.example"))}
 
     def rows_of(self, doctype):
-        return [dict(r) for r in {"Business": self.business, "Company Subscription": self.subs}[doctype]]
+        return [dict(r) for r in {"Business": self.business, "Company Subscription": self.subs, "Subscription Voucher": self.coupons,
+                                       "Lifecycle Event": self.events, "PayFast Signup": self.paid, "Play Purchase": []}[doctype]]
+
+    def change(self, _doctype, name, values):
+        next(r for r in self.subs if r["name"] == name).update(values)
+
+    def insert(self, _doctype, row):
+        self.events.append(row)
 
     def get(self, _doctype, _name):
         return self.single.get(self.key)
@@ -157,6 +167,36 @@ class Helios(unittest.TestCase):
         self.assertEqual((rc, self.s.listed, self.s.people), (0, ["home"], Store().people), said)
         self.assertIn("already so", self.go("take-back")[1])
 
+    def test_free_until_he_ends_it_and_the_way_back(self):
+        self.go("add")
+        before = copy.deepcopy(self.s.subs)
+        rc, said = self.go("free")
+        self.assertEqual((rc, self.s.subs), (0, [dict(before[0], applied_voucher="SP-OWN-BUSINESSES", trial_ends_on=None)]), said)
+        self.assertIn("free until he ends it: no, its last free day: 2027-01-18\nafter:\nfree until he ends it: yes, its last free day: none", said)
+        self.assertNotIn("SP-OWN", said)
+        self.assertEqual((self.go("free")[0], len(self.s.events)), (0, 1))
+        rc, said = self.go("free-back")
+        self.assertEqual((rc, self.s.subs), (0, before), said)
+        self.assertIn("already so", self.go("free-back")[1])
+
+    def test_free_stops_before_a_change_when_something_is_not_as_expected(self):
+        def not_his(s): s.listed.remove("hf")
+        def canceled(s): s.subs[0]["status"] = "Canceled"
+        def somebody_pays(s): s.paid.append({"name": "p", "subscription": "S1", "payfast_token": "t"})
+        def billed(s): s.subs[0]["next_billing_date"] = "2027-02-01"
+        def no_coupon(s): s.coupons.pop()
+        def coupon_off(s): s.coupons[1]["is_active"] = 0
+        def other_plan(s): s.coupons[1]["plans"] = "LMS"
+        def two_plans(s): s.subs.append(dict(s.subs[0], name="S2"))
+        for case in (not_his, canceled, somebody_pays, billed, no_coupon, coupon_off, other_plan, two_plans):
+            with self.subTest(case.__name__):
+                self.setUp()
+                self.go("add")
+                case(self.s)
+                before, self.opened[:] = copy.deepcopy((self.s.subs, self.s.events)), []
+                rc, said = self.go("free")
+                self.assertEqual((rc, (self.s.subs, self.s.events), self.opened), (1, before, [False]), said)
+
     def test_anything_unexpected_stops_it_before_a_change(self):
         def none_is_called_so(s): s.business[0]["company"] = "My Helios"
         def two_are_called_so(s): s.business[1]["company"] = "helios two"
@@ -208,7 +248,7 @@ class Script(unittest.TestCase):
         for args, more in ((("give",), {}), (("add", "acme"), {}), (("add",), {"hold": True}), (("add",), {"switch": "phase=running\n"})):
             self.assertEqual(self.run_it(*args, **more), (2, ""))
         self.assertIn("default_transaction_read_only%3Don", SOURCE)
-        self.assertIn("helios-look | helios-add | helios-take-back) file=own_business_helios.sh ACTION=${ACTION#helios-} ;;", WORKFLOW)
+        self.assertIn("helios-look | helios-add | helios-take-back | helios-free | helios-free-back) file=own_business_helios.sh ACTION=${ACTION#helios-} ;;", WORKFLOW)
 
 
 if __name__ == "__main__":
