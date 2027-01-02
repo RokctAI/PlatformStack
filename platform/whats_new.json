@@ -108,6 +108,11 @@
           "text": "Start a private chat for a side topic. End it and it is deleted, or it goes by itself after a day.",
           "way": "Home, the plus, Private chat, Start",
           "who": "everyone", "apps": {"sticks": "1.2.59"}
+        },
+        {
+          "text": "Ask your chief of staff to change what a Stick does. One card shows what is new, and one yes changes it.",
+          "way": "Home, tap your chief of staff, ask",
+          "who": "owner", "apps": {"sticks": ""}
         }
       ]
     }
