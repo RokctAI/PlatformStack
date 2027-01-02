@@ -7,9 +7,12 @@
 #   look       changes nothing, on a read-only connection: is there one Helios, who owns it, and how he stands there; its plan,
 #              whether strangers can sign up there, and what the Sticks engine holds of it
 #   add        the same look first; then puts it on his list with him as an owner, and looks again
+#   free       moves its plan to the coupon of his other businesses: free until he ends it, no last free day (Ray 2027-01-02: "Move
+#              Helios to free until can pay like my other businesses"). The plan itself and what it holds stay as they are.
+#   free-back  the way back: the coupon and the last free day that it had before
 #   take-back  the way back: takes it off his list and his account out of it; the owner it was signed up with stays
 # One business only: the one whose company name begins with "Helios". With none, or more than one, nothing is changed. No
-# password, plan or other account changes. Safe to repeat.
+# password or other account changes, and no plan is swapped or charged. Safe to repeat.
 # Exit: 0 fine, 1 stopped (the last line says why), 2 refused before anything was looked at.
 # The run logs are public: yes/no, counts and the name of the plan only, never an email, an address or an error's text.
 set -uo pipefail
@@ -25,7 +28,7 @@ refuse() {
 }
 
 [ $# -le 1 ] || refuse "one action at a time"
-case "$mode" in look | add | take-back) ;; *) refuse "the action is look, add or take-back" ;; esac
+case "$mode" in look | add | take-back | free | free-back) ;; *) refuse "the action is look, add, take-back, free or free-back" ;; esac
 cd "$ROOT_DIR" 2>/dev/null || refuse "the platform folder is not there"
 # The lock of the updates (pulsar_deploy_run.sh): never beside an update, and none starts while this works.
 exec 8>"$LOCK" || refuse "cannot open the lock of the updates"
@@ -36,9 +39,13 @@ flock -n 8 || refuse "an update is running on the server"
 docker compose exec -T -u pulsar \
   -e STICKS_ENGINE_URL=http://sticks-engine:3100 -e STICKS_ENGINE_SECRET_FILE=/sticks-engine/secrets/engine_secret \
   -e STICKS_PULSAR_LISTEN=0.0.0.0:8001 app python - "$mode" <<'PY' 2>/dev/null
-import contextlib, os, sys
+import contextlib, datetime, json, os, re, sys, uuid
 
 NAME = "helios"
+SUB, COUPON, EVENT = "Company Subscription", "Subscription Voucher", "Lifecycle Event"
+OWN_COUPON = "SP-OWN-BUSINESSES"  # control fleet lib/own_businesses.py
+MOVED = ("applied_voucher", "trial_ends_on", "modified", "modified_by")
+SAID = "On the coupon of the owner's own businesses"
 
 
 def yes(value):
@@ -104,6 +111,69 @@ def plan_of(store, key):
     return "%d subscriptions" % sub if isinstance(sub, int) else "%s, %s" % (sub.get("plan"), sub.get("status"))
 
 
+def on(value):
+    return str(value or "0") not in ("0", "", "False")
+
+
+def coupon_of(store, code):
+    rows = [c for c in store.rows_of(COUPON) if code and code in (c["name"], c.get("voucher_code"))]
+    return rows[0] if len(rows) == 1 else None
+
+
+def until_ended(coupon):
+    return bool(coupon) and coupon.get("voucher_type") == "Free Access" and on(coupon.get("until_ended"))
+
+
+def free_now(store, key):
+    """(is its plan free until he ends it, its last free day), and prints both."""
+    from pulsar import platform_workspaces as pw, tenancy
+    sub = subscription_of(store, key)
+    if isinstance(sub, int):
+        raise Halt("one subscription was expected")
+    with tenancy.use(pw.home()):
+        free = until_ended(coupon_of(store, sub.get("applied_voucher")))
+    day = str(sub.get("trial_ends_on") or "")[:10]
+    print("free until he ends it: %s, its last free day: %s" % (yes(free), day or "none"))
+    return sub, free and not day
+
+
+def set_free(store, sub, to, day, said, detail):
+    """Only these two fields, and the note that says what stood there."""
+    store.change(SUB, sub["name"], {"applied_voucher": to, "trial_ends_on": day})
+    store.insert(EVENT, {
+        "name": uuid.uuid4().hex[:10], "subscription": sub["name"], "kind": "Extend", "from_state": sub.get("status") or "",
+        "to_state": sub.get("status") or "", "at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "actor": "own-business-helios",
+        "reason": said, "detail": json.dumps(detail, sort_keys=True)})
+
+
+def free(store, key, back):
+    """Moves it, after every look that can say no."""
+    from pulsar import platform_workspaces as pw, tenancy
+    sub = subscription_of(store, key)
+    with tenancy.use(pw.home()):
+        if back:
+            notes = [e for e in store.rows_of(EVENT) if e.get("subscription") == sub["name"] and e.get("reason") == SAID]
+            if not notes:
+                raise Halt("there is no note of what it had before")
+            was = json.loads(max(notes, key=lambda e: str(e.get("at")))["detail"])
+            return lambda store: set_free(store, sub, was["coupon"], was["last_free_day"], "Back on the coupon it had before", {})
+        own = coupon_of(store, OWN_COUPON)
+        if not until_ended(own) or not on(own.get("is_active")):
+            raise Halt("the coupon of his other businesses was not found as it should be")
+        plans = [re.sub(r"\s*\((Monthly|Yearly)\)\s*$", "", p.strip()) for p in re.split(r"[\n,]", str(own.get("plans") or "")) if p.strip()]
+        if plans and re.sub(r"\s*\((Monthly|Yearly)\)\s*$", "", str(sub.get("plan"))) not in plans:
+            raise Halt("that coupon is not for its plan")
+        if sub.get("status") != "Active":
+            raise Halt("its plan is not active")
+        paid = [r for r in store.rows_of("PayFast Signup") if r.get("subscription") == sub["name"] and (
+            r.get("payfast_token") or r.get("state") in ("Paid", "Provisioning"))]
+        paid += [r for r in store.rows_of("Play Purchase") if r.get("subscription") == sub["name"]]
+        if paid or sub.get("next_billing_date"):
+            raise Halt("somebody pays for it")
+        detail = {"coupon": sub.get("applied_voucher"), "last_free_day": str(sub.get("trial_ends_on") or "")[:10] or None}
+        return lambda store: set_free(store, sub, own["name"], None, SAID, detail)
+
+
 def door(store, key):
     """(can strangers sign up there, its approved shops)."""
     from pulsar import tenancy
@@ -149,17 +219,36 @@ def main(mode, open_hub=open_hub):
     begun = False
     try:
         with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
-            from pulsar import engine_spaces, platform_workspaces as pw
+            from pulsar import engine_spaces, platform_workspaces as pw, tenancy
             store = open_hub(False)  # the first look can't write, whatever comes after it
             admin = pw.own_admin()
             known = bool(admin) and pw.is_admin(store, admin)
         if not known:
             raise Halt("the platform's own administrator was not found")
         key, mine, owner, listed = look(store, admin)
+        if mode in ("look", "free", "free-back"):
+            sub, is_free = free_now(store, key)
         if mode == "look":
             doors(store, key)
             print("nothing changed, this only looked")
             return 0
+        if mode in ("free", "free-back"):
+            if is_free == (mode == "free"):
+                print("already so, nothing changed")
+                return 0
+            if not listed:
+                raise Halt("it is not among his own businesses")
+            move = free(store, key, mode == "free-back")
+            with contextlib.redirect_stdout(sys.stderr):
+                store = open_hub(True)
+                begun = True
+                with tenancy.use(pw.home()):
+                    move(store)
+            print("after:")
+            now, is_free = free_now(store, key)
+            kept = {k: v for k, v in now.items() if k not in MOVED} == {k: v for k, v in sub.items() if k not in MOVED}
+            print("everything else of its plan as before: %s" % yes(kept))
+            return 0 if kept and is_free == (mode == "free") else 1
         if (owner and listed) if mode == "add" else not (mine or listed):
             print("already so, nothing changed")
             return 0

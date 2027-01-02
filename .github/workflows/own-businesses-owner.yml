@@ -16,6 +16,7 @@ name: Own businesses owner
 #    coupon-look and coupon-make (tester_coupon.sh): the one free coupon for somebody who tries Sticks until 18 January 2027.
 #    helios-look only looks; helios-add puts Helios Foundry, which he signed up himself, among his own businesses, with him as an owner
 #    (own_business_helios.sh; Ray 2027-01-01); helios-take-back is the way back.
+#    helios-free makes its plan free until he ends it, like his other businesses (Ray 2027-01-02); helios-free-back puts back what it had.
 #  - code: the scripts on a made-up hub, for pull requests that change them.
 on:
   pull_request:
@@ -34,11 +35,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks; settings-look only names settings; card-look and card-after only look at card payments; card-limits only looks which of his businesses the plans' limits would count for; coupon-look and coupon-make are for the one tester's coupon; run-seconds only adds up the seconds of a Stick's answers; failed-tools only looks at why tools failed; github-look only looks at which GitHub accounts are connected; lessons-look only looks whether the server can open Supacharge's lessons; accounts-look only counts the Sticks' accounts; helios-look only looks, helios-add puts Helios Foundry among his own businesses and helios-take-back takes it off again"
+        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks; settings-look only names settings; card-look and card-after only look at card payments; card-limits only looks which of his businesses the plans' limits would count for; coupon-look and coupon-make are for the one tester's coupon; run-seconds only adds up the seconds of a Stick's answers; failed-tools only looks at why tools failed; github-look only looks at which GitHub accounts are connected; lessons-look only looks whether the server can open Supacharge's lessons; accounts-look only counts the Sticks' accounts; helios-look only looks, helios-add puts Helios Foundry among his own businesses and helios-take-back takes it off again; helios-free makes its plan free until he ends it, like his other businesses, and helios-free-back puts back what it had"
         required: true
         default: look
         type: choice
-        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free, card-limits, run-seconds, failed-tools, github-look, lessons-look, accounts-look, coupon-look, coupon-make, helios-look, helios-add, helios-take-back]
+        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free, card-limits, run-seconds, failed-tools, github-look, lessons-look, accounts-look, coupon-look, coupon-make, helios-look, helios-add, helios-take-back, helios-free, helios-free-back]
 
 permissions:
   contents: read
@@ -154,7 +155,7 @@ jobs:
           lessons-look) file=lessons_look.sh ACTION= ;;
           accounts-look) file=stick_accounts_look.sh ACTION= ;;
           coupon-look | coupon-make) file=tester_coupon.sh ACTION=${ACTION#coupon-} ;;
-          helios-look | helios-add | helios-take-back) file=own_business_helios.sh ACTION=${ACTION#helios-} ;;
+          helios-look | helios-add | helios-take-back | helios-free | helios-free-back) file=own_business_helios.sh ACTION=${ACTION#helios-} ;;
           *) exit 2 ;;
           esac
           admin_login
