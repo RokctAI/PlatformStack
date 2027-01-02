@@ -59,11 +59,12 @@ class Hub:
 
     def run(self, mode):
         fx = types.ModuleType("pulsar.sdk_fx_v16")
+        fx.conf, fx._reg = {"app_role": "control"}, lambda: types.SimpleNamespace(store=types.SimpleNamespace(get=lambda *a: None))
         fx.cint, fx.getdate, fx.get_all = int, lambda d=None: datetime.date.fromisoformat(d[:10]) if d else datetime.date(2026, 12, 28), self.get_all
         fx.get_doc = lambda doctype, name: self.rows.get(name) or Row(trial_period_days=7)
-        fx.db = types.SimpleNamespace(get_value=lambda *a, **k: {"status": "Active", "plan": "Basic (Monthly)", "next_billing_date": "2027-01-28"})
+        fx.db = types.SimpleNamespace(has_column=lambda *a: True, get_value=lambda *a, **k: {"status": "Active", "plan": "Basic (Monthly)", "next_billing_date": "2027-01-28"})
         mods = {"pulsar.sdk_fx_v16": fx}
-        for name, parts in {"http_api": {"as_administrator": lambda reg: contextlib.nullcontext()},
+        for name, parts in {"http_api": {"as_administrator": lambda reg: contextlib.nullcontext(), "USER_DOCTYPE": "User", "is_stick_account": lambda row: False},
                             "platform_workspaces": {"home": lambda: "home"}, "tenancy": {"PLATFORM": "p", "use": lambda key: contextlib.nullcontext()},
                             **self.mods}.items():
             mods["pulsar." + name] = types.ModuleType(name)
@@ -135,8 +136,8 @@ class CardTest(unittest.TestCase):
         self.no_secret(text)
 
     def test_limits_says_which_of_his_businesses_would_have_one(self):
-        subs = {"cortex": {"status": "Active", "applied_voucher": "OWN"}, "h1": {"status": "Active", "applied_voucher": "GIFT", "trial_ends_on": "2027-01-18"},
-                "sunny": {"status": "Active", "applied_voucher": "GIFT"},
+        subs = {"cortex": {"name": "C", "status": "Active", "applied_voucher": "OWN"}, "h1": {"name": "H", "status": "Active", "applied_voucher": "GIFT", "trial_ends_on": "2027-01-18"},
+                "sunny": {"name": "N", "status": "Active", "applied_voucher": "GIFT"},
                 "supacharge": {"name": "S", "status": "Canceled", "applied_voucher": "OWN", "lifecycle_state": "Lapsed", "next_transition_at": "2027-01-04 01:00:00"}}
         hub = Hub()
         hub.store = types.SimpleNamespace(get=lambda *a: {"settings_apply_mode": "log-only"}, rows_of=lambda d: [
@@ -146,12 +147,13 @@ class CardTest(unittest.TestCase):
                     "tenant_hosts": {"BUSINESS_DOCTYPE": "Business"}}
         hub.parts = {"coupons": types.SimpleNamespace(find=lambda c: c, is_until_ended=lambda c: c == "OWN"),
                      "settings": types.SimpleNamespace(site_state=lambda sub: (False, None, {}), credits_a_month=lambda store, sub, plan, h: None if sub["applied_voucher"] == "OWN" else 3000)}
-        hub.get_all = lambda doctype, **kw: [{"at": "2026-12-28 01:00:00", "from_state": "Active", "to_state": "Canceled", "reason": "ann@x said so", "actor": "ann@x"},
+        hub.get_all = lambda doctype, **kw: [{"creation": "2026-12-28 01:00:00", "owner": "ann@x", "data": '{"changed": [["status", "Active", "Canceled"], ["plan", "a", "b"]]}'}
+                                             ] if doctype == "Version" else [{"at": "2026-12-28 01:00:00", "from_state": "Active", "to_state": "Canceled", "reason": "ann@x said so", "actor": "ann@x"},
                                              {"at": "2026-12-28 02:00:00", "from_state": "", "to_state": "Lapsed", "reason": "subscription Canceled", "actor": "scheduler"}]
         code, text = hub.run("limits")
         self.assertEqual(code, 0)
         for words in ("2026-12-28 01:00: Active to Canceled, by a person\n", "- to Lapsed, by the clock, subscription Canceled",
-                      "stage: Lapsed since no day, next step on 2027-01-04", "limits count now: no", "cortex: its plan is found: yes, Active, free until he ends it: yes, its last free day: none, would have a limit: no",
+                      "2026-12-28 01:00, changed by a person: status Active to Canceled, plan", "knows the field for it: yes", "stage: Lapsed since no day, next step on 2027-01-04", "limits count now: no", "cortex: its plan is found: yes, Active, free until he ends it: yes, its last free day: none, would have a limit: no",
                       "polaris: its plan is found: no, no status", "helios: its plan is found: yes, Active, free until he ends it: no, its last free day: 2027-01-18, would have a limit: yes",
                       "other businesses: 1, with a limit: 1"):
             self.assertIn(words, text)

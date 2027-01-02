@@ -39,7 +39,7 @@ exec 8>"${CARD_TEST_LOCK:-/run/rokct-deploy.lock}" || stop "cannot open the lock
 flock -n 8 || stop "an update is running on the server"
 
 docker compose exec -T -u pulsar app python - "$mode" <<'PY' 2>/dev/null
-import contextlib, importlib, os, sys
+import contextlib, importlib, json, os, sys
 from datetime import timedelta
 
 PLAN, DAYS = "Basic", 45
@@ -147,6 +147,13 @@ def free(fx, lib):
         print("  those with nothing behind them began on: %s" % ", ".join(sorted(days)[:20]))
 
 
+def who(account):
+    """What kind of account it is, never which."""
+    from pulsar import http_api, sdk_fx_v16 as fx
+    row = fx._reg().store.get(http_api.USER_DOCTYPE, account) if account else None
+    return "a Stick" if row and http_api.is_stick_account(row) else "the system" if account in (None, "", "Administrator", "Guest") else "a person"
+
+
 def stands(fx, settings, sub):
     """Since when, by which part of the hub, and what follows by itself, for a plan that isn't open. Days and the hub's own fixed words only."""
     moves = [e for e in fx.get_all("Lifecycle Event", filters={"subscription": sub["name"]}, fields=["at", "from_state", "to_state", "reason", "actor"],
@@ -156,6 +163,12 @@ def stands(fx, settings, sub):
         print("    %s: %s to %s, by %s%s" % (str(e.get("at"))[:16], e.get("from_state") or "-", e.get("to_state") or "-",
               "the clock" if e.get("actor") in ("scheduler", "system") else "a person" if "@" in str(e.get("actor")) else e.get("actor") or "nobody named",
               ", " + known if known in REASONS or known.startswith("subscription ") else ""))
+    for v in sorted(fx.get_all("Version", filters={"ref_doctype": "Company Subscription", "docname": sub["name"]}, fields=["creation", "owner", "data"],
+                               limit_page_length=0), key=lambda v: str(v.get("creation") or ""))[-8:]:
+        told = json.loads(v.get("data") or "{}").get("changed") or []
+        print("    %s, changed by %s: %s" % (str(v.get("creation"))[:16], who(v.get("owner")), ", ".join(
+            "status %s to %s" % (c[1], c[2]) if c[0] == "status" else str(c[0]) for c in told if isinstance(c, (list, tuple)) and len(c) > 2) or "nothing named"))
+    print("    last written by: %s" % who(sub.get("modified_by")))
     print("    stage: %s since %s, next step on %s, made on %s, changed last on %s, read only now: %s" % (
         sub.get("lifecycle_state") or "none", *(str(sub.get(k) or "no day")[:10] for k in ("state_entered_at", "next_transition_at", "creation", "modified")),
         yes(settings.site_state(sub)[0])))
@@ -169,6 +182,9 @@ def limits(fx, lib, store):
     print("the plans' limits count now: %s" % yes(hub.get("settings_apply_mode") == "enforce"))
     with tenancy.use(tenancy.PLATFORM):
         names = {r["name"]: str(r.get("company") or "") for r in store.rows_of(tenant_hosts.BUSINESS_DOCTYPE) if not r.get("disabled")}
+    print("the hub counts days for late plans: %s, knows the field for it: %s, steps written down in all: %d" % (
+        yes(fx.conf.get("app_role") == "control"), yes(fx.db.has_column("Company Subscription", "lifecycle_state")),
+        len(fx.get_all("Lifecycle Event", fields=["name"], limit_page_length=0))))
     others = limited = 0
     for key in sorted(k for k in names if business_plan.covers(k)):
         found = business_plan._reader(store, key)
@@ -183,7 +199,7 @@ def limits(fx, lib, store):
         print("%s: its plan is found: %s, %s, free until he ends it: %s, its last free day: %s, would have a limit: %s" % (
             own, yes(sub), (sub or {}).get("status") or "no status", yes(coupon and coupons.is_until_ended(coupon)),
             str((sub or {}).get("trial_ends_on") or "none")[:10], yes(most is not None)))
-        if sub and sub.get("status") != "Active":
+        if sub:
             stands(fx, settings, sub)
     print("other businesses: %d, with a limit: %d" % (others, limited))
 
