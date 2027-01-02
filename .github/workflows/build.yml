@@ -283,6 +283,17 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Extract version: $VERSION"
 
+      # Every update says what it brings people (Ray 2026-12-28), or that there is nothing to see: platform/whats_new.json.
+      # Nobody cuts Sunday's own build, so there it is a warning.
+      - name: What's new says what this update brings
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python3 docker-context/platform/scripts/whats_new_check.py --for "$VERSION" || {
+            [ "$GITHUB_EVENT_NAME" = schedule ] || exit 1
+            python3 docker-context/platform/scripts/whats_new_check.py
+          }
+
       - name: Confirm Database Readiness
         run: |
           timeout 30s bash -c "until pg_isready -h 127.0.0.1 -p 5432 -U postgres; do echo 'Waiting for PostgreSQL...'; sleep 2; done"
@@ -299,6 +310,7 @@ jobs:
           set -eu
           FETCH=1 PULSAR_SRC="$PWD/pulsar-src" PULSAR_STAGE_ONLY="$PWD/pulsar-stage" \
             bash docker-context/platform/scripts/build_ecosystem.sh
+          python3 docker-context/platform/scripts/whats_new_check.py --sdks pulsar-stage/sdk
           # the core commit goes into the image (PULSAR_COMMIT) so every error names the code it ran
           echo "core_sha=$(git -C pulsar-src/core rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
 
