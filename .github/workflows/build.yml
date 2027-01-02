@@ -314,7 +314,7 @@ jobs:
         id: engine_pin
         env:
           GIT_TOKEN: ${{ secrets.MONOREPO_PAT || github.token }}
-          STICKS_SERVER_REF: 366f550c9964d84be06a3529ca18c9877ec84c03  # sticks-server v1.38.0
+          STICKS_SERVER_REF: 721395721ab2972935a50a8b30f83bee3080d6d6  # sticks-server v1.39.0
         run: |
           set -eu
           owner="${GITHUB_REPOSITORY%%/*}"

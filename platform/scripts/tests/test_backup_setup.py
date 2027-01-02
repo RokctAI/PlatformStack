@@ -29,7 +29,7 @@ from test_backup_whole import BACKUP, DOCKER, ROOT, MadeUpServer
 
 WRAPPER = (ROOT / "platform/scripts/pulsar_deploy_run.sh").read_text(encoding="utf-8")
 PASSWORD, TOKEN, CUSTOMER = "a long pass phrase", "ghp_madeuptoken123", "customer Thandi Example"
-FILES = ("install.sh", "lib.sh", "backup.sh", "restore_test.sh", "look.sh", "backupkit.py")
+FILES = ("install.sh", "lib.sh", "backup.sh", "restore_test.sh", "look.sh", "rest.sh", "backupkit.py")
 
 
 class Refuses(http.server.BaseHTTPRequestHandler):

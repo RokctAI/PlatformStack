@@ -70236,3 +70236,1003 @@
 2027-01-01 19:44:12,647 - ERROR - ❌ HTTP Error generating AI doc for Directory using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
 
 2027-01-01 19:44:12,647 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_tour-app_tour_vector.md <- .shared-workflows/templates/tour-app/tour_vector.dart
+2027-01-01 21:27:57,330 - INFO - Detected stacks: dart, frappe for /home/runner/work/PlatformStack/PlatformStack
+2027-01-01 21:27:57,338 - INFO - Auto-creating missing documentation for: platform/backup/backupkit.py
+2027-01-01 21:27:57,385 - INFO - Auto-created missing doc: frappe/docs/api/platform_backup_backupkit.md <- platform/backup/backupkit.py
+2027-01-01 21:27:57,385 - INFO - Auto-creating missing documentation for: platform/backup/test_backupkit.py
+2027-01-01 21:27:57,386 - INFO - Auto-created missing doc: frappe/docs/api/platform_backup_test_backupkit.md <- platform/backup/test_backupkit.py
+2027-01-01 21:27:57,386 - INFO - Auto-creating missing documentation for: platform/tests/hub_api.py
+2027-01-01 21:27:57,387 - INFO - Auto-created missing doc: frappe/docs/api/platform_tests_hub_api.md <- platform/tests/hub_api.py
+2027-01-01 21:27:57,389 - INFO - Auto-creating missing documentation for: platform/scripts/signin_smoke.py
+2027-01-01 21:27:57,419 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_signin_smoke.md <- platform/scripts/signin_smoke.py
+2027-01-01 21:27:57,420 - INFO - Auto-creating missing documentation for: platform/scripts/site_env.py
+2027-01-01 21:27:57,421 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_site_env.md <- platform/scripts/site_env.py
+2027-01-01 21:27:57,422 - INFO - Auto-creating missing documentation for: platform/scripts/log_evidence.py
+2027-01-01 21:27:57,432 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_log_evidence.md <- platform/scripts/log_evidence.py
+2027-01-01 21:27:57,433 - INFO - Auto-creating missing documentation for: platform/scripts/ingress_nginx_check.py
+2027-01-01 21:27:57,433 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_ingress_nginx_check.md <- platform/scripts/ingress_nginx_check.py
+2027-01-01 21:27:57,435 - INFO - Auto-creating missing documentation for: platform/scripts/sites.py
+2027-01-01 21:27:57,435 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_sites.md <- platform/scripts/sites.py
+2027-01-01 21:27:57,438 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_heal_unhealthy.py
+2027-01-01 21:27:57,438 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_heal_unhealthy.md <- platform/scripts/tests/test_heal_unhealthy.py
+2027-01-01 21:27:57,442 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_plant_jobs.py
+2027-01-01 21:27:57,442 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_plant_jobs.md <- platform/scripts/tests/test_plant_jobs.py
+2027-01-01 21:27:57,446 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_business_addresses.py
+2027-01-01 21:27:57,447 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_business_addresses.md <- platform/scripts/tests/test_business_addresses.py
+2027-01-01 21:27:57,449 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_engine_pin_fingerprint.py
+2027-01-01 21:27:57,449 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_engine_pin_fingerprint.md <- platform/scripts/tests/test_engine_pin_fingerprint.py
+2027-01-01 21:27:57,450 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_ingress_csp.py
+2027-01-01 21:27:57,466 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_ingress_csp.md <- platform/scripts/tests/test_ingress_csp.py
+2027-01-01 21:27:57,468 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_rakazo_delete.py
+2027-01-01 21:27:57,469 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_rakazo_delete.md <- platform/scripts/tests/test_rakazo_delete.py
+2027-01-01 21:27:57,500 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_one_site_switch.py
+2027-01-01 21:27:57,502 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_one_site_switch.md <- platform/scripts/tests/test_one_site_switch.py
+2027-01-01 21:27:57,503 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup_install.py
+2027-01-01 21:27:57,503 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup_install.md <- platform/scripts/tests/test_backup_install.py
+2027-01-01 21:27:57,504 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_plugin_oauth_env.py
+2027-01-01 21:27:57,504 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_plugin_oauth_env.md <- platform/scripts/tests/test_plugin_oauth_env.py
+2027-01-01 21:27:57,506 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_pulsar_privileges.py
+2027-01-01 21:27:57,506 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_pulsar_privileges.md <- platform/scripts/tests/test_pulsar_privileges.py
+2027-01-01 21:27:57,508 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_hub_one_container.py
+2027-01-01 21:27:57,508 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_hub_one_container.md <- platform/scripts/tests/test_hub_one_container.py
+2027-01-01 21:27:57,511 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_test_customers.py
+2027-01-01 21:27:57,512 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_test_customers.md <- platform/scripts/tests/test_test_customers.py
+2027-01-01 21:27:57,517 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup_look.py
+2027-01-01 21:27:57,518 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup_look.md <- platform/scripts/tests/test_backup_look.py
+2027-01-01 21:27:57,520 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_hub_db_backup.py
+2027-01-01 21:27:57,521 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_hub_db_backup.md <- platform/scripts/tests/test_hub_db_backup.py
+2027-01-01 21:27:57,521 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_signup_check_leaves_nothing.py
+2027-01-01 21:27:57,521 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_signup_check_leaves_nothing.md <- platform/scripts/tests/test_signup_check_leaves_nothing.py
+2027-01-01 21:27:57,523 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_own_teams.py
+2027-01-01 21:27:57,524 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_own_teams.md <- platform/scripts/tests/test_own_teams.py
+2027-01-01 21:27:57,524 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_anthropic_cost_key.py
+2027-01-01 21:27:57,524 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_anthropic_cost_key.md <- platform/scripts/tests/test_anthropic_cost_key.py
+2027-01-01 21:27:57,532 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_vps_ssh.py
+2027-01-01 21:27:57,579 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_vps_ssh.md <- platform/scripts/tests/test_vps_ssh.py
+2027-01-01 21:27:57,589 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_make_room.py
+2027-01-01 21:27:57,613 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_make_room.md <- platform/scripts/tests/test_make_room.py
+2027-01-01 21:27:57,615 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_update_tried_first.py
+2027-01-01 21:27:57,616 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_update_tried_first.md <- platform/scripts/tests/test_update_tried_first.py
+2027-01-01 21:27:57,627 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_bring_back.py
+2027-01-01 21:27:57,673 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_bring_back.md <- platform/scripts/tests/test_bring_back.py
+2027-01-01 21:27:57,679 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_guess_block.py
+2027-01-01 21:27:57,707 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_guess_block.md <- platform/scripts/tests/test_guess_block.py
+2027-01-01 21:27:57,711 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_ingress_and_compose.py
+2027-01-01 21:27:57,735 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_ingress_and_compose.md <- platform/scripts/tests/test_ingress_and_compose.py
+2027-01-01 21:27:57,738 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_tester_coupon.py
+2027-01-01 21:27:57,738 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_tester_coupon.md <- platform/scripts/tests/test_tester_coupon.py
+2027-01-01 21:27:57,740 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_failed_tools.py
+2027-01-01 21:27:57,741 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_failed_tools.md <- platform/scripts/tests/test_failed_tools.py
+2027-01-01 21:27:57,745 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_own_businesses_owner.py
+2027-01-01 21:27:57,746 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_own_businesses_owner.md <- platform/scripts/tests/test_own_businesses_owner.py
+2027-01-01 21:27:57,748 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_own_businesses.py
+2027-01-01 21:27:57,773 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_own_businesses.md <- platform/scripts/tests/test_own_businesses.py
+2027-01-01 21:27:57,775 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_site_mail.py
+2027-01-01 21:27:57,775 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_site_mail.md <- platform/scripts/tests/test_site_mail.py
+2027-01-01 21:27:57,785 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_cold.py
+2027-01-01 21:27:57,786 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_cold.md <- platform/scripts/tests/test_cold.py
+2027-01-01 21:27:57,787 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_hub_mail_kept.py
+2027-01-01 21:27:57,787 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_hub_mail_kept.md <- platform/scripts/tests/test_hub_mail_kept.py
+2027-01-01 21:27:57,801 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_fresh_start.py
+2027-01-01 21:27:57,801 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_fresh_start.md <- platform/scripts/tests/test_fresh_start.py
+2027-01-01 21:27:57,810 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_one_site_rehearsal.py
+2027-01-01 21:27:57,811 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_one_site_rehearsal.md <- platform/scripts/tests/test_one_site_rehearsal.py
+2027-01-01 21:27:57,813 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_run_seconds.py
+2027-01-01 21:27:57,816 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_run_seconds.md <- platform/scripts/tests/test_run_seconds.py
+2027-01-01 21:27:57,821 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_engine_db_move.py
+2027-01-01 21:27:57,821 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_engine_db_move.md <- platform/scripts/tests/test_engine_db_move.py
+2027-01-01 21:27:57,824 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_ready_answers.py
+2027-01-01 21:27:57,825 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_ready_answers.md <- platform/scripts/tests/test_ready_answers.py
+2027-01-01 21:27:57,829 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_own_business_helios.py
+2027-01-01 21:27:57,829 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_own_business_helios.md <- platform/scripts/tests/test_own_business_helios.py
+2027-01-01 21:27:57,831 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_settings_after_clean_start.py
+2027-01-01 21:27:57,831 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_settings_after_clean_start.md <- platform/scripts/tests/test_settings_after_clean_start.py
+2027-01-01 21:27:57,833 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_signin_smoke.py
+2027-01-01 21:27:57,833 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_signin_smoke.md <- platform/scripts/tests/test_signin_smoke.py
+2027-01-01 21:27:57,855 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_one_update_at_a_time.py
+2027-01-01 21:27:57,905 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_one_update_at_a_time.md <- platform/scripts/tests/test_one_update_at_a_time.py
+2027-01-01 21:27:57,907 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_admin_password.py
+2027-01-01 21:27:57,907 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_admin_password.md <- platform/scripts/tests/test_admin_password.py
+2027-01-01 21:27:57,909 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_sites.py
+2027-01-01 21:27:57,932 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_sites.md <- platform/scripts/tests/test_sites.py
+2027-01-01 21:27:57,936 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup_whole.py
+2027-01-01 21:27:57,937 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup_whole.md <- platform/scripts/tests/test_backup_whole.py
+2027-01-01 21:27:57,946 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_ingress_businesses.py
+2027-01-01 21:27:57,970 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_ingress_businesses.md <- platform/scripts/tests/test_ingress_businesses.py
+2027-01-01 21:27:57,974 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_rakazo_archive.py
+2027-01-01 21:27:57,974 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_rakazo_archive.md <- platform/scripts/tests/test_rakazo_archive.py
+2027-01-01 21:27:57,978 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_payfast_card_test.py
+2027-01-01 21:27:57,978 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_payfast_card_test.md <- platform/scripts/tests/test_payfast_card_test.py
+2027-01-01 21:27:57,980 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup.py
+2027-01-01 21:27:57,980 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup.md <- platform/scripts/tests/test_backup.py
+2027-01-01 21:27:57,983 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup_skip_unchanged.py
+2027-01-01 21:27:57,983 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup_skip_unchanged.md <- platform/scripts/tests/test_backup_skip_unchanged.py
+2027-01-01 21:27:58,002 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_hub_check.py
+2027-01-01 21:27:58,126 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_hub_check.md <- platform/scripts/tests/test_hub_check.py
+2027-01-01 21:27:58,140 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_engine_switch.py
+2027-01-01 21:27:58,140 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_engine_switch.md <- platform/scripts/tests/test_engine_switch.py
+2027-01-01 21:27:58,142 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_drop_unused_service.py
+2027-01-01 21:27:58,143 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_drop_unused_service.md <- platform/scripts/tests/test_drop_unused_service.py
+2027-01-01 21:27:58,146 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_load_ai_key.py
+2027-01-01 21:27:58,147 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_load_ai_key.md <- platform/scripts/tests/test_load_ai_key.py
+2027-01-01 21:27:58,151 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_build_ecosystem.py
+2027-01-01 21:27:58,152 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_build_ecosystem.md <- platform/scripts/tests/test_build_ecosystem.py
+2027-01-01 21:27:58,160 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup_setup.py
+2027-01-01 21:27:58,207 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup_setup.md <- platform/scripts/tests/test_backup_setup.py
+2027-01-01 21:27:58,210 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_server_check.py
+2027-01-01 21:27:58,210 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_server_check.md <- platform/scripts/tests/test_server_check.py
+2027-01-01 21:27:58,214 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_search_up.py
+2027-01-01 21:27:58,215 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_search_up.md <- platform/scripts/tests/test_search_up.py
+2027-01-01 21:27:58,216 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_site_env.py
+2027-01-01 21:27:58,216 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_site_env.md <- platform/scripts/tests/test_site_env.py
+2027-01-01 21:27:58,229 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_server_firewall.py
+2027-01-01 21:27:58,231 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_server_firewall.md <- platform/scripts/tests/test_server_firewall.py
+2027-01-01 21:27:58,233 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_night_summaries.py
+2027-01-01 21:27:58,236 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_night_summaries.md <- platform/scripts/tests/test_night_summaries.py
+2027-01-01 21:27:58,237 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_own_sticks_count.py
+2027-01-01 21:27:58,238 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_own_sticks_count.md <- platform/scripts/tests/test_own_sticks_count.py
+2027-01-01 21:27:58,239 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_build_cache_place.py
+2027-01-01 21:27:58,262 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_build_cache_place.md <- platform/scripts/tests/test_build_cache_place.py
+2027-01-01 21:27:58,278 - INFO - Auto-creating missing documentation for: platform/room/cold.py
+2027-01-01 21:27:58,385 - INFO - Auto-created missing doc: frappe/docs/api/platform_room_cold.md <- platform/room/cold.py
+2027-01-01 21:27:58,388 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/update_readme_badges.py
+2027-01-01 21:27:58,388 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_update_readme_badges.md <- .shared-workflows/scripts/update_readme_badges.py
+2027-01-01 21:27:58,390 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/build_failure_context.py
+2027-01-01 21:27:58,390 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_build_failure_context.md <- .shared-workflows/scripts/build_failure_context.py
+2027-01-01 21:27:58,422 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/update_docs.py
+2027-01-01 21:27:59,222 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_update_docs.md <- .shared-workflows/scripts/update_docs.py
+2027-01-01 21:27:59,263 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/sdk_validator.py
+2027-01-01 21:27:59,625 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_sdk_validator.md <- .shared-workflows/scripts/sdk_validator.py
+2027-01-01 21:27:59,627 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/pr_footer_cleanup.py
+2027-01-01 21:27:59,685 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_pr_footer_cleanup.md <- .shared-workflows/scripts/pr_footer_cleanup.py
+2027-01-01 21:27:59,686 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/update_usage_badge.py
+2027-01-01 21:27:59,687 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_update_usage_badge.md <- .shared-workflows/scripts/update_usage_badge.py
+2027-01-01 21:27:59,694 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance_scanner.py
+2027-01-01 21:27:59,745 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_scanner.md <- .shared-workflows/scripts/compliance_scanner.py
+2027-01-01 21:27:59,747 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/pr_auto_labeler.py
+2027-01-01 21:27:59,867 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_pr_auto_labeler.md <- .shared-workflows/scripts/pr_auto_labeler.py
+2027-01-01 21:27:59,868 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/audit_inputs_and_drift.py
+2027-01-01 21:27:59,940 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_audit_inputs_and_drift.md <- .shared-workflows/scripts/audit_inputs_and_drift.py
+2027-01-01 21:27:59,948 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/failure_record.py
+2027-01-01 21:28:00,001 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_failure_record.md <- .shared-workflows/scripts/failure_record.py
+2027-01-01 21:28:00,004 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/sdk_cmd_issue_sync.py
+2027-01-01 21:28:00,043 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_sdk_cmd_issue_sync.md <- .shared-workflows/scripts/sdk_cmd_issue_sync.py
+2027-01-01 21:28:00,053 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/standardize_fleet.py
+2027-01-01 21:28:00,195 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_standardize_fleet.md <- .shared-workflows/scripts/standardize_fleet.py
+2027-01-01 21:28:00,197 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/fleet_compliance.py
+2027-01-01 21:28:00,197 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_fleet_compliance.md <- .shared-workflows/scripts/fleet_compliance.py
+2027-01-01 21:28:00,204 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_play_deploy_guards.py
+2027-01-01 21:28:00,254 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_play_deploy_guards.md <- .shared-workflows/scripts/tests/test_play_deploy_guards.py
+2027-01-01 21:28:00,258 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_play_tablet_curation.py
+2027-01-01 21:28:00,282 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_play_tablet_curation.md <- .shared-workflows/scripts/tests/test_play_tablet_curation.py
+2027-01-01 21:28:00,288 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_render_frame_quality.py
+2027-01-01 21:28:00,394 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_render_frame_quality.md <- .shared-workflows/scripts/tests/test_render_frame_quality.py
+2027-01-01 21:28:00,397 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_pr_footer_cleanup.py
+2027-01-01 21:28:00,397 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_pr_footer_cleanup.md <- .shared-workflows/scripts/tests/test_pr_footer_cleanup.py
+2027-01-01 21:28:00,402 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_template_placeholders_and_prune.py
+2027-01-01 21:28:00,546 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_template_placeholders_and_prune.md <- .shared-workflows/scripts/tests/test_template_placeholders_and_prune.py
+2027-01-01 21:28:00,548 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_demo_email.py
+2027-01-01 21:28:00,548 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_demo_email.md <- .shared-workflows/scripts/tests/test_tour_demo_email.py
+2027-01-01 21:28:00,550 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_caption_fit.py
+2027-01-01 21:28:00,550 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_caption_fit.md <- .shared-workflows/scripts/tests/test_tour_caption_fit.py
+2027-01-01 21:28:00,553 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_readme_render_strip.py
+2027-01-01 21:28:00,577 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_readme_render_strip.md <- .shared-workflows/scripts/tests/test_tour_readme_render_strip.py
+2027-01-01 21:28:00,581 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_plain_notes.py
+2027-01-01 21:28:00,581 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_plain_notes.md <- .shared-workflows/scripts/tests/test_plain_notes.py
+2027-01-01 21:28:00,583 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_strip.py
+2027-01-01 21:28:00,584 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_strip.md <- .shared-workflows/scripts/tests/test_tour_strip.py
+2027-01-01 21:28:00,590 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_tablet_landscape.py
+2027-01-01 21:28:00,638 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_tablet_landscape.md <- .shared-workflows/scripts/tests/test_tour_tablet_landscape.py
+2027-01-01 21:28:00,641 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_discovery.py
+2027-01-01 21:28:00,691 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_discovery.md <- .shared-workflows/scripts/tests/test_sdk_validator_discovery.py
+2027-01-01 21:28:00,692 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_tablet_planes.py
+2027-01-01 21:28:00,692 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_tablet_planes.md <- .shared-workflows/scripts/tests/test_sdk_validator_tablet_planes.py
+2027-01-01 21:28:00,694 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_cmd_issue_sync.py
+2027-01-01 21:28:00,694 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_cmd_issue_sync.md <- .shared-workflows/scripts/tests/test_sdk_validator_cmd_issue_sync.py
+2027-01-01 21:28:00,695 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_icons.py
+2027-01-01 21:28:00,696 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_icons.md <- .shared-workflows/scripts/tests/test_sdk_validator_icons.py
+2027-01-01 21:28:00,699 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_release_waits_for_checks.py
+2027-01-01 21:28:00,706 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_release_waits_for_checks.md <- .shared-workflows/scripts/tests/test_release_waits_for_checks.py
+2027-01-01 21:28:00,707 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_raw_paths_ui_strings.py
+2027-01-01 21:28:00,708 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_raw_paths_ui_strings.md <- .shared-workflows/scripts/tests/test_sdk_validator_raw_paths_ui_strings.py
+2027-01-01 21:28:00,710 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_failure_record.py
+2027-01-01 21:28:00,710 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_failure_record.md <- .shared-workflows/scripts/tests/test_failure_record.py
+2027-01-01 21:28:00,754 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_render_strip_compose.py
+2027-01-01 21:28:01,272 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_render_strip_compose.md <- .shared-workflows/scripts/tests/test_render_strip_compose.py
+2027-01-01 21:28:01,274 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_deadline_radar_boundary.py
+2027-01-01 21:28:01,274 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_deadline_radar_boundary.md <- .shared-workflows/scripts/tests/test_deadline_radar_boundary.py
+2027-01-01 21:28:01,276 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_native_copies_committed.py
+2027-01-01 21:28:01,276 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_native_copies_committed.md <- .shared-workflows/scripts/tests/test_native_copies_committed.py
+2027-01-01 21:28:01,280 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_render_fragments.py
+2027-01-01 21:28:01,281 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_render_fragments.md <- .shared-workflows/scripts/tests/test_render_fragments.py
+2027-01-01 21:28:01,282 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_portfolio_pdf.py
+2027-01-01 21:28:01,282 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_portfolio_pdf.md <- .shared-workflows/scripts/tests/test_portfolio_pdf.py
+2027-01-01 21:28:01,298 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_depot_jobs.py
+2027-01-01 21:28:01,298 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_depot_jobs.md <- .shared-workflows/scripts/tests/test_depot_jobs.py
+2027-01-01 21:28:01,372 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_compliance_layers.py
+2027-01-01 21:28:01,709 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_compliance_layers.md <- .shared-workflows/scripts/tests/test_compliance_layers.py
+2027-01-01 21:28:01,712 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_immersive_dialog.py
+2027-01-01 21:28:01,813 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_immersive_dialog.md <- .shared-workflows/scripts/tests/test_tour_immersive_dialog.py
+2027-01-01 21:28:01,816 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_tablet_gesture_nav.py
+2027-01-01 21:28:01,845 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_tablet_gesture_nav.md <- .shared-workflows/scripts/tests/test_tour_tablet_gesture_nav.py
+2027-01-01 21:28:01,849 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_duplicate_shots.py
+2027-01-01 21:28:01,923 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_duplicate_shots.md <- .shared-workflows/scripts/tests/test_tour_duplicate_shots.py
+2027-01-01 21:28:01,926 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_cmds.py
+2027-01-01 21:28:01,926 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_cmds.md <- .shared-workflows/scripts/tests/test_sdk_validator_cmds.py
+2027-01-01 21:28:01,946 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/play/upload_listing_assets.py
+2027-01-01 21:28:02,252 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_play_upload_listing_assets.md <- .shared-workflows/scripts/play/upload_listing_assets.py
+2027-01-01 21:28:02,256 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/play/sync_listing_text.py
+2027-01-01 21:28:02,418 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_play_sync_listing_text.md <- .shared-workflows/scripts/play/sync_listing_text.py
+2027-01-01 21:28:02,428 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_12.py
+2027-01-01 21:28:02,625 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_12.md <- .shared-workflows/scripts/compliance/layer_12.py
+2027-01-01 21:28:02,627 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/__init__.py
+2027-01-01 21:28:02,639 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance___init__.md <- .shared-workflows/scripts/compliance/__init__.py
+2027-01-01 21:28:02,641 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/config.py
+2027-01-01 21:28:02,699 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_config.md <- .shared-workflows/scripts/compliance/config.py
+2027-01-01 21:28:02,703 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_18.py
+2027-01-01 21:28:02,854 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_18.md <- .shared-workflows/scripts/compliance/layer_18.py
+2027-01-01 21:28:02,855 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_8.py
+2027-01-01 21:28:02,855 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_8.md <- .shared-workflows/scripts/compliance/layer_8.py
+2027-01-01 21:28:02,855 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_9.py
+2027-01-01 21:28:02,856 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_9.md <- .shared-workflows/scripts/compliance/layer_9.py
+2027-01-01 21:28:02,856 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_19.py
+2027-01-01 21:28:02,856 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_19.md <- .shared-workflows/scripts/compliance/layer_19.py
+2027-01-01 21:28:02,861 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/base.py
+2027-01-01 21:28:03,047 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_base.md <- .shared-workflows/scripts/compliance/base.py
+2027-01-01 21:28:03,048 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_6.py
+2027-01-01 21:28:03,048 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_6.md <- .shared-workflows/scripts/compliance/layer_6.py
+2027-01-01 21:28:03,049 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_2.py
+2027-01-01 21:28:03,049 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_2.md <- .shared-workflows/scripts/compliance/layer_2.py
+2027-01-01 21:28:03,051 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_4_5.py
+2027-01-01 21:28:03,051 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_4_5.md <- .shared-workflows/scripts/compliance/layer_4_5.py
+2027-01-01 21:28:03,052 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_16.py
+2027-01-01 21:28:03,052 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_16.md <- .shared-workflows/scripts/compliance/layer_16.py
+2027-01-01 21:28:03,053 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_3.py
+2027-01-01 21:28:03,064 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_3.md <- .shared-workflows/scripts/compliance/layer_3.py
+2027-01-01 21:28:03,064 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_7.py
+2027-01-01 21:28:03,065 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_7.md <- .shared-workflows/scripts/compliance/layer_7.py
+2027-01-01 21:28:03,066 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_15.py
+2027-01-01 21:28:03,082 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_15.md <- .shared-workflows/scripts/compliance/layer_15.py
+2027-01-01 21:28:03,084 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_10.py
+2027-01-01 21:28:03,084 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_10.md <- .shared-workflows/scripts/compliance/layer_10.py
+2027-01-01 21:28:03,084 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_21.py
+2027-01-01 21:28:03,085 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_21.md <- .shared-workflows/scripts/compliance/layer_21.py
+2027-01-01 21:28:03,086 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_13.py
+2027-01-01 21:28:03,086 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_13.md <- .shared-workflows/scripts/compliance/layer_13.py
+2027-01-01 21:28:03,087 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_14.py
+2027-01-01 21:28:03,087 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_14.md <- .shared-workflows/scripts/compliance/layer_14.py
+2027-01-01 21:28:03,089 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/controls.py
+2027-01-01 21:28:03,112 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_controls.md <- .shared-workflows/scripts/compliance/controls.py
+2027-01-01 21:28:03,112 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_17.py
+2027-01-01 21:28:03,112 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_17.md <- .shared-workflows/scripts/compliance/layer_17.py
+2027-01-01 21:28:03,115 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_11.py
+2027-01-01 21:28:03,139 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_11.md <- .shared-workflows/scripts/compliance/layer_11.py
+2027-01-01 21:28:03,152 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/deadline-radar/check_deadlines.py
+2027-01-01 21:28:03,325 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_deadline-radar_check_deadlines.md <- .shared-workflows/scripts/deadline-radar/check_deadlines.py
+2027-01-01 21:28:03,337 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tour/merge_fragments.py
+2027-01-01 21:28:03,491 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tour_merge_fragments.md <- .shared-workflows/scripts/tour/merge_fragments.py
+2027-01-01 21:28:03,501 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tour/capture_screenshots.py
+2027-01-01 21:28:03,712 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tour_capture_screenshots.md <- .shared-workflows/scripts/tour/capture_screenshots.py
+2027-01-01 21:28:03,719 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tour/readme_sections.py
+2027-01-01 21:28:03,926 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tour_readme_sections.md <- .shared-workflows/scripts/tour/readme_sections.py
+2027-01-01 21:28:03,994 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tour/assemble.py
+2027-01-01 21:28:04,847 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tour_assemble.md <- .shared-workflows/scripts/tour/assemble.py
+2027-01-01 21:28:04,849 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tour/ios_chrome.py
+2027-01-01 21:28:04,850 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tour_ios_chrome.md <- .shared-workflows/scripts/tour/ios_chrome.py
+2027-01-01 21:28:04,869 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/compose_strip.py
+2027-01-01 21:28:05,298 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_compose_strip.md <- .shared-workflows/scripts/render/compose_strip.py
+2027-01-01 21:28:05,300 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/phone_frame.py
+2027-01-01 21:28:05,306 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_phone_frame.md <- .shared-workflows/scripts/render/phone_frame.py
+2027-01-01 21:28:05,307 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/render.py
+2027-01-01 21:28:05,307 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_render.md <- .shared-workflows/scripts/render/render.py
+2027-01-01 21:28:05,311 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/frame_quality.py
+2027-01-01 21:28:05,413 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_frame_quality.md <- .shared-workflows/scripts/render/frame_quality.py
+2027-01-01 21:28:05,416 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/tour_strip.py
+2027-01-01 21:28:05,467 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_tour_strip.md <- .shared-workflows/scripts/render/tour_strip.py
+2027-01-01 21:28:05,470 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/deck.py
+2027-01-01 21:28:05,470 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_deck.md <- .shared-workflows/scripts/render/deck.py
+2027-01-01 21:28:05,475 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/merge_render_fragments.py
+2027-01-01 21:28:05,599 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_merge_render_fragments.md <- .shared-workflows/scripts/render/merge_render_fragments.py
+2027-01-01 21:28:05,602 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/svg_fonts.py
+2027-01-01 21:28:05,627 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_svg_fonts.md <- .shared-workflows/scripts/render/svg_fonts.py
+2027-01-01 21:28:05,628 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/net.py
+2027-01-01 21:28:05,650 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_net.md <- .shared-workflows/scripts/depot/net.py
+2027-01-01 21:28:05,650 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/__init__.py
+2027-01-01 21:28:05,651 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot___init__.md <- .shared-workflows/scripts/depot/__init__.py
+2027-01-01 21:28:05,652 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/enrich.py
+2027-01-01 21:28:05,652 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_enrich.md <- .shared-workflows/scripts/depot/enrich.py
+2027-01-01 21:28:05,654 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/media.py
+2027-01-01 21:28:05,725 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_media.md <- .shared-workflows/scripts/depot/media.py
+2027-01-01 21:28:05,729 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/picker_import.py
+2027-01-01 21:28:05,754 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_picker_import.md <- .shared-workflows/scripts/depot/picker_import.py
+2027-01-01 21:28:05,755 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/depot_job.py
+2027-01-01 21:28:05,755 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_depot_job.md <- .shared-workflows/scripts/depot/depot_job.py
+2027-01-01 21:28:05,758 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/layout.py
+2027-01-01 21:28:05,799 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_layout.md <- .shared-workflows/scripts/depot/layout.py
+2027-01-01 21:28:05,800 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/gitops.py
+2027-01-01 21:28:05,814 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_gitops.md <- .shared-workflows/scripts/depot/gitops.py
+2027-01-01 21:28:05,814 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/jobs.py
+2027-01-01 21:28:05,815 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_jobs.md <- .shared-workflows/scripts/depot/jobs.py
+2027-01-01 21:28:05,816 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/exif_job.py
+2027-01-01 21:28:05,816 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_exif_job.md <- .shared-workflows/scripts/depot/exif_job.py
+2027-01-01 21:28:05,817 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/size_report.py
+2027-01-01 21:28:05,841 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_size_report.md <- .shared-workflows/scripts/depot/size_report.py
+2027-01-01 21:28:05,845 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/people_job.py
+2027-01-01 21:28:05,858 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_people_job.md <- .shared-workflows/scripts/depot/people_job.py
+2027-01-01 21:28:05,860 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/index.py
+2027-01-01 21:28:05,866 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_index.md <- .shared-workflows/scripts/depot/index.py
+2027-01-01 21:28:05,878 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/house_rules/check.py
+2027-01-01 21:28:05,973 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_house_rules_check.md <- .shared-workflows/scripts/house_rules/check.py
+2027-01-01 21:28:05,979 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/house_rules/test_check.py
+2027-01-01 21:28:06,004 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_house_rules_test_check.md <- .shared-workflows/scripts/house_rules/test_check.py
+2027-01-01 21:28:06,008 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/house_rules/test_verify_pr.py
+2027-01-01 21:28:06,009 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_house_rules_test_verify_pr.md <- .shared-workflows/scripts/house_rules/test_verify_pr.py
+2027-01-01 21:28:06,010 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/portfolio/pdf_due.py
+2027-01-01 21:28:06,023 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_portfolio_pdf_due.md <- .shared-workflows/scripts/portfolio/pdf_due.py
+2027-01-01 21:28:06,027 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/portfolio/snapshot.py
+2027-01-01 21:28:06,060 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_portfolio_snapshot.md <- .shared-workflows/scripts/portfolio/snapshot.py
+2027-01-01 21:28:06,061 - INFO - Auto-creating missing documentation for: .shared-workflows/templates/render-harness/load_package_fonts.dart
+2027-01-01 21:28:06,084 - DEBUG - Sending Groq groq/compound request for loadPackageFonts (Payload: 316 bytes)
+2027-01-01 21:28:06,209 - ERROR - ❌ HTTP Error generating AI doc for loadPackageFonts using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:06,209 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for loadPackageFonts...
+2027-01-01 21:28:06,209 - DEBUG - Sending Groq llama-3.3-70b-versatile request for loadPackageFonts (Payload: 316 bytes)
+2027-01-01 21:28:06,296 - ERROR - ❌ HTTP Error generating AI doc for loadPackageFonts using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:06,297 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_render-harness_load_package_fonts.md <- .shared-workflows/templates/render-harness/load_package_fonts.dart
+2027-01-01 21:28:06,299 - INFO - Auto-creating missing documentation for: .shared-workflows/templates/render-harness/render_screen_test.dart
+2027-01-01 21:28:06,562 - DEBUG - Sending Groq groq/compound request for load (Payload: 318 bytes)
+2027-01-01 21:28:06,643 - ERROR - ❌ HTTP Error generating AI doc for load using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:06,643 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for load...
+2027-01-01 21:28:06,643 - DEBUG - Sending Groq llama-3.3-70b-versatile request for load (Payload: 318 bytes)
+2027-01-01 21:28:06,718 - ERROR - ❌ HTTP Error generating AI doc for load using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:06,718 - DEBUG - Sending Groq groq/compound request for visit (Payload: 274 bytes)
+2027-01-01 21:28:06,779 - ERROR - ❌ HTTP Error generating AI doc for visit using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:06,779 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for visit...
+2027-01-01 21:28:06,779 - DEBUG - Sending Groq llama-3.3-70b-versatile request for visit (Payload: 274 bytes)
+2027-01-01 21:28:06,842 - ERROR - ❌ HTTP Error generating AI doc for visit using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:06,842 - DEBUG - Sending Groq groq/compound request for main (Payload: 242 bytes)
+2027-01-01 21:28:06,913 - ERROR - ❌ HTTP Error generating AI doc for main using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:06,914 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for main...
+2027-01-01 21:28:06,914 - DEBUG - Sending Groq llama-3.3-70b-versatile request for main (Payload: 242 bytes)
+2027-01-01 21:28:06,975 - ERROR - ❌ HTTP Error generating AI doc for main using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:06,976 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_render-harness_render_screen_test.md <- .shared-workflows/templates/render-harness/render_screen_test.dart
+2027-01-01 21:28:06,979 - INFO - Auto-creating missing documentation for: .shared-workflows/templates/render-harness/vector_svg.dart
+2027-01-01 21:28:08,067 - DEBUG - Sending Groq groq/compound request for register (Payload: 321 bytes)
+2027-01-01 21:28:08,152 - ERROR - ❌ HTTP Error generating AI doc for register using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,152 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for register...
+2027-01-01 21:28:08,152 - DEBUG - Sending Groq llama-3.3-70b-versatile request for register (Payload: 321 bytes)
+2027-01-01 21:28:08,228 - ERROR - ❌ HTTP Error generating AI doc for register using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,229 - DEBUG - Sending Groq groq/compound request for scanDirectory (Payload: 295 bytes)
+2027-01-01 21:28:08,306 - ERROR - ❌ HTTP Error generating AI doc for scanDirectory using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,306 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for scanDirectory...
+2027-01-01 21:28:08,306 - DEBUG - Sending Groq llama-3.3-70b-versatile request for scanDirectory (Payload: 295 bytes)
+2027-01-01 21:28:08,383 - ERROR - ❌ HTTP Error generating AI doc for scanDirectory using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,383 - DEBUG - Sending Groq groq/compound request for read (Payload: 275 bytes)
+2027-01-01 21:28:08,462 - ERROR - ❌ HTTP Error generating AI doc for read using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,462 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for read...
+2027-01-01 21:28:08,462 - DEBUG - Sending Groq llama-3.3-70b-versatile request for read (Payload: 275 bytes)
+2027-01-01 21:28:08,544 - ERROR - ❌ HTTP Error generating AI doc for read using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,544 - DEBUG - Sending Groq groq/compound request for VectorSvgRecorder (Payload: 323 bytes)
+2027-01-01 21:28:08,599 - ERROR - ❌ HTTP Error generating AI doc for VectorSvgRecorder using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,599 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for VectorSvgRecorder...
+2027-01-01 21:28:08,599 - DEBUG - Sending Groq llama-3.3-70b-versatile request for VectorSvgRecorder (Payload: 323 bytes)
+2027-01-01 21:28:08,651 - ERROR - ❌ HTTP Error generating AI doc for VectorSvgRecorder using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,651 - DEBUG - Sending Groq groq/compound request for collect (Payload: 268 bytes)
+2027-01-01 21:28:08,713 - ERROR - ❌ HTTP Error generating AI doc for collect using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,713 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for collect...
+2027-01-01 21:28:08,713 - DEBUG - Sending Groq llama-3.3-70b-versatile request for collect (Payload: 268 bytes)
+2027-01-01 21:28:08,774 - ERROR - ❌ HTTP Error generating AI doc for collect using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,774 - DEBUG - Sending Groq groq/compound request for write (Payload: 264 bytes)
+2027-01-01 21:28:08,862 - ERROR - ❌ HTTP Error generating AI doc for write using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,862 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for write...
+2027-01-01 21:28:08,862 - DEBUG - Sending Groq llama-3.3-70b-versatile request for write (Payload: 264 bytes)
+2027-01-01 21:28:08,922 - ERROR - ❌ HTTP Error generating AI doc for write using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,922 - DEBUG - Sending Groq groq/compound request for f (Payload: 258 bytes)
+2027-01-01 21:28:08,999 - ERROR - ❌ HTTP Error generating AI doc for f using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:08,999 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for f...
+2027-01-01 21:28:08,999 - DEBUG - Sending Groq llama-3.3-70b-versatile request for f (Payload: 258 bytes)
+2027-01-01 21:28:09,081 - ERROR - ❌ HTTP Error generating AI doc for f using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,082 - DEBUG - Sending Groq groq/compound request for walk (Payload: 308 bytes)
+2027-01-01 21:28:09,139 - ERROR - ❌ HTTP Error generating AI doc for walk using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,140 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for walk...
+2027-01-01 21:28:09,140 - DEBUG - Sending Groq llama-3.3-70b-versatile request for walk (Payload: 308 bytes)
+2027-01-01 21:28:09,204 - ERROR - ❌ HTTP Error generating AI doc for walk using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,204 - DEBUG - Sending Groq groq/compound request for save (Payload: 244 bytes)
+2027-01-01 21:28:09,284 - ERROR - ❌ HTTP Error generating AI doc for save using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,284 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for save...
+2027-01-01 21:28:09,284 - DEBUG - Sending Groq llama-3.3-70b-versatile request for save (Payload: 244 bytes)
+2027-01-01 21:28:09,357 - ERROR - ❌ HTTP Error generating AI doc for save using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,358 - DEBUG - Sending Groq groq/compound request for restore (Payload: 250 bytes)
+2027-01-01 21:28:09,411 - ERROR - ❌ HTTP Error generating AI doc for restore using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,411 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for restore...
+2027-01-01 21:28:09,411 - DEBUG - Sending Groq llama-3.3-70b-versatile request for restore (Payload: 250 bytes)
+2027-01-01 21:28:09,484 - ERROR - ❌ HTTP Error generating AI doc for restore using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,484 - DEBUG - Sending Groq groq/compound request for translate (Payload: 294 bytes)
+2027-01-01 21:28:09,543 - ERROR - ❌ HTTP Error generating AI doc for translate using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,543 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for translate...
+2027-01-01 21:28:09,543 - DEBUG - Sending Groq llama-3.3-70b-versatile request for translate (Payload: 294 bytes)
+2027-01-01 21:28:09,617 - ERROR - ❌ HTTP Error generating AI doc for translate using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,617 - DEBUG - Sending Groq groq/compound request for scale (Payload: 292 bytes)
+2027-01-01 21:28:09,677 - ERROR - ❌ HTTP Error generating AI doc for scale using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,677 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for scale...
+2027-01-01 21:28:09,677 - DEBUG - Sending Groq llama-3.3-70b-versatile request for scale (Payload: 292 bytes)
+2027-01-01 21:28:09,741 - ERROR - ❌ HTTP Error generating AI doc for scale using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,741 - DEBUG - Sending Groq groq/compound request for rotate (Payload: 276 bytes)
+2027-01-01 21:28:09,825 - ERROR - ❌ HTTP Error generating AI doc for rotate using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,825 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for rotate...
+2027-01-01 21:28:09,825 - DEBUG - Sending Groq llama-3.3-70b-versatile request for rotate (Payload: 276 bytes)
+2027-01-01 21:28:09,886 - ERROR - ❌ HTTP Error generating AI doc for rotate using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,887 - DEBUG - Sending Groq groq/compound request for transform (Payload: 292 bytes)
+2027-01-01 21:28:09,958 - ERROR - ❌ HTTP Error generating AI doc for transform using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:09,958 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for transform...
+2027-01-01 21:28:09,958 - DEBUG - Sending Groq llama-3.3-70b-versatile request for transform (Payload: 292 bytes)
+2027-01-01 21:28:10,017 - ERROR - ❌ HTTP Error generating AI doc for transform using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:10,017 - DEBUG - Sending Groq groq/compound request for clipPath (Payload: 324 bytes)
+2027-01-01 21:28:10,111 - ERROR - ❌ HTTP Error generating AI doc for clipPath using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:10,111 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for clipPath...
+2027-01-01 21:28:10,111 - DEBUG - Sending Groq llama-3.3-70b-versatile request for clipPath (Payload: 324 bytes)
+2027-01-01 21:28:10,174 - ERROR - ❌ HTTP Error generating AI doc for clipPath using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:10,175 - DEBUG - Sending Groq groq/compound request for at (Payload: 260 bytes)
+2027-01-01 21:28:10,233 - ERROR - ❌ HTTP Error generating AI doc for at using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:10,233 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for at...
+2027-01-01 21:28:10,233 - DEBUG - Sending Groq llama-3.3-70b-versatile request for at (Payload: 260 bytes)
+2027-01-01 21:28:10,314 - ERROR - ❌ HTTP Error generating AI doc for at using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:10,314 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_render-harness_vector_svg.md <- .shared-workflows/templates/render-harness/vector_svg.dart
+2027-01-01 21:28:10,315 - INFO - Auto-creating missing documentation for: .shared-workflows/templates/tour-app/tour_vector.dart
+2027-01-01 21:28:10,338 - DEBUG - Sending Groq groq/compound request for Directory (Payload: 337 bytes)
+2027-01-01 21:28:10,416 - ERROR - ❌ HTTP Error generating AI doc for Directory using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:10,417 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for Directory...
+2027-01-01 21:28:10,417 - DEBUG - Sending Groq llama-3.3-70b-versatile request for Directory (Payload: 337 bytes)
+2027-01-01 21:28:10,472 - ERROR - ❌ HTTP Error generating AI doc for Directory using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:10,472 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_tour-app_tour_vector.md <- .shared-workflows/templates/tour-app/tour_vector.dart
+2027-01-01 21:28:10,473 - INFO - Auto-creating missing documentation for: .shared-workflows/templates/tour-app/guided_tour_test.dart
+2027-01-01 21:28:10,496 - DEBUG - Sending Groq groq/compound request for main (Payload: 242 bytes)
+2027-01-01 21:28:10,578 - ERROR - ❌ HTTP Error generating AI doc for main using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:10,578 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for main...
+2027-01-01 21:28:10,578 - DEBUG - Sending Groq llama-3.3-70b-versatile request for main (Payload: 242 bytes)
+2027-01-01 21:28:10,643 - ERROR - ❌ HTTP Error generating AI doc for main using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-01 21:28:10,643 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_tour-app_guided_tour_test.md <- .shared-workflows/templates/tour-app/guided_tour_test.dart
+2027-01-02 00:38:12,499 - INFO - Detected stacks: dart, frappe for /home/runner/work/PlatformStack/PlatformStack
+2027-01-02 00:38:12,509 - INFO - Auto-creating missing documentation for: platform/backup/backupkit.py
+2027-01-02 00:38:12,569 - INFO - Auto-created missing doc: frappe/docs/api/platform_backup_backupkit.md <- platform/backup/backupkit.py
+2027-01-02 00:38:12,570 - INFO - Auto-creating missing documentation for: platform/backup/test_backupkit.py
+2027-01-02 00:38:12,570 - INFO - Auto-created missing doc: frappe/docs/api/platform_backup_test_backupkit.md <- platform/backup/test_backupkit.py
+2027-01-02 00:38:12,571 - INFO - Auto-creating missing documentation for: platform/tests/hub_api.py
+2027-01-02 00:38:12,571 - INFO - Auto-created missing doc: frappe/docs/api/platform_tests_hub_api.md <- platform/tests/hub_api.py
+2027-01-02 00:38:12,575 - INFO - Auto-creating missing documentation for: platform/scripts/signin_smoke.py
+2027-01-02 00:38:12,614 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_signin_smoke.md <- platform/scripts/signin_smoke.py
+2027-01-02 00:38:12,616 - INFO - Auto-creating missing documentation for: platform/scripts/site_env.py
+2027-01-02 00:38:12,616 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_site_env.md <- platform/scripts/site_env.py
+2027-01-02 00:38:12,617 - INFO - Auto-creating missing documentation for: platform/scripts/log_evidence.py
+2027-01-02 00:38:12,630 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_log_evidence.md <- platform/scripts/log_evidence.py
+2027-01-02 00:38:12,632 - INFO - Auto-creating missing documentation for: platform/scripts/ingress_nginx_check.py
+2027-01-02 00:38:12,633 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_ingress_nginx_check.md <- platform/scripts/ingress_nginx_check.py
+2027-01-02 00:38:12,635 - INFO - Auto-creating missing documentation for: platform/scripts/sites.py
+2027-01-02 00:38:12,636 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_sites.md <- platform/scripts/sites.py
+2027-01-02 00:38:12,639 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_heal_unhealthy.py
+2027-01-02 00:38:12,639 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_heal_unhealthy.md <- platform/scripts/tests/test_heal_unhealthy.py
+2027-01-02 00:38:12,644 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_plant_jobs.py
+2027-01-02 00:38:12,644 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_plant_jobs.md <- platform/scripts/tests/test_plant_jobs.py
+2027-01-02 00:38:12,650 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_business_addresses.py
+2027-01-02 00:38:12,650 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_business_addresses.md <- platform/scripts/tests/test_business_addresses.py
+2027-01-02 00:38:12,652 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_engine_pin_fingerprint.py
+2027-01-02 00:38:12,653 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_engine_pin_fingerprint.md <- platform/scripts/tests/test_engine_pin_fingerprint.py
+2027-01-02 00:38:12,654 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_ingress_csp.py
+2027-01-02 00:38:12,674 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_ingress_csp.md <- platform/scripts/tests/test_ingress_csp.py
+2027-01-02 00:38:12,677 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_rakazo_delete.py
+2027-01-02 00:38:12,678 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_rakazo_delete.md <- platform/scripts/tests/test_rakazo_delete.py
+2027-01-02 00:38:12,717 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_one_site_switch.py
+2027-01-02 00:38:12,720 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_one_site_switch.md <- platform/scripts/tests/test_one_site_switch.py
+2027-01-02 00:38:12,722 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup_install.py
+2027-01-02 00:38:12,722 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup_install.md <- platform/scripts/tests/test_backup_install.py
+2027-01-02 00:38:12,723 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_plugin_oauth_env.py
+2027-01-02 00:38:12,723 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_plugin_oauth_env.md <- platform/scripts/tests/test_plugin_oauth_env.py
+2027-01-02 00:38:12,726 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_pulsar_privileges.py
+2027-01-02 00:38:12,726 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_pulsar_privileges.md <- platform/scripts/tests/test_pulsar_privileges.py
+2027-01-02 00:38:12,729 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_hub_one_container.py
+2027-01-02 00:38:12,729 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_hub_one_container.md <- platform/scripts/tests/test_hub_one_container.py
+2027-01-02 00:38:12,733 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_test_customers.py
+2027-01-02 00:38:12,733 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_test_customers.md <- platform/scripts/tests/test_test_customers.py
+2027-01-02 00:38:12,740 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup_look.py
+2027-01-02 00:38:12,742 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup_look.md <- platform/scripts/tests/test_backup_look.py
+2027-01-02 00:38:12,745 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_hub_db_backup.py
+2027-01-02 00:38:12,745 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_hub_db_backup.md <- platform/scripts/tests/test_hub_db_backup.py
+2027-01-02 00:38:12,746 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_signup_check_leaves_nothing.py
+2027-01-02 00:38:12,747 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_signup_check_leaves_nothing.md <- platform/scripts/tests/test_signup_check_leaves_nothing.py
+2027-01-02 00:38:12,749 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_own_teams.py
+2027-01-02 00:38:12,750 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_own_teams.md <- platform/scripts/tests/test_own_teams.py
+2027-01-02 00:38:12,750 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_anthropic_cost_key.py
+2027-01-02 00:38:12,750 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_anthropic_cost_key.md <- platform/scripts/tests/test_anthropic_cost_key.py
+2027-01-02 00:38:12,761 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_vps_ssh.py
+2027-01-02 00:38:12,826 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_vps_ssh.md <- platform/scripts/tests/test_vps_ssh.py
+2027-01-02 00:38:12,840 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_make_room.py
+2027-01-02 00:38:12,870 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_make_room.md <- platform/scripts/tests/test_make_room.py
+2027-01-02 00:38:12,877 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_update_tried_first.py
+2027-01-02 00:38:12,877 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_update_tried_first.md <- platform/scripts/tests/test_update_tried_first.py
+2027-01-02 00:38:12,887 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_bring_back.py
+2027-01-02 00:38:12,923 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_bring_back.md <- platform/scripts/tests/test_bring_back.py
+2027-01-02 00:38:12,931 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_guess_block.py
+2027-01-02 00:38:12,967 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_guess_block.md <- platform/scripts/tests/test_guess_block.py
+2027-01-02 00:38:12,972 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_ingress_and_compose.py
+2027-01-02 00:38:13,002 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_ingress_and_compose.md <- platform/scripts/tests/test_ingress_and_compose.py
+2027-01-02 00:38:13,005 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_tester_coupon.py
+2027-01-02 00:38:13,006 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_tester_coupon.md <- platform/scripts/tests/test_tester_coupon.py
+2027-01-02 00:38:13,008 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_failed_tools.py
+2027-01-02 00:38:13,009 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_failed_tools.md <- platform/scripts/tests/test_failed_tools.py
+2027-01-02 00:38:13,015 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_own_businesses_owner.py
+2027-01-02 00:38:13,015 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_own_businesses_owner.md <- platform/scripts/tests/test_own_businesses_owner.py
+2027-01-02 00:38:13,018 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_own_businesses.py
+2027-01-02 00:38:13,049 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_own_businesses.md <- platform/scripts/tests/test_own_businesses.py
+2027-01-02 00:38:13,052 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_site_mail.py
+2027-01-02 00:38:13,052 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_site_mail.md <- platform/scripts/tests/test_site_mail.py
+2027-01-02 00:38:13,063 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_cold.py
+2027-01-02 00:38:13,063 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_cold.md <- platform/scripts/tests/test_cold.py
+2027-01-02 00:38:13,064 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_hub_mail_kept.py
+2027-01-02 00:38:13,065 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_hub_mail_kept.md <- platform/scripts/tests/test_hub_mail_kept.py
+2027-01-02 00:38:13,081 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_fresh_start.py
+2027-01-02 00:38:13,082 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_fresh_start.md <- platform/scripts/tests/test_fresh_start.py
+2027-01-02 00:38:13,093 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_one_site_rehearsal.py
+2027-01-02 00:38:13,093 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_one_site_rehearsal.md <- platform/scripts/tests/test_one_site_rehearsal.py
+2027-01-02 00:38:13,097 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_run_seconds.py
+2027-01-02 00:38:13,099 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_run_seconds.md <- platform/scripts/tests/test_run_seconds.py
+2027-01-02 00:38:13,105 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_engine_db_move.py
+2027-01-02 00:38:13,106 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_engine_db_move.md <- platform/scripts/tests/test_engine_db_move.py
+2027-01-02 00:38:13,110 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_ready_answers.py
+2027-01-02 00:38:13,110 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_ready_answers.md <- platform/scripts/tests/test_ready_answers.py
+2027-01-02 00:38:13,117 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_own_business_helios.py
+2027-01-02 00:38:13,117 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_own_business_helios.md <- platform/scripts/tests/test_own_business_helios.py
+2027-01-02 00:38:13,119 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_settings_after_clean_start.py
+2027-01-02 00:38:13,120 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_settings_after_clean_start.md <- platform/scripts/tests/test_settings_after_clean_start.py
+2027-01-02 00:38:13,122 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_signin_smoke.py
+2027-01-02 00:38:13,122 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_signin_smoke.md <- platform/scripts/tests/test_signin_smoke.py
+2027-01-02 00:38:13,151 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_one_update_at_a_time.py
+2027-01-02 00:38:13,209 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_one_update_at_a_time.md <- platform/scripts/tests/test_one_update_at_a_time.py
+2027-01-02 00:38:13,212 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_admin_password.py
+2027-01-02 00:38:13,213 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_admin_password.md <- platform/scripts/tests/test_admin_password.py
+2027-01-02 00:38:13,220 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_rest.py
+2027-01-02 00:38:13,221 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_rest.md <- platform/scripts/tests/test_rest.py
+2027-01-02 00:38:13,222 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_sites.py
+2027-01-02 00:38:13,251 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_sites.md <- platform/scripts/tests/test_sites.py
+2027-01-02 00:38:13,256 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup_whole.py
+2027-01-02 00:38:13,257 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup_whole.md <- platform/scripts/tests/test_backup_whole.py
+2027-01-02 00:38:13,268 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_ingress_businesses.py
+2027-01-02 00:38:13,299 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_ingress_businesses.md <- platform/scripts/tests/test_ingress_businesses.py
+2027-01-02 00:38:13,304 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_rakazo_archive.py
+2027-01-02 00:38:13,304 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_rakazo_archive.md <- platform/scripts/tests/test_rakazo_archive.py
+2027-01-02 00:38:13,308 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_payfast_card_test.py
+2027-01-02 00:38:13,309 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_payfast_card_test.md <- platform/scripts/tests/test_payfast_card_test.py
+2027-01-02 00:38:13,311 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup.py
+2027-01-02 00:38:13,311 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup.md <- platform/scripts/tests/test_backup.py
+2027-01-02 00:38:13,314 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup_skip_unchanged.py
+2027-01-02 00:38:13,315 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup_skip_unchanged.md <- platform/scripts/tests/test_backup_skip_unchanged.py
+2027-01-02 00:38:13,338 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_hub_check.py
+2027-01-02 00:38:13,484 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_hub_check.md <- platform/scripts/tests/test_hub_check.py
+2027-01-02 00:38:13,501 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_engine_switch.py
+2027-01-02 00:38:13,502 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_engine_switch.md <- platform/scripts/tests/test_engine_switch.py
+2027-01-02 00:38:13,504 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_drop_unused_service.py
+2027-01-02 00:38:13,505 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_drop_unused_service.md <- platform/scripts/tests/test_drop_unused_service.py
+2027-01-02 00:38:13,509 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_load_ai_key.py
+2027-01-02 00:38:13,510 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_load_ai_key.md <- platform/scripts/tests/test_load_ai_key.py
+2027-01-02 00:38:13,515 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_build_ecosystem.py
+2027-01-02 00:38:13,516 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_build_ecosystem.md <- platform/scripts/tests/test_build_ecosystem.py
+2027-01-02 00:38:13,526 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_backup_setup.py
+2027-01-02 00:38:13,586 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_backup_setup.md <- platform/scripts/tests/test_backup_setup.py
+2027-01-02 00:38:13,592 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_server_check.py
+2027-01-02 00:38:13,592 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_server_check.md <- platform/scripts/tests/test_server_check.py
+2027-01-02 00:38:13,597 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_search_up.py
+2027-01-02 00:38:13,598 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_search_up.md <- platform/scripts/tests/test_search_up.py
+2027-01-02 00:38:13,599 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_site_env.py
+2027-01-02 00:38:13,599 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_site_env.md <- platform/scripts/tests/test_site_env.py
+2027-01-02 00:38:13,615 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_server_firewall.py
+2027-01-02 00:38:13,618 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_server_firewall.md <- platform/scripts/tests/test_server_firewall.py
+2027-01-02 00:38:13,621 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_night_summaries.py
+2027-01-02 00:38:13,624 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_night_summaries.md <- platform/scripts/tests/test_night_summaries.py
+2027-01-02 00:38:13,626 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_own_sticks_count.py
+2027-01-02 00:38:13,626 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_own_sticks_count.md <- platform/scripts/tests/test_own_sticks_count.py
+2027-01-02 00:38:13,627 - INFO - Auto-creating missing documentation for: platform/scripts/tests/test_build_cache_place.py
+2027-01-02 00:38:13,656 - INFO - Auto-created missing doc: frappe/docs/api/platform_scripts_tests_test_build_cache_place.md <- platform/scripts/tests/test_build_cache_place.py
+2027-01-02 00:38:13,676 - INFO - Auto-creating missing documentation for: platform/room/cold.py
+2027-01-02 00:38:13,809 - INFO - Auto-created missing doc: frappe/docs/api/platform_room_cold.md <- platform/room/cold.py
+2027-01-02 00:38:13,812 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/update_readme_badges.py
+2027-01-02 00:38:13,812 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_update_readme_badges.md <- .shared-workflows/scripts/update_readme_badges.py
+2027-01-02 00:38:13,815 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/build_failure_context.py
+2027-01-02 00:38:13,815 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_build_failure_context.md <- .shared-workflows/scripts/build_failure_context.py
+2027-01-02 00:38:13,856 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/update_docs.py
+2027-01-02 00:38:14,806 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_update_docs.md <- .shared-workflows/scripts/update_docs.py
+2027-01-02 00:38:14,856 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/sdk_validator.py
+2027-01-02 00:38:15,299 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_sdk_validator.md <- .shared-workflows/scripts/sdk_validator.py
+2027-01-02 00:38:15,301 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/pr_footer_cleanup.py
+2027-01-02 00:38:15,373 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_pr_footer_cleanup.md <- .shared-workflows/scripts/pr_footer_cleanup.py
+2027-01-02 00:38:15,375 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/update_usage_badge.py
+2027-01-02 00:38:15,375 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_update_usage_badge.md <- .shared-workflows/scripts/update_usage_badge.py
+2027-01-02 00:38:15,385 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance_scanner.py
+2027-01-02 00:38:15,443 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_scanner.md <- .shared-workflows/scripts/compliance_scanner.py
+2027-01-02 00:38:15,446 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/pr_auto_labeler.py
+2027-01-02 00:38:15,592 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_pr_auto_labeler.md <- .shared-workflows/scripts/pr_auto_labeler.py
+2027-01-02 00:38:15,594 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/audit_inputs_and_drift.py
+2027-01-02 00:38:15,682 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_audit_inputs_and_drift.md <- .shared-workflows/scripts/audit_inputs_and_drift.py
+2027-01-02 00:38:15,692 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/failure_record.py
+2027-01-02 00:38:15,756 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_failure_record.md <- .shared-workflows/scripts/failure_record.py
+2027-01-02 00:38:15,760 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/sdk_cmd_issue_sync.py
+2027-01-02 00:38:15,806 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_sdk_cmd_issue_sync.md <- .shared-workflows/scripts/sdk_cmd_issue_sync.py
+2027-01-02 00:38:15,820 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/standardize_fleet.py
+2027-01-02 00:38:15,990 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_standardize_fleet.md <- .shared-workflows/scripts/standardize_fleet.py
+2027-01-02 00:38:15,993 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/fleet_compliance.py
+2027-01-02 00:38:15,994 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_fleet_compliance.md <- .shared-workflows/scripts/fleet_compliance.py
+2027-01-02 00:38:16,002 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_play_deploy_guards.py
+2027-01-02 00:38:16,062 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_play_deploy_guards.md <- .shared-workflows/scripts/tests/test_play_deploy_guards.py
+2027-01-02 00:38:16,067 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_play_tablet_curation.py
+2027-01-02 00:38:16,096 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_play_tablet_curation.md <- .shared-workflows/scripts/tests/test_play_tablet_curation.py
+2027-01-02 00:38:16,104 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_render_frame_quality.py
+2027-01-02 00:38:16,234 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_render_frame_quality.md <- .shared-workflows/scripts/tests/test_render_frame_quality.py
+2027-01-02 00:38:16,238 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_pr_footer_cleanup.py
+2027-01-02 00:38:16,238 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_pr_footer_cleanup.md <- .shared-workflows/scripts/tests/test_pr_footer_cleanup.py
+2027-01-02 00:38:16,244 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_template_placeholders_and_prune.py
+2027-01-02 00:38:16,418 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_template_placeholders_and_prune.md <- .shared-workflows/scripts/tests/test_template_placeholders_and_prune.py
+2027-01-02 00:38:16,421 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_demo_email.py
+2027-01-02 00:38:16,421 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_demo_email.md <- .shared-workflows/scripts/tests/test_tour_demo_email.py
+2027-01-02 00:38:16,423 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_caption_fit.py
+2027-01-02 00:38:16,424 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_caption_fit.md <- .shared-workflows/scripts/tests/test_tour_caption_fit.py
+2027-01-02 00:38:16,427 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_readme_render_strip.py
+2027-01-02 00:38:16,465 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_readme_render_strip.md <- .shared-workflows/scripts/tests/test_tour_readme_render_strip.py
+2027-01-02 00:38:16,470 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_plain_notes.py
+2027-01-02 00:38:16,471 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_plain_notes.md <- .shared-workflows/scripts/tests/test_plain_notes.py
+2027-01-02 00:38:16,473 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_strip.py
+2027-01-02 00:38:16,474 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_strip.md <- .shared-workflows/scripts/tests/test_tour_strip.py
+2027-01-02 00:38:16,481 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_tablet_landscape.py
+2027-01-02 00:38:16,543 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_tablet_landscape.md <- .shared-workflows/scripts/tests/test_tour_tablet_landscape.py
+2027-01-02 00:38:16,547 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_discovery.py
+2027-01-02 00:38:16,605 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_discovery.md <- .shared-workflows/scripts/tests/test_sdk_validator_discovery.py
+2027-01-02 00:38:16,607 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_tablet_planes.py
+2027-01-02 00:38:16,607 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_tablet_planes.md <- .shared-workflows/scripts/tests/test_sdk_validator_tablet_planes.py
+2027-01-02 00:38:16,610 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_cmd_issue_sync.py
+2027-01-02 00:38:16,610 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_cmd_issue_sync.md <- .shared-workflows/scripts/tests/test_sdk_validator_cmd_issue_sync.py
+2027-01-02 00:38:16,612 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_icons.py
+2027-01-02 00:38:16,612 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_icons.md <- .shared-workflows/scripts/tests/test_sdk_validator_icons.py
+2027-01-02 00:38:16,616 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_release_waits_for_checks.py
+2027-01-02 00:38:16,624 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_release_waits_for_checks.md <- .shared-workflows/scripts/tests/test_release_waits_for_checks.py
+2027-01-02 00:38:16,626 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_raw_paths_ui_strings.py
+2027-01-02 00:38:16,627 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_raw_paths_ui_strings.md <- .shared-workflows/scripts/tests/test_sdk_validator_raw_paths_ui_strings.py
+2027-01-02 00:38:16,630 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_failure_record.py
+2027-01-02 00:38:16,630 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_failure_record.md <- .shared-workflows/scripts/tests/test_failure_record.py
+2027-01-02 00:38:16,678 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_render_strip_compose.py
+2027-01-02 00:38:17,335 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_render_strip_compose.md <- .shared-workflows/scripts/tests/test_render_strip_compose.py
+2027-01-02 00:38:17,337 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_deadline_radar_boundary.py
+2027-01-02 00:38:17,337 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_deadline_radar_boundary.md <- .shared-workflows/scripts/tests/test_deadline_radar_boundary.py
+2027-01-02 00:38:17,339 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_native_copies_committed.py
+2027-01-02 00:38:17,339 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_native_copies_committed.md <- .shared-workflows/scripts/tests/test_native_copies_committed.py
+2027-01-02 00:38:17,346 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_render_fragments.py
+2027-01-02 00:38:17,346 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_render_fragments.md <- .shared-workflows/scripts/tests/test_render_fragments.py
+2027-01-02 00:38:17,348 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_portfolio_pdf.py
+2027-01-02 00:38:17,348 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_portfolio_pdf.md <- .shared-workflows/scripts/tests/test_portfolio_pdf.py
+2027-01-02 00:38:17,367 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_depot_jobs.py
+2027-01-02 00:38:17,368 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_depot_jobs.md <- .shared-workflows/scripts/tests/test_depot_jobs.py
+2027-01-02 00:38:17,462 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_compliance_layers.py
+2027-01-02 00:38:17,881 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_compliance_layers.md <- .shared-workflows/scripts/tests/test_compliance_layers.py
+2027-01-02 00:38:17,884 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_immersive_dialog.py
+2027-01-02 00:38:18,006 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_immersive_dialog.md <- .shared-workflows/scripts/tests/test_tour_immersive_dialog.py
+2027-01-02 00:38:18,010 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_tablet_gesture_nav.py
+2027-01-02 00:38:18,045 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_tablet_gesture_nav.md <- .shared-workflows/scripts/tests/test_tour_tablet_gesture_nav.py
+2027-01-02 00:38:18,050 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_tour_duplicate_shots.py
+2027-01-02 00:38:18,136 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_tour_duplicate_shots.md <- .shared-workflows/scripts/tests/test_tour_duplicate_shots.py
+2027-01-02 00:38:18,139 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tests/test_sdk_validator_cmds.py
+2027-01-02 00:38:18,140 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tests_test_sdk_validator_cmds.md <- .shared-workflows/scripts/tests/test_sdk_validator_cmds.py
+2027-01-02 00:38:18,164 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/play/upload_listing_assets.py
+2027-01-02 00:38:18,533 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_play_upload_listing_assets.md <- .shared-workflows/scripts/play/upload_listing_assets.py
+2027-01-02 00:38:18,538 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/play/sync_listing_text.py
+2027-01-02 00:38:18,731 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_play_sync_listing_text.md <- .shared-workflows/scripts/play/sync_listing_text.py
+2027-01-02 00:38:18,743 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_12.py
+2027-01-02 00:38:18,970 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_12.md <- .shared-workflows/scripts/compliance/layer_12.py
+2027-01-02 00:38:18,972 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/__init__.py
+2027-01-02 00:38:18,986 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance___init__.md <- .shared-workflows/scripts/compliance/__init__.py
+2027-01-02 00:38:18,989 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/config.py
+2027-01-02 00:38:19,054 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_config.md <- .shared-workflows/scripts/compliance/config.py
+2027-01-02 00:38:19,060 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_18.py
+2027-01-02 00:38:19,228 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_18.md <- .shared-workflows/scripts/compliance/layer_18.py
+2027-01-02 00:38:19,229 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_8.py
+2027-01-02 00:38:19,229 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_8.md <- .shared-workflows/scripts/compliance/layer_8.py
+2027-01-02 00:38:19,230 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_9.py
+2027-01-02 00:38:19,230 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_9.md <- .shared-workflows/scripts/compliance/layer_9.py
+2027-01-02 00:38:19,231 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_19.py
+2027-01-02 00:38:19,231 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_19.md <- .shared-workflows/scripts/compliance/layer_19.py
+2027-01-02 00:38:19,237 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/base.py
+2027-01-02 00:38:19,455 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_base.md <- .shared-workflows/scripts/compliance/base.py
+2027-01-02 00:38:19,456 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_6.py
+2027-01-02 00:38:19,457 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_6.md <- .shared-workflows/scripts/compliance/layer_6.py
+2027-01-02 00:38:19,458 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_2.py
+2027-01-02 00:38:19,459 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_2.md <- .shared-workflows/scripts/compliance/layer_2.py
+2027-01-02 00:38:19,461 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_4_5.py
+2027-01-02 00:38:19,461 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_4_5.md <- .shared-workflows/scripts/compliance/layer_4_5.py
+2027-01-02 00:38:19,462 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_16.py
+2027-01-02 00:38:19,463 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_16.md <- .shared-workflows/scripts/compliance/layer_16.py
+2027-01-02 00:38:19,464 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_3.py
+2027-01-02 00:38:19,476 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_3.md <- .shared-workflows/scripts/compliance/layer_3.py
+2027-01-02 00:38:19,477 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_7.py
+2027-01-02 00:38:19,477 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_7.md <- .shared-workflows/scripts/compliance/layer_7.py
+2027-01-02 00:38:19,479 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_15.py
+2027-01-02 00:38:19,498 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_15.md <- .shared-workflows/scripts/compliance/layer_15.py
+2027-01-02 00:38:19,500 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_10.py
+2027-01-02 00:38:19,500 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_10.md <- .shared-workflows/scripts/compliance/layer_10.py
+2027-01-02 00:38:19,501 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_21.py
+2027-01-02 00:38:19,501 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_21.md <- .shared-workflows/scripts/compliance/layer_21.py
+2027-01-02 00:38:19,503 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_13.py
+2027-01-02 00:38:19,503 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_13.md <- .shared-workflows/scripts/compliance/layer_13.py
+2027-01-02 00:38:19,504 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_14.py
+2027-01-02 00:38:19,504 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_14.md <- .shared-workflows/scripts/compliance/layer_14.py
+2027-01-02 00:38:19,507 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/controls.py
+2027-01-02 00:38:19,532 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_controls.md <- .shared-workflows/scripts/compliance/controls.py
+2027-01-02 00:38:19,533 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_17.py
+2027-01-02 00:38:19,533 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_17.md <- .shared-workflows/scripts/compliance/layer_17.py
+2027-01-02 00:38:19,536 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/compliance/layer_11.py
+2027-01-02 00:38:19,565 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_compliance_layer_11.md <- .shared-workflows/scripts/compliance/layer_11.py
+2027-01-02 00:38:19,580 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/deadline-radar/check_deadlines.py
+2027-01-02 00:38:19,785 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_deadline-radar_check_deadlines.md <- .shared-workflows/scripts/deadline-radar/check_deadlines.py
+2027-01-02 00:38:19,798 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tour/merge_fragments.py
+2027-01-02 00:38:19,979 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tour_merge_fragments.md <- .shared-workflows/scripts/tour/merge_fragments.py
+2027-01-02 00:38:19,990 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tour/capture_screenshots.py
+2027-01-02 00:38:20,230 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tour_capture_screenshots.md <- .shared-workflows/scripts/tour/capture_screenshots.py
+2027-01-02 00:38:20,238 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tour/readme_sections.py
+2027-01-02 00:38:20,473 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tour_readme_sections.md <- .shared-workflows/scripts/tour/readme_sections.py
+2027-01-02 00:38:20,548 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tour/assemble.py
+2027-01-02 00:38:21,538 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tour_assemble.md <- .shared-workflows/scripts/tour/assemble.py
+2027-01-02 00:38:21,541 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/tour/ios_chrome.py
+2027-01-02 00:38:21,541 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_tour_ios_chrome.md <- .shared-workflows/scripts/tour/ios_chrome.py
+2027-01-02 00:38:21,564 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/compose_strip.py
+2027-01-02 00:38:22,056 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_compose_strip.md <- .shared-workflows/scripts/render/compose_strip.py
+2027-01-02 00:38:22,058 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/phone_frame.py
+2027-01-02 00:38:22,066 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_phone_frame.md <- .shared-workflows/scripts/render/phone_frame.py
+2027-01-02 00:38:22,067 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/render.py
+2027-01-02 00:38:22,067 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_render.md <- .shared-workflows/scripts/render/render.py
+2027-01-02 00:38:22,072 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/frame_quality.py
+2027-01-02 00:38:22,184 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_frame_quality.md <- .shared-workflows/scripts/render/frame_quality.py
+2027-01-02 00:38:22,186 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/tour_strip.py
+2027-01-02 00:38:22,243 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_tour_strip.md <- .shared-workflows/scripts/render/tour_strip.py
+2027-01-02 00:38:22,246 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/deck.py
+2027-01-02 00:38:22,246 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_deck.md <- .shared-workflows/scripts/render/deck.py
+2027-01-02 00:38:22,252 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/merge_render_fragments.py
+2027-01-02 00:38:22,391 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_merge_render_fragments.md <- .shared-workflows/scripts/render/merge_render_fragments.py
+2027-01-02 00:38:22,395 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/render/svg_fonts.py
+2027-01-02 00:38:22,423 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_render_svg_fonts.md <- .shared-workflows/scripts/render/svg_fonts.py
+2027-01-02 00:38:22,425 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/net.py
+2027-01-02 00:38:22,450 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_net.md <- .shared-workflows/scripts/depot/net.py
+2027-01-02 00:38:22,450 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/__init__.py
+2027-01-02 00:38:22,450 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot___init__.md <- .shared-workflows/scripts/depot/__init__.py
+2027-01-02 00:38:22,452 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/enrich.py
+2027-01-02 00:38:22,452 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_enrich.md <- .shared-workflows/scripts/depot/enrich.py
+2027-01-02 00:38:22,454 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/media.py
+2027-01-02 00:38:22,535 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_media.md <- .shared-workflows/scripts/depot/media.py
+2027-01-02 00:38:22,540 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/picker_import.py
+2027-01-02 00:38:22,568 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_picker_import.md <- .shared-workflows/scripts/depot/picker_import.py
+2027-01-02 00:38:22,569 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/depot_job.py
+2027-01-02 00:38:22,570 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_depot_job.md <- .shared-workflows/scripts/depot/depot_job.py
+2027-01-02 00:38:22,573 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/layout.py
+2027-01-02 00:38:22,620 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_layout.md <- .shared-workflows/scripts/depot/layout.py
+2027-01-02 00:38:22,622 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/gitops.py
+2027-01-02 00:38:22,638 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_gitops.md <- .shared-workflows/scripts/depot/gitops.py
+2027-01-02 00:38:22,639 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/jobs.py
+2027-01-02 00:38:22,640 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_jobs.md <- .shared-workflows/scripts/depot/jobs.py
+2027-01-02 00:38:22,641 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/exif_job.py
+2027-01-02 00:38:22,641 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_exif_job.md <- .shared-workflows/scripts/depot/exif_job.py
+2027-01-02 00:38:22,642 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/size_report.py
+2027-01-02 00:38:22,670 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_size_report.md <- .shared-workflows/scripts/depot/size_report.py
+2027-01-02 00:38:22,675 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/people_job.py
+2027-01-02 00:38:22,691 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_people_job.md <- .shared-workflows/scripts/depot/people_job.py
+2027-01-02 00:38:22,693 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/depot/index.py
+2027-01-02 00:38:22,700 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_depot_index.md <- .shared-workflows/scripts/depot/index.py
+2027-01-02 00:38:22,714 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/house_rules/check.py
+2027-01-02 00:38:22,825 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_house_rules_check.md <- .shared-workflows/scripts/house_rules/check.py
+2027-01-02 00:38:22,833 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/house_rules/test_check.py
+2027-01-02 00:38:22,862 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_house_rules_test_check.md <- .shared-workflows/scripts/house_rules/test_check.py
+2027-01-02 00:38:22,867 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/house_rules/test_verify_pr.py
+2027-01-02 00:38:22,868 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_house_rules_test_verify_pr.md <- .shared-workflows/scripts/house_rules/test_verify_pr.py
+2027-01-02 00:38:22,869 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/portfolio/pdf_due.py
+2027-01-02 00:38:22,886 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_portfolio_pdf_due.md <- .shared-workflows/scripts/portfolio/pdf_due.py
+2027-01-02 00:38:22,890 - INFO - Auto-creating missing documentation for: .shared-workflows/scripts/portfolio/snapshot.py
+2027-01-02 00:38:22,930 - INFO - Auto-created missing doc: frappe/docs/api/.shared-workflows_scripts_portfolio_snapshot.md <- .shared-workflows/scripts/portfolio/snapshot.py
+2027-01-02 00:38:22,931 - INFO - Auto-creating missing documentation for: .shared-workflows/templates/render-harness/load_package_fonts.dart
+2027-01-02 00:38:22,959 - DEBUG - Sending Groq groq/compound request for loadPackageFonts (Payload: 316 bytes)
+2027-01-02 00:38:23,059 - ERROR - ❌ HTTP Error generating AI doc for loadPackageFonts using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:23,060 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for loadPackageFonts...
+2027-01-02 00:38:23,060 - DEBUG - Sending Groq llama-3.3-70b-versatile request for loadPackageFonts (Payload: 316 bytes)
+2027-01-02 00:38:23,124 - ERROR - ❌ HTTP Error generating AI doc for loadPackageFonts using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:23,124 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_render-harness_load_package_fonts.md <- .shared-workflows/templates/render-harness/load_package_fonts.dart
+2027-01-02 00:38:23,126 - INFO - Auto-creating missing documentation for: .shared-workflows/templates/render-harness/render_screen_test.dart
+2027-01-02 00:38:23,452 - DEBUG - Sending Groq groq/compound request for load (Payload: 318 bytes)
+2027-01-02 00:38:23,526 - ERROR - ❌ HTTP Error generating AI doc for load using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:23,526 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for load...
+2027-01-02 00:38:23,526 - DEBUG - Sending Groq llama-3.3-70b-versatile request for load (Payload: 318 bytes)
+2027-01-02 00:38:23,606 - ERROR - ❌ HTTP Error generating AI doc for load using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:23,606 - DEBUG - Sending Groq groq/compound request for visit (Payload: 274 bytes)
+2027-01-02 00:38:23,669 - ERROR - ❌ HTTP Error generating AI doc for visit using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:23,669 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for visit...
+2027-01-02 00:38:23,669 - DEBUG - Sending Groq llama-3.3-70b-versatile request for visit (Payload: 274 bytes)
+2027-01-02 00:38:23,745 - ERROR - ❌ HTTP Error generating AI doc for visit using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:23,745 - DEBUG - Sending Groq groq/compound request for main (Payload: 242 bytes)
+2027-01-02 00:38:23,806 - ERROR - ❌ HTTP Error generating AI doc for main using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:23,806 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for main...
+2027-01-02 00:38:23,806 - DEBUG - Sending Groq llama-3.3-70b-versatile request for main (Payload: 242 bytes)
+2027-01-02 00:38:23,860 - ERROR - ❌ HTTP Error generating AI doc for main using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:23,860 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_render-harness_render_screen_test.md <- .shared-workflows/templates/render-harness/render_screen_test.dart
+2027-01-02 00:38:23,864 - INFO - Auto-creating missing documentation for: .shared-workflows/templates/render-harness/vector_svg.dart
+2027-01-02 00:38:25,190 - DEBUG - Sending Groq groq/compound request for register (Payload: 321 bytes)
+2027-01-02 00:38:25,274 - ERROR - ❌ HTTP Error generating AI doc for register using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,274 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for register...
+2027-01-02 00:38:25,274 - DEBUG - Sending Groq llama-3.3-70b-versatile request for register (Payload: 321 bytes)
+2027-01-02 00:38:25,329 - ERROR - ❌ HTTP Error generating AI doc for register using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,330 - DEBUG - Sending Groq groq/compound request for scanDirectory (Payload: 295 bytes)
+2027-01-02 00:38:25,391 - ERROR - ❌ HTTP Error generating AI doc for scanDirectory using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,391 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for scanDirectory...
+2027-01-02 00:38:25,391 - DEBUG - Sending Groq llama-3.3-70b-versatile request for scanDirectory (Payload: 295 bytes)
+2027-01-02 00:38:25,469 - ERROR - ❌ HTTP Error generating AI doc for scanDirectory using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,469 - DEBUG - Sending Groq groq/compound request for read (Payload: 275 bytes)
+2027-01-02 00:38:25,548 - ERROR - ❌ HTTP Error generating AI doc for read using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,548 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for read...
+2027-01-02 00:38:25,548 - DEBUG - Sending Groq llama-3.3-70b-versatile request for read (Payload: 275 bytes)
+2027-01-02 00:38:25,603 - ERROR - ❌ HTTP Error generating AI doc for read using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,603 - DEBUG - Sending Groq groq/compound request for VectorSvgRecorder (Payload: 323 bytes)
+2027-01-02 00:38:25,683 - ERROR - ❌ HTTP Error generating AI doc for VectorSvgRecorder using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,683 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for VectorSvgRecorder...
+2027-01-02 00:38:25,683 - DEBUG - Sending Groq llama-3.3-70b-versatile request for VectorSvgRecorder (Payload: 323 bytes)
+2027-01-02 00:38:25,742 - ERROR - ❌ HTTP Error generating AI doc for VectorSvgRecorder using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,743 - DEBUG - Sending Groq groq/compound request for collect (Payload: 268 bytes)
+2027-01-02 00:38:25,830 - ERROR - ❌ HTTP Error generating AI doc for collect using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,830 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for collect...
+2027-01-02 00:38:25,830 - DEBUG - Sending Groq llama-3.3-70b-versatile request for collect (Payload: 268 bytes)
+2027-01-02 00:38:25,894 - ERROR - ❌ HTTP Error generating AI doc for collect using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,894 - DEBUG - Sending Groq groq/compound request for write (Payload: 264 bytes)
+2027-01-02 00:38:25,978 - ERROR - ❌ HTTP Error generating AI doc for write using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:25,979 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for write...
+2027-01-02 00:38:25,979 - DEBUG - Sending Groq llama-3.3-70b-versatile request for write (Payload: 264 bytes)
+2027-01-02 00:38:26,054 - ERROR - ❌ HTTP Error generating AI doc for write using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,054 - DEBUG - Sending Groq groq/compound request for f (Payload: 258 bytes)
+2027-01-02 00:38:26,117 - ERROR - ❌ HTTP Error generating AI doc for f using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,117 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for f...
+2027-01-02 00:38:26,117 - DEBUG - Sending Groq llama-3.3-70b-versatile request for f (Payload: 258 bytes)
+2027-01-02 00:38:26,181 - ERROR - ❌ HTTP Error generating AI doc for f using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,181 - DEBUG - Sending Groq groq/compound request for walk (Payload: 308 bytes)
+2027-01-02 00:38:26,246 - ERROR - ❌ HTTP Error generating AI doc for walk using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,246 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for walk...
+2027-01-02 00:38:26,246 - DEBUG - Sending Groq llama-3.3-70b-versatile request for walk (Payload: 308 bytes)
+2027-01-02 00:38:26,301 - ERROR - ❌ HTTP Error generating AI doc for walk using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,302 - DEBUG - Sending Groq groq/compound request for save (Payload: 244 bytes)
+2027-01-02 00:38:26,377 - ERROR - ❌ HTTP Error generating AI doc for save using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,377 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for save...
+2027-01-02 00:38:26,377 - DEBUG - Sending Groq llama-3.3-70b-versatile request for save (Payload: 244 bytes)
+2027-01-02 00:38:26,430 - ERROR - ❌ HTTP Error generating AI doc for save using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,430 - DEBUG - Sending Groq groq/compound request for restore (Payload: 250 bytes)
+2027-01-02 00:38:26,511 - ERROR - ❌ HTTP Error generating AI doc for restore using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,511 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for restore...
+2027-01-02 00:38:26,511 - DEBUG - Sending Groq llama-3.3-70b-versatile request for restore (Payload: 250 bytes)
+2027-01-02 00:38:26,583 - ERROR - ❌ HTTP Error generating AI doc for restore using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,583 - DEBUG - Sending Groq groq/compound request for translate (Payload: 294 bytes)
+2027-01-02 00:38:26,638 - ERROR - ❌ HTTP Error generating AI doc for translate using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,638 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for translate...
+2027-01-02 00:38:26,638 - DEBUG - Sending Groq llama-3.3-70b-versatile request for translate (Payload: 294 bytes)
+2027-01-02 00:38:26,690 - ERROR - ❌ HTTP Error generating AI doc for translate using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,690 - DEBUG - Sending Groq groq/compound request for scale (Payload: 292 bytes)
+2027-01-02 00:38:26,770 - ERROR - ❌ HTTP Error generating AI doc for scale using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,771 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for scale...
+2027-01-02 00:38:26,771 - DEBUG - Sending Groq llama-3.3-70b-versatile request for scale (Payload: 292 bytes)
+2027-01-02 00:38:26,833 - ERROR - ❌ HTTP Error generating AI doc for scale using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,834 - DEBUG - Sending Groq groq/compound request for rotate (Payload: 276 bytes)
+2027-01-02 00:38:26,909 - ERROR - ❌ HTTP Error generating AI doc for rotate using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,909 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for rotate...
+2027-01-02 00:38:26,909 - DEBUG - Sending Groq llama-3.3-70b-versatile request for rotate (Payload: 276 bytes)
+2027-01-02 00:38:26,972 - ERROR - ❌ HTTP Error generating AI doc for rotate using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:26,972 - DEBUG - Sending Groq groq/compound request for transform (Payload: 292 bytes)
+2027-01-02 00:38:27,037 - ERROR - ❌ HTTP Error generating AI doc for transform using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:27,037 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for transform...
+2027-01-02 00:38:27,037 - DEBUG - Sending Groq llama-3.3-70b-versatile request for transform (Payload: 292 bytes)
+2027-01-02 00:38:27,093 - ERROR - ❌ HTTP Error generating AI doc for transform using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:27,093 - DEBUG - Sending Groq groq/compound request for clipPath (Payload: 324 bytes)
+2027-01-02 00:38:27,147 - ERROR - ❌ HTTP Error generating AI doc for clipPath using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:27,147 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for clipPath...
+2027-01-02 00:38:27,147 - DEBUG - Sending Groq llama-3.3-70b-versatile request for clipPath (Payload: 324 bytes)
+2027-01-02 00:38:27,220 - ERROR - ❌ HTTP Error generating AI doc for clipPath using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:27,221 - DEBUG - Sending Groq groq/compound request for at (Payload: 260 bytes)
+2027-01-02 00:38:27,273 - ERROR - ❌ HTTP Error generating AI doc for at using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:27,273 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for at...
+2027-01-02 00:38:27,274 - DEBUG - Sending Groq llama-3.3-70b-versatile request for at (Payload: 260 bytes)
+2027-01-02 00:38:27,333 - ERROR - ❌ HTTP Error generating AI doc for at using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:27,333 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_render-harness_vector_svg.md <- .shared-workflows/templates/render-harness/vector_svg.dart
+2027-01-02 00:38:27,334 - INFO - Auto-creating missing documentation for: .shared-workflows/templates/tour-app/tour_vector.dart
+2027-01-02 00:38:27,363 - DEBUG - Sending Groq groq/compound request for Directory (Payload: 337 bytes)
+2027-01-02 00:38:27,419 - ERROR - ❌ HTTP Error generating AI doc for Directory using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:27,419 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for Directory...
+2027-01-02 00:38:27,419 - DEBUG - Sending Groq llama-3.3-70b-versatile request for Directory (Payload: 337 bytes)
+2027-01-02 00:38:27,493 - ERROR - ❌ HTTP Error generating AI doc for Directory using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:27,494 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_tour-app_tour_vector.md <- .shared-workflows/templates/tour-app/tour_vector.dart
+2027-01-02 00:38:27,494 - INFO - Auto-creating missing documentation for: .shared-workflows/templates/tour-app/guided_tour_test.dart
+2027-01-02 00:38:27,523 - DEBUG - Sending Groq groq/compound request for main (Payload: 242 bytes)
+2027-01-02 00:38:27,582 - ERROR - ❌ HTTP Error generating AI doc for main using groq/compound: 404 - {"error":{"message":"The model `groq/compound` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:27,582 - INFO - 🔄 Falling back to llama-3.3-70b-versatile for main...
+2027-01-02 00:38:27,582 - DEBUG - Sending Groq llama-3.3-70b-versatile request for main (Payload: 242 bytes)
+2027-01-02 00:38:27,639 - ERROR - ❌ HTTP Error generating AI doc for main using llama-3.3-70b-versatile: 404 - {"error":{"message":"The model `llama-3.3-70b-versatile` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}
+
+2027-01-02 00:38:27,639 - INFO - Auto-created missing doc: dart/docs/api/.shared-workflows_templates_tour-app_guided_tour_test.md <- .shared-workflows/templates/tour-app/guided_tour_test.dart

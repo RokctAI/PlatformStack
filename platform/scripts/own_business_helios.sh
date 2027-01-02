@@ -4,7 +4,8 @@
 # on his platform list (core platform_workspaces.add), and his account there gets the owner's role beside the owner it was
 # signed up with (core engine_spaces.make_owner), so that his senior chief of staff reaches it too.
 # Runs as root on the Master VPS, inside the hub's container, with the hub's own code.
-#   look       changes nothing, on a read-only connection: is there one Helios, who owns it, and how he stands there
+#   look       changes nothing, on a read-only connection: is there one Helios, who owns it, and how he stands there; its plan,
+#              whether strangers can sign up there, and what the Sticks engine holds of it
 #   add        the same look first; then puts it on his list with him as an owner, and looks again
 #   take-back  the way back: takes it off his list and his account out of it; the owner it was signed up with stays
 # One business only: the one whose company name begins with "Helios". With none, or more than one, nothing is changed. No
@@ -88,11 +89,41 @@ def same(name, email):
     return str(name).strip().lower() == str(email).strip().lower()
 
 
-def plan_of(store, key):
-    from pulsar import platform_workspaces as pw, tenancy
+def subscription_of(store, key):
+    """Its subscription's row, or how many there are. A sign-up's names the business by its address (agent subscriptions)."""
+    from pulsar import platform_workspaces as pw, tenancy, tenant_hosts
+    hosts = tenant_hosts.hosts_for_store(store)
     with tenancy.use(pw.home()):
-        rows = [r for r in store.rows_of("Company Subscription") if r.get("business") == key]
-    return "%s, %s" % (rows[0].get("plan"), rows[0].get("status")) if len(rows) == 1 else "%d subscriptions" % len(rows)
+        rows = [r for r in store.rows_of("Company Subscription") if (str(r.get("business") or "").strip().lower()
+                or (hosts.business_for(r["site_name"]) if r.get("site_name") else None)) == key]
+    return rows[0] if len(rows) == 1 else len(rows)
+
+
+def plan_of(store, key):
+    sub = subscription_of(store, key)
+    return "%d subscriptions" % sub if isinstance(sub, int) else "%s, %s" % (sub.get("plan"), sub.get("status"))
+
+
+def door(store, key):
+    """(can strangers sign up there, its approved shops)."""
+    from pulsar import tenancy
+    with tenancy.use(key):
+        return not int((store.get("Website Settings", "Website Settings") or {}).get("disable_signup") or 0), \
+            len(store.rows_where("Shop", {"status": "approved"}))
+
+
+def doors(store, key):
+    """Prints what only the look tells: Helios' own door and email, and every business that lets strangers in with no shop."""
+    from pulsar import engine_spaces, platform_workspaces as pw, tenancy, tenant_hosts
+    sub, (open_, shops) = subscription_of(store, key), door(store, key)
+    print("email confirmed: %s, the Sticks engine still has to take it in: %s" % (
+        "no subscription" if isinstance(sub, int) else yes(sub.get("email_verified_on")), yes(engine_spaces.engine_waits(store, key))))
+    print("strangers can sign up there: %s, approved shops: %d" % (yes(open_), shops))
+    with tenancy.use(tenancy.PLATFORM):
+        keys = [r["name"] for r in store.rows_of(tenant_hosts.BUSINESS_DOCTYPE) if not r.get("disabled") and r["name"] != pw.home()]
+    found = [door(store, k) for k in keys]
+    print("businesses beside the platform's own: %d, open to strangers: %d, of those without an approved shop: %d" % (
+        len(found), sum(o for o, _n in found), sum(o and not n for o, n in found)))
 
 
 def look(store, admin):
@@ -126,6 +157,7 @@ def main(mode, open_hub=open_hub):
             raise Halt("the platform's own administrator was not found")
         key, mine, owner, listed = look(store, admin)
         if mode == "look":
+            doors(store, key)
             print("nothing changed, this only looked")
             return 0
         if (owner and listed) if mode == "add" else not (mine or listed):
@@ -159,4 +191,19 @@ if __name__ == "__main__":
 PY
 rc=$?
 [ $rc = 0 ] || echo "ended with code $rc"
+[ "$mode" = look ] || exit $rc
+seen=0
+# What the engine holds of it: counts only, on a read-only connection. The engine's tenant is the business's key, which no
+# log shows, so its space is found by the company's name.
+docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20000' "${HUB_DB_CONTAINER:-platform-db-1}" \
+  psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d sticks_shared <<'SQL' 2>/dev/null || seen=1
+WITH mine AS (SELECT t.* FROM sticks_tenants t JOIN organization o ON o.id = t.org_id WHERE o.name ILIKE 'helios%')
+SELECT 'the engine: spaces of it ' || (SELECT count(*) FROM mine)
+  || ', Sticks at work ' || (SELECT count(*) FROM bots b JOIN spaces s ON s.id = b."spaceId" JOIN mine m ON m.org_id = s."organizationId" WHERE b."archivedAt" IS NULL)
+  || ', put away ' || (SELECT count(*) FROM bots b JOIN spaces s ON s.id = b."spaceId" JOIN mine m ON m.org_id = s."organizationId" WHERE b."archivedAt" IS NOT NULL)
+  || ', people who opened it ' || (SELECT count(*) FROM member p JOIN mine m ON m.org_id = p."organizationId")
+  || ', of those from the platform address ' || (SELECT count(*) FROM sticks_platform_caller c JOIN mine m ON lower(c.user_id) LIKE lower(m.user_prefix) || '/%');
+SQL
+[ $seen = 0 ] || echo "the engine could not be looked at"
+[ $rc != 0 ] || rc=$seen
 exit $rc

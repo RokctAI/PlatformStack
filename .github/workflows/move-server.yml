@@ -1,0 +1,71 @@
+name: Move the server
+
+# Before the platform moves to another server, or this one gets a newer system (agent queue item 1147). By hand only. The whole
+# way, for somebody who has never done it: platform/backup/MOVE.md.
+#  - look: does the system still get security fixes, does the server rest, and could it? Changes nothing.
+#  - rest: stops everything but the database, makes a last copy and opens it again. From then on nobody reaches the websites,
+#    the app or the Sticks, until wake or until the new server runs.
+#  - wake: the way back. Starts again what rest stopped.
+# rest and wake need their words with today's date (UTC), so nobody starts them by a slip. The repo is public, so run logs are
+# too: counts, a day and fixed words only. Needs write access; never on PRs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "look changes nothing; rest stops the platform; wake starts it again"
+        required: true
+        default: look
+        type: choice
+        options: [look, rest, wake]
+      words:
+        description: "for rest and wake: the words that MOVE.md gives, like: rest 2027-01-31"
+        required: false
+        default: ""
+
+concurrency:
+  group: move-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  move:
+    if: github.repository == 'RokctAI/PlatformStack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout Occultation for VPS login
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RokctAI/Occultation
+          path: overrides/occultation
+          token: ${{ secrets.MONOREPO_PAT }}
+
+      - name: Restore Master VPS host key
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .vps-known-hosts
+          key: master-vps-known-hosts-${{ github.run_id }}
+          restore-keys: master-vps-known-hosts-
+
+      - name: Run on the server
+        env:
+          SECRET_SSH_KEY: ${{ secrets.MASTER_VPS_SSH_KEY }}
+          SECRET_SSH_HOST: ${{ secrets.MASTER_VPS_HOST }}
+          ACTION: ${{ inputs.action }}
+          WORDS: ${{ inputs.words }}
+        run: |
+          set -eo pipefail
+          . platform/scripts/vps_ssh.sh
+          case "$ACTION" in
+          look)
+            RUN server-check
+            RUN rest-look
+            ;;
+          rest) RUN server-rest "$WORDS" ;;
+          wake) RUN server-wake "$WORDS" ;;
+          esac
