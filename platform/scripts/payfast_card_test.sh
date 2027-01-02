@@ -19,6 +19,8 @@
 #   look    is card payment on, on PayFast's real setting or its test one, does PayFast know our keys, what the Basic plan costs
 #   free    how many businesses are open on a paid plan, by what stands behind it, and how many have neither a payment nor a coupon
 #   after   the sign-ups of the last 45 days that went to PayFast: what the hub and PayFast have of each
+#   limits  would each of his own businesses have a limit on its AI credits once the plans' limits count (Ray 2027-01-02: "Switch
+#           them on"), do they count now, and how many other businesses would have one
 # It asks PayFast only for its lists. It types no card, signs nobody up, pays nothing and changes nothing. The logs are public:
 # amounts, days, yes/no and counts only, never a key, a business or a person.
 set -uo pipefail
@@ -30,7 +32,7 @@ stop() {
 }
 
 [ $# -le 1 ] || stop "one action at a time"
-case "$mode" in look | after | free) ;; *) stop "the action is look, after or free" ;; esac
+case "$mode" in look | after | free | limits) ;; *) stop "the action is look, after, free or limits" ;; esac
 cd "${CARD_TEST_ROOT:-/home/frappe/PlatformStack/platform}" 2>/dev/null || stop "the platform folder is not there"
 # The lock of the updates: never beside one, and none starts while this works.
 exec 8>"${CARD_TEST_LOCK:-/run/rokct-deploy.lock}" || stop "cannot open the lock of the updates"
@@ -41,6 +43,7 @@ import contextlib, importlib, os, sys
 from datetime import timedelta
 
 PLAN, DAYS = "Basic", 45
+OWN = ("supacharge", "cortex", "polaris")
 
 
 def yes(value):
@@ -143,6 +146,31 @@ def free(fx, lib):
         print("  those with nothing behind them began on: %s" % ", ".join(sorted(days)[:20]))
 
 
+def limits(fx, lib, store):
+    """Read with the hub's own rule for a month's credits, as if the limits counted."""
+    from pulsar import business_plan, tenancy, tenant_hosts
+    settings, coupons = lib("settings"), lib("coupons")
+    hub = store.get("Hub Settings", "Hub Settings") or {}
+    print("the plans' limits count now: %s" % yes(hub.get("settings_apply_mode") == "enforce"))
+    with tenancy.use(tenancy.PLATFORM):
+        names = {r["name"]: str(r.get("company") or "") for r in store.rows_of(tenant_hosts.BUSINESS_DOCTYPE) if not r.get("disabled")}
+    others = limited = 0
+    for key in sorted(k for k in names if business_plan.covers(k)):
+        found = business_plan._reader(store, key)
+        sub, plan = found or (None, None)
+        most = settings.credits_a_month(store, sub, plan, hub) if sub and plan else None
+        own = key if key in OWN else "helios" if names[key].strip().lower().startswith("helios") else None
+        if not own:
+            others, limited = others + 1, limited + (most is not None)
+            continue
+        code = sub and sub.get("applied_voucher")
+        coupon = coupons.find(code) if code else None
+        print("%s: its plan is found: %s, %s, free until he ends it: %s, its last free day: %s, would have a limit: %s" % (
+            own, yes(sub), (sub or {}).get("status") or "no status", yes(coupon and coupons.is_until_ended(coupon)),
+            str((sub or {}).get("trial_ends_on") or "none")[:10], yes(most is not None)))
+    print("other businesses: %d, with a limit: %d" % (others, limited))
+
+
 def main(mode, open_hub=open_hub):
     try:
         with contextlib.redirect_stdout(sys.stderr):  # nothing the hub's code prints reaches the log
@@ -150,7 +178,10 @@ def main(mode, open_hub=open_hub):
             from pulsar import sdk_fx_v16 as fx
             reg, lib = open_hub()
         with tenancy.use(platform_workspaces.home()), http_api.as_administrator(reg):
-            {"look": look, "after": after, "free": free}[mode](fx, lib)
+            if mode == "limits":
+                limits(fx, lib, reg.store)
+            else:
+                {"look": look, "after": after, "free": free}[mode](fx, lib)
         return 0
     except Exception as e:  # the kind of error only: its text can hold a record
         print("stopped (%s)" % type(e).__name__)
