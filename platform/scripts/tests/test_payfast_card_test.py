@@ -44,7 +44,7 @@ class Row(dict):
 
 class Hub:
     def __init__(self, sandbox=0, rows=()):
-        self.parts = {}
+        self.parts, self.store, self.mods = {}, None, {}
         self.rows = {r["name"]: Row(r) for r in rows}
         self.pf = types.SimpleNamespace(
             DOCTYPE="PayFast Signup", enabled=lambda: True, notify_url=lambda: "https://hub", plan_price=lambda p: "178.00",
@@ -64,7 +64,8 @@ class Hub:
         fx.db = types.SimpleNamespace(get_value=lambda *a, **k: {"status": "Active", "plan": "Basic (Monthly)", "next_billing_date": "2027-01-28"})
         mods = {"pulsar.sdk_fx_v16": fx}
         for name, parts in {"http_api": {"as_administrator": lambda reg: contextlib.nullcontext()},
-                            "platform_workspaces": {"home": lambda: "home"}, "tenancy": {"use": lambda key: contextlib.nullcontext()}}.items():
+                            "platform_workspaces": {"home": lambda: "home"}, "tenancy": {"PLATFORM": "p", "use": lambda key: contextlib.nullcontext()},
+                            **self.mods}.items():
             mods["pulsar." + name] = types.ModuleType(name)
             vars(mods["pulsar." + name]).update(parts)
         top = types.ModuleType("pulsar")
@@ -74,7 +75,7 @@ class Hub:
         exec(SOURCE, space)
 
         def open_hub():
-            return None, dict(self.parts, payfast_billing=self.pf).get
+            return types.SimpleNamespace(store=self.store), dict(self.parts, payfast_billing=self.pf).get
         with mock.patch.dict(sys.modules, dict(mods, pulsar=top)), contextlib.redirect_stdout(out):
             code = space["main"](mode, open_hub)
         return code, out.getvalue()
@@ -133,6 +134,26 @@ class CardTest(unittest.TestCase):
             self.assertIn(words, text)
         self.no_secret(text)
 
+    def test_limits_says_which_of_his_businesses_would_have_one(self):
+        subs = {"cortex": {"status": "Active", "applied_voucher": "OWN"}, "h1": {"status": "Active", "applied_voucher": "GIFT", "trial_ends_on": "2027-01-18"},
+                "sunny": {"status": "Active", "applied_voucher": "GIFT"}}
+        hub = Hub()
+        hub.store = types.SimpleNamespace(get=lambda *a: {"settings_apply_mode": "log-only"}, rows_of=lambda d: [
+            {"name": "cortex", "company": "Cortex"}, {"name": "polaris", "company": "Polaris"}, {"name": "h1", "company": "Helios Foundry"},
+            {"name": "sunny", "company": "Sunny"}, {"name": "off", "company": "x", "disabled": 1}, {"name": "home", "company": "us"}])
+        hub.mods = {"business_plan": {"covers": lambda k: k != "home", "_reader": lambda store, k: (subs[k], {"n": 1}) if k in subs else None},
+                    "tenant_hosts": {"BUSINESS_DOCTYPE": "Business"}}
+        hub.parts = {"coupons": types.SimpleNamespace(find=lambda c: c, is_until_ended=lambda c: c == "OWN"),
+                     "settings": types.SimpleNamespace(credits_a_month=lambda store, sub, plan, h: None if sub["applied_voucher"] == "OWN" else 3000)}
+        code, text = hub.run("limits")
+        self.assertEqual(code, 0)
+        for words in ("limits count now: no", "cortex: its plan is found: yes, Active, free until he ends it: yes, its last free day: none, would have a limit: no",
+                      "polaris: its plan is found: no, no status", "helios: its plan is found: yes, Active, free until he ends it: no, its last free day: 2027-01-18, would have a limit: yes",
+                      "other businesses: 1, with a limit: 1"):
+            self.assertIn(words, text)
+        self.no_secret(text)
+        self.assertNotIn("3000", text)
+
     def test_an_error_s_text_stays_out(self):
         hub = Hub()
         hub.pf.enabled = mock.Mock(side_effect=ValueError("ann@x"))
@@ -150,8 +171,8 @@ class CardTest(unittest.TestCase):
             self.assertEqual((got.returncode, got.stderr), (2, "an update is running on the server; nothing changed\n"))
 
     def test_the_workflow_offers_it(self):
-        self.assertIn("card-look, card-after, card-free, ", WORKFLOW)
-        self.assertIn("card-look | card-after | card-free) file=payfast_card_test.sh ACTION=${ACTION#card-} ;;", WORKFLOW)
+        self.assertIn("card-look, card-after, card-free, card-limits, ", WORKFLOW)
+        self.assertIn("card-look | card-after | card-free | card-limits) file=payfast_card_test.sh ACTION=${ACTION#card-} ;;", WORKFLOW)
 
 
 if __name__ == "__main__":
