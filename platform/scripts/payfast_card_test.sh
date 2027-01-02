@@ -168,7 +168,8 @@ def stands(fx, settings, sub):
         told = json.loads(v.get("data") or "{}").get("changed") or []
         print("    %s, changed by %s: %s" % (str(v.get("creation"))[:16], who(v.get("owner")), ", ".join(
             "status %s to %s" % (c[1], c[2]) if c[0] == "status" else str(c[0]) for c in told if isinstance(c, (list, tuple)) and len(c) > 2) or "nothing named"))
-    print("    last written by: %s" % who(sub.get("modified_by")))
+    print("    last written by: %s, its email is confirmed: %s, began on %s" % (
+        who(sub.get("modified_by")), yes(sub.get("email_verified_on")), str(sub.get("subscription_start_date") or "no day")[:10]))
     print("    stage: %s since %s, next step on %s, made on %s, changed last on %s, read only now: %s" % (
         sub.get("lifecycle_state") or "none", *(str(sub.get(k) or "no day")[:10] for k in ("state_entered_at", "next_transition_at", "creation", "modified")),
         yes(settings.site_state(sub)[0])))
