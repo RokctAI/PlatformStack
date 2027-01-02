@@ -55,6 +55,9 @@ RUN if ls /tmp/wheels/*.whl >/dev/null 2>&1; then src="--no-index --find-links /
 COPY --chown=root:root framework/ /opt/pulsar/framework/
 COPY --chown=root:root sdk/ /opt/pulsar/sdk/
 COPY --chown=root:root plugins/ /opt/pulsar/plugins/
+# what each update brings people, as the apps show it (core pulsar/server_whats_new.py)
+COPY --chown=root:root whats_new.json /opt/pulsar/whats_new.json
+ENV PULSAR_WHATS_NEW_FILE=/opt/pulsar/whats_new.json
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/pulsar-entrypoint
 RUN mkdir -p /srv/pulsar && chown pulsar:pulsar /srv/pulsar \
     && python -c "import pulsar.ignition.cli, pulsar.http_api" \

@@ -195,7 +195,7 @@ find "$STAGE/sdk" "$STAGE/plugins" -path '*/pulsar/requirements.txt' -print0 | s
 echo "$(wc -l <"$STAGE/sdk-requirements.txt") lines of packages from the SDKs go into the image"
 
 # ---- 6. the images ----
-cp "$HERE/pulsar/Dockerfile" "$HERE/pulsar/entrypoint.sh" "$HERE/pulsar/sticks-engine-entrypoint.sh" "$HERE/pulsar/sticks-init" "$STAGE/"
+cp "$HERE/pulsar/Dockerfile" "$HERE/pulsar/entrypoint.sh" "$HERE/pulsar/sticks-engine-entrypoint.sh" "$HERE/pulsar/sticks-init" "$HERE/whats_new.json" "$STAGE/"
 mkdir -p "$STAGE/wheels"
 if [ -n "${PULSAR_WHEELS:-}" ]; then cp "$PULSAR_WHEELS"/*.whl "$STAGE/wheels/"; fi
 if [ -n "${PULSAR_STAGE_ONLY:-}" ]; then

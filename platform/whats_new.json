@@ -1,0 +1,120 @@
+{
+  "updates": [
+    {
+      "update": "2.5.116",
+      "date": "2026-12-28",
+      "lines": [
+        {
+          "text": "Say yes to a tender and your Stick reads the buyer's documents and prepares the whole pack for you to check.",
+          "way": "Tasks, Projects, open the tender",
+          "who": "business", "needs": ["tender"], "apps": {"sticks": ""}
+        },
+        {
+          "text": "Your morning brief brings the weather for your town.",
+          "way": "It asks for your town once, then it comes with the brief",
+          "who": "business", "apps": {"sticks": ""}
+        }
+      ]
+    },
+    {
+      "update": "2.5.118",
+      "date": "2026-12-31",
+      "lines": [
+        {
+          "text": "Sticks answer in a few short lines, like a chat. Ask for more whenever you want the long version.",
+          "way": "Home, tap a Stick, ask",
+          "who": "everyone", "apps": {"sticks": ""}
+        },
+        {
+          "text": "Sticks read the PDF, Word and Excel files you send them.",
+          "way": "In a chat, the plus, pick your file",
+          "who": "everyone", "apps": {"sticks": ""}
+        }
+      ]
+    },
+    {
+      "update": "2.5.121",
+      "date": "2027-01-01",
+      "lines": [
+        {
+          "text": "Ask a Stick to send a quote or an invoice. After your yes it goes out as a PDF.",
+          "way": "Home, tap a Stick, ask",
+          "who": "business", "needs": ["erp"], "apps": {"sticks": ""}
+        },
+        {
+          "text": "Put your logo on your quotes, invoices and emails.",
+          "way": "Tasks, Business, Logo",
+          "who": "owner", "needs": ["erp"], "apps": {"sticks": "1.2.59"}
+        }
+      ]
+    },
+    {
+      "update": "2.5.125",
+      "date": "2027-01-02",
+      "lines": [
+        {
+          "text": "Tell a Stick what you sold, and after your yes it is in your books as money received.",
+          "way": "Home, tap a Stick, say \"I sold 3 bottles\"",
+          "who": "business", "needs": ["erp"], "apps": {"sticks": ""}
+        },
+        {
+          "text": "Tell a Stick a product and its price, and it is on your list after your yes. A new price works the same way.",
+          "way": "Home, tap a Stick, ask. Your list: Tasks, Business, Products",
+          "who": "business", "needs": ["erp"], "apps": {"sticks": ""}
+        },
+        {
+          "text": "Tell a Stick when a customer pays later, and it goes on the right invoice after your yes.",
+          "way": "Home, tap a Stick, say who paid and for what",
+          "who": "business", "needs": ["erp"], "apps": {"sticks": ""}
+        },
+        {
+          "text": "The questions about your business are in everyday words now, most with an example.",
+          "way": "Tasks, Business, Set up this business",
+          "who": "owner", "apps": {"sticks": ""}
+        },
+        {
+          "text": "Your address and your customer's stand on your quotes and invoices.",
+          "way": "Tasks, Business, Address. A customer's: Business, Customers, open one",
+          "who": "business", "needs": ["erp"], "apps": {"sticks": "1.2.59"}
+        },
+        {
+          "text": "Put an invoice right that was marked as paid by mistake.",
+          "way": "Tasks, Business, Quotes and invoices, open it, the three dots",
+          "who": "business", "needs": ["erp"], "apps": {"sticks": "1.2.59"}
+        },
+        {
+          "text": "Run your own deliveries, with shops, customers and drivers on your platform.",
+          "way": "Tasks, Business, Delivery platform",
+          "who": "owner", "needs": ["delivery"], "apps": {"sticks": "1.2.59"}
+        }
+      ]
+    },
+    {
+      "update": "2.5.126",
+      "date": "2027-01-02",
+      "lines": [
+        {
+          "text": "Tell a Stick a whole month of past sales at once, and one yes puts them all in your books.",
+          "way": "Home, tap a Stick, say each day with what was sold",
+          "who": "business", "needs": ["erp"], "apps": {"sticks": ""}
+        }
+      ]
+    },
+    {
+      "update": "2.5.127",
+      "date": "2027-01-02",
+      "lines": [
+        {
+          "text": "Start a private chat for a side topic. End it and it is deleted, or it goes by itself after a day.",
+          "way": "Home, the plus, Private chat, Start",
+          "who": "everyone", "apps": {"sticks": "1.2.59"}
+        },
+        {
+          "text": "Ask your chief of staff to change what a Stick does. One card shows what is new, and one yes changes it.",
+          "way": "Home, tap your chief of staff, ask",
+          "who": "owner", "apps": {"sticks": ""}
+        }
+      ]
+    }
+  ]
+}
