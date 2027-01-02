@@ -136,18 +136,22 @@ class CardTest(unittest.TestCase):
 
     def test_limits_says_which_of_his_businesses_would_have_one(self):
         subs = {"cortex": {"status": "Active", "applied_voucher": "OWN"}, "h1": {"status": "Active", "applied_voucher": "GIFT", "trial_ends_on": "2027-01-18"},
-                "sunny": {"status": "Active", "applied_voucher": "GIFT"}}
+                "sunny": {"status": "Active", "applied_voucher": "GIFT"},
+                "supacharge": {"name": "S", "status": "Canceled", "applied_voucher": "OWN", "lifecycle_state": "Lapsed", "next_transition_at": "2027-01-04 01:00:00"}}
         hub = Hub()
         hub.store = types.SimpleNamespace(get=lambda *a: {"settings_apply_mode": "log-only"}, rows_of=lambda d: [
-            {"name": "cortex", "company": "Cortex"}, {"name": "polaris", "company": "Polaris"}, {"name": "h1", "company": "Helios Foundry"},
+            {"name": "cortex", "company": "Cortex"}, {"name": "supacharge", "company": "Supacharge"}, {"name": "polaris", "company": "Polaris"}, {"name": "h1", "company": "Helios Foundry"},
             {"name": "sunny", "company": "Sunny"}, {"name": "off", "company": "x", "disabled": 1}, {"name": "home", "company": "us"}])
         hub.mods = {"business_plan": {"covers": lambda k: k != "home", "_reader": lambda store, k: (subs[k], {"n": 1}) if k in subs else None},
                     "tenant_hosts": {"BUSINESS_DOCTYPE": "Business"}}
         hub.parts = {"coupons": types.SimpleNamespace(find=lambda c: c, is_until_ended=lambda c: c == "OWN"),
-                     "settings": types.SimpleNamespace(credits_a_month=lambda store, sub, plan, h: None if sub["applied_voucher"] == "OWN" else 3000)}
+                     "settings": types.SimpleNamespace(site_state=lambda sub: (False, None, {}), credits_a_month=lambda store, sub, plan, h: None if sub["applied_voucher"] == "OWN" else 3000)}
+        hub.get_all = lambda doctype, **kw: [{"at": "2026-12-28 01:00:00", "from_state": "Active", "to_state": "Canceled", "reason": "ann@x said so", "actor": "ann@x"},
+                                             {"at": "2026-12-28 02:00:00", "from_state": "", "to_state": "Lapsed", "reason": "subscription Canceled", "actor": "scheduler"}]
         code, text = hub.run("limits")
         self.assertEqual(code, 0)
-        for words in ("limits count now: no", "cortex: its plan is found: yes, Active, free until he ends it: yes, its last free day: none, would have a limit: no",
+        for words in ("2026-12-28 01:00: Active to Canceled, by a person\n", "- to Lapsed, by the clock, subscription Canceled",
+                      "stage: Lapsed since no day, next step on 2027-01-04", "limits count now: no", "cortex: its plan is found: yes, Active, free until he ends it: yes, its last free day: none, would have a limit: no",
                       "polaris: its plan is found: no, no status", "helios: its plan is found: yes, Active, free until he ends it: no, its last free day: 2027-01-18, would have a limit: yes",
                       "other businesses: 1, with a limit: 1"):
             self.assertIn(words, text)

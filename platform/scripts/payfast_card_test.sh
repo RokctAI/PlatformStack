@@ -44,6 +44,7 @@ from datetime import timedelta
 
 PLAN, DAYS = "Basic", 45
 OWN = ("supacharge", "cortex", "polaris")
+REASONS = ("Account deleted by its owner", "Cancelled by PayFast", "grace period over", "tracking started", "read-only until it is paid")
 
 
 def yes(value):
@@ -146,6 +147,20 @@ def free(fx, lib):
         print("  those with nothing behind them began on: %s" % ", ".join(sorted(days)[:20]))
 
 
+def stands(fx, settings, sub):
+    """Since when, by which part of the hub, and what follows by itself, for a plan that isn't open. Days and the hub's own fixed words only."""
+    moves = [e for e in fx.get_all("Lifecycle Event", filters={"subscription": sub["name"]}, fields=["at", "from_state", "to_state", "reason", "actor"],
+                                   limit_page_length=0)]
+    for e in sorted(moves, key=lambda e: str(e.get("at") or ""))[-6:]:
+        known = str(e.get("reason") or "")
+        print("    %s: %s to %s, by %s%s" % (str(e.get("at"))[:16], e.get("from_state") or "-", e.get("to_state") or "-",
+              "the clock" if e.get("actor") in ("scheduler", "system") else "a person" if "@" in str(e.get("actor")) else e.get("actor") or "nobody named",
+              ", " + known if known in REASONS or known.startswith("subscription ") else ""))
+    print("    stage: %s since %s, next step on %s, made on %s, changed last on %s, read only now: %s" % (
+        sub.get("lifecycle_state") or "none", *(str(sub.get(k) or "no day")[:10] for k in ("state_entered_at", "next_transition_at", "creation", "modified")),
+        yes(settings.site_state(sub)[0])))
+
+
 def limits(fx, lib, store):
     """Read with the hub's own rule for a month's credits, as if the limits counted."""
     from pulsar import business_plan, tenancy, tenant_hosts
@@ -168,6 +183,8 @@ def limits(fx, lib, store):
         print("%s: its plan is found: %s, %s, free until he ends it: %s, its last free day: %s, would have a limit: %s" % (
             own, yes(sub), (sub or {}).get("status") or "no status", yes(coupon and coupons.is_until_ended(coupon)),
             str((sub or {}).get("trial_ends_on") or "none")[:10], yes(most is not None)))
+        if sub and sub.get("status") != "Active":
+            stands(fx, settings, sub)
     print("other businesses: %d, with a limit: %d" % (others, limited))
 
 
