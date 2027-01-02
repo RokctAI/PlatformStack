@@ -987,7 +987,8 @@ PY
   ;;
 # Read-only look inside the hub for the hub-check workflow and after each deploy (agent queue item 543): do the timed
 # jobs run, did the last update finish, does mail wait, which automations are on, is our phone host filled in, does
-# a business still stand here whose owner has left, did one of our own checks leave a test customer. This
+# a business still stand here whose owner has left, did one of our own checks leave a test customer,
+# can it open our own websites. This
 # repo is public, so its run logs are too: yes/no and counts only, never a name, address, record or error text. The
 # database itself refuses any write on this connection. "wait" gives a hub that just started up to 200 seconds to
 # finish its first timed job (some run every minute; a silent line longer than 4 minutes is cut on the way). Exits 1 when something needs a look now.
@@ -1266,6 +1267,31 @@ def without_sticks(store):
         bad.append("a business has no Sticks yet")
 
 
+def own_websites(get=None):
+    """Can the hub open our own websites, as it does to switch a website's chat on (core pulsar.website_chat)? Cloudflare, in
+    front of them, turned it away for its name alone (Ray 2027-01-01, on that switch: "I did said switch say not ready"), so
+    each is asked for twice: as the hub asks, and under another name. Their names are public, and what they say stays here."""
+    import json
+    from urllib.parse import urlsplit
+    if get is None:
+        from pulsar.http_client_v16 import get
+
+    def answer(host, path, **kw):
+        try:
+            return str(get("https://%s%s" % (host, path), timeout=8, **kw).status_code)
+        except Exception as e:
+            return type(e).__name__
+    sites = [urlsplit(url).hostname for group, _name, url in json.loads(os.environ.get("STATUS_LAYERS") or "[]") if group == "Websites" and urlsplit(url).path in ("", "/")]
+    away = False
+    for host in sites:
+        for path in ("/", "/website-chat.json"):
+            ours, other = answer(host, path), answer(host, path, headers={"User-Agent": "rokct-hub-check/1"})
+            away = away or ours in ("401", "403", "429")
+            print("our website %s%s, asked for by the hub: %s, under another name: %s" % (host, path, ours, other))
+    if away:
+        bad.append("one of our own websites turns the hub away")
+
+
 def part(name, fn, *args):
     try:
         fn(*args)
@@ -1297,6 +1323,7 @@ def main(wait):
     if keys != [None]:
         part("businesses without Sticks", without_sticks, store)
     part("test customers", test_customers, store, keys)
+    part("our own websites", own_websites)
     print("needs a look: %s" % ("; ".join(bad) or "nothing"))
     return 1 if bad else 0
 

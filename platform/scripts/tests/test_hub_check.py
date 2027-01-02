@@ -158,6 +158,35 @@ class Parts(unittest.TestCase):
                                                ["the hub admin has records to look at, told by email"]))
         self.assertEqual(self.hub_with(None), ("records for the hub admin: not in this version of the hub yet\n", []))
 
+    def websites(self, answers):
+        """What the check says of our websites when they answer so; `answers` gets the address and the name it came under."""
+        ns, out, asked = check(), io.StringIO(), []
+
+        def get(url, timeout, headers=None):
+            asked.append(url)
+            said = answers(url, (headers or {}).get("User-Agent"))
+            if isinstance(said, Exception):
+                raise said
+            return types.SimpleNamespace(status_code=said)
+        layers = json.dumps([["AI", "Model gateway", "http://model-gateway:8080/health"], ["Websites", "shop.example", "https://shop.example/"],
+                             ["Websites", "shop.example/funding", "https://shop.example/funding"], ["Payments", "Cards", "https://pay.example/"]])
+        with mock.patch.dict(os.environ, {"STATUS_LAYERS": layers}), contextlib.redirect_stdout(out):
+            ns["own_websites"](get)
+        self.assertEqual(asked, ["https://shop.example/"] * 2 + ["https://shop.example/website-chat.json"] * 2)  # our own websites only, each page under both names
+        return out.getvalue(), ns["bad"]
+
+    def test_a_website_of_ours_that_turns_the_hub_away_shows(self):
+        out, bad = self.websites(lambda url, name: 200 if name else 403)
+        self.assertEqual(out, "our website shop.example/, asked for by the hub: 403, under another name: 200\n"
+                              "our website shop.example/website-chat.json, asked for by the hub: 403, under another name: 200\n")
+        self.assertEqual(bad, ["one of our own websites turns the hub away"])
+
+    def test_websites_that_open_or_are_away_are_no_fault_of_the_hub(self):
+        self.assertEqual(self.websites(lambda url, name: 404 if url.endswith("json") else 200)[1], [])
+        out, bad = self.websites(lambda url, name: ValueError("no answer for person@example.com"))
+        self.assertIn("asked for by the hub: ValueError, under another name: ValueError\n", out)
+        self.assertEqual((bad, "person@" in out), ([], False))
+
 
 SECRETS = ("person@example.com", "Dear Thandi", "sip.secret.example", "Thandi", "hub-check.example.test")
 
