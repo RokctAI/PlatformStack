@@ -153,7 +153,7 @@ class CardTest(unittest.TestCase):
         code, text = hub.run("limits")
         self.assertEqual(code, 0)
         for words in ("2026-12-28 01:00: Active to Canceled, by a person\n", "- to Lapsed, by the clock, subscription Canceled",
-                      "2026-12-28 01:00, changed by a person: status Active to Canceled, plan", "knows the field for it: yes", "stage: Lapsed since no day, next step on 2027-01-04", "limits count now: no", "cortex: its plan is found: yes, Active, free until he ends it: yes, its last free day: none, would have a limit: no",
+                      "2026-12-28 01:00, changed by a person: status Active to Canceled, plan", "knows the field for it: yes", "its email is confirmed: no, began on no day", "stage: Lapsed since no day, next step on 2027-01-04", "limits count now: no", "cortex: its plan is found: yes, Active, free until he ends it: yes, its last free day: none, would have a limit: no",
                       "polaris: its plan is found: no, no status", "helios: its plan is found: yes, Active, free until he ends it: no, its last free day: 2027-01-18, would have a limit: yes",
                       "other businesses: 1, with a limit: 1"):
             self.assertIn(words, text)
