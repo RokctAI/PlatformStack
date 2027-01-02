@@ -11,6 +11,7 @@ name: Own businesses owner
 #    run-seconds (run_seconds.sh) only looks: how many seconds of a Stick's answer are the AI and how many our own server.
 #    failed-tools (failed_tools.sh) only looks: why tools of Sticks failed, and what the plans' lists leave out of his businesses.
 #    github-look (github_accounts_look.sh) only looks: is the GitHub account RokctAI connected to Sticks, and how many others are.
+#    lessons-look (lessons_look.sh) only looks: can the server open Supacharge's lessons with that connection, and nothing else there.
 #    coupon-look and coupon-make (tester_coupon.sh): the one free coupon for somebody who tries Sticks until 18 January 2027.
 #    helios-look only looks; helios-add puts Helios Foundry, which he signed up himself, among his own businesses, with him as an owner
 #    (own_business_helios.sh; Ray 2027-01-01); helios-take-back is the way back.
@@ -26,15 +27,16 @@ on:
             "platform/scripts/own_business_helios.sh", "platform/scripts/tests/test_own_business_helios.py",
             "platform/scripts/run_seconds.sh", "platform/scripts/tests/test_run_seconds.py",
             "platform/scripts/failed_tools.sh", "platform/scripts/tests/test_failed_tools.py",
-            "platform/scripts/github_accounts_look.sh", "platform/scripts/tests/test_github_accounts_look.py"]
+            "platform/scripts/github_accounts_look.sh", "platform/scripts/tests/test_github_accounts_look.py",
+            "platform/scripts/lessons_look.sh", "platform/scripts/tests/test_lessons_look.py"]
   workflow_dispatch:
     inputs:
       action:
-        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks; settings-look only names settings; card-look and card-after only look at card payments; coupon-look and coupon-make are for the one tester's coupon; run-seconds only adds up the seconds of a Stick's answers; failed-tools only looks at why tools failed; github-look only looks at which GitHub accounts are connected; helios-look only looks, helios-add puts Helios Foundry among his own businesses and helios-take-back takes it off again"
+        description: "look changes nothing; give adds the owner role to his account in the three; take-back takes it off again; count-sticks only counts the Sticks; settings-look only names settings; card-look and card-after only look at card payments; coupon-look and coupon-make are for the one tester's coupon; run-seconds only adds up the seconds of a Stick's answers; failed-tools only looks at why tools failed; github-look only looks at which GitHub accounts are connected; lessons-look only looks whether the server can open Supacharge's lessons; helios-look only looks, helios-add puts Helios Foundry among his own businesses and helios-take-back takes it off again"
         required: true
         default: look
         type: choice
-        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free, run-seconds, failed-tools, github-look, coupon-look, coupon-make, helios-look, helios-add, helios-take-back]
+        options: [look, give, take-back, count-sticks, settings-look, card-look, card-after, card-free, run-seconds, failed-tools, github-look, lessons-look, coupon-look, coupon-make, helios-look, helios-add, helios-take-back]
 
 permissions:
   contents: read
@@ -61,9 +63,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh platform/scripts/own_sticks_count.sh platform/scripts/settings_after_clean_start.sh platform/scripts/payfast_card_test.sh platform/scripts/tester_coupon.sh platform/scripts/run_seconds.sh platform/scripts/failed_tools.sh platform/scripts/github_accounts_look.sh platform/scripts/own_business_helios.sh
+      - run: shellcheck -S warning platform/scripts/own_businesses_owner.sh platform/scripts/own_sticks_count.sh platform/scripts/settings_after_clean_start.sh platform/scripts/payfast_card_test.sh platform/scripts/tester_coupon.sh platform/scripts/run_seconds.sh platform/scripts/failed_tools.sh platform/scripts/github_accounts_look.sh platform/scripts/lessons_look.sh platform/scripts/own_business_helios.sh
       - run: python3 platform/scripts/tests/test_tester_coupon.py -v
       - run: python3 platform/scripts/tests/test_payfast_card_test.py -v
+      - run: python3 platform/scripts/tests/test_lessons_look.py -v
       - run: python3 platform/scripts/tests/test_own_businesses_owner.py -v
       - run: python3 platform/scripts/tests/test_own_business_helios.py -v
       - run: python3 platform/scripts/tests/test_own_sticks_count.py -v
@@ -141,6 +144,7 @@ jobs:
           run-seconds) file=run_seconds.sh ACTION= ;;
           failed-tools) file=failed_tools.sh ACTION= ;;
           github-look) file=github_accounts_look.sh ACTION= ;;
+          lessons-look) file=lessons_look.sh ACTION= ;;
           coupon-look | coupon-make) file=tester_coupon.sh ACTION=${ACTION#coupon-} ;;
           helios-look | helios-add | helios-take-back) file=own_business_helios.sh ACTION=${ACTION#helios-} ;;
           *) exit 2 ;;
