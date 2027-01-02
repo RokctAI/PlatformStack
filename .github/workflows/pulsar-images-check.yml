@@ -8,6 +8,9 @@ on:
       - 'platform/pulsar/**'
       - 'platform/scripts/build_ecosystem.sh'
       - 'platform/scripts/tests/test_build_ecosystem.py'
+      - 'platform/whats_new.json'
+      - 'platform/scripts/whats_new_check.py'
+      - 'platform/scripts/tests/test_whats_new_check.py'
       - '.github/workflows/build.yml'
       - '.github/workflows/pulsar-images-check.yml'
       - 'platform/tests/**'
@@ -32,6 +35,9 @@ jobs:
 
       - name: Test the build script
         run: python3 docker-context/platform/scripts/tests/test_build_ecosystem.py
+
+      - name: What's new is well made
+        run: python3 docker-context/platform/scripts/tests/test_whats_new_check.py
 
       - name: Fetch the repos and put the apps together
         env:
